@@ -17,11 +17,11 @@
 
 <section aria-labelledby="mcp-access">
   <div class="settings-section-description">
-    <h2 id="mcp-access" tabindex="-1" class="card-title">
+    <h2 id="mcp-access" tabindex="-1" class="section-title">
       <Icon name="plug" size={20} />{$messages("MCP integrations")}
     </h2>
   </div>
-  <div class="panel-card">
+  <div class="card">
     <ActionButton class="self-start" href="/mcp"
       >{$messages("MCP catalog")}</ActionButton
     >

@@ -46,11 +46,7 @@
       tabindex={overflows ? 0 : undefined}
       bind:clientWidth={viewportWidth}
     >
-      <table
-        class="panel-table"
-        aria-labelledby={id}
-        bind:offsetWidth={tableWidth}
-      >
+      <table class="table" aria-labelledby={id} bind:offsetWidth={tableWidth}>
         <thead>
           <tr>
             {#each columns as column (column.label)}

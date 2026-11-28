@@ -15,12 +15,7 @@
   } = $props();
 </script>
 
-<section
-  class="panel-card"
-  data-ui="surface"
-  data-tone={tone}
-  aria-label={title}
->
+<section class="card" data-ui="surface" data-tone={tone} aria-label={title}>
   {#if title || actions}<div data-ui="surface-heading">
       <div>
         {#if title}<h2>{title}</h2>{/if}{#if description}<p>

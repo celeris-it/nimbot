@@ -277,7 +277,7 @@
   </p>
   {#if atLimit}<p id="schedule-limit" role="status">{text.limit}</p>{/if}
   {#if formVisible}
-    <section class="panel-card" aria-labelledby="schedule-form-heading">
+    <section class="card" aria-labelledby="schedule-form-heading">
       <h2 id="schedule-form-heading">{editId ? text.editTitle : text.new}</h2>
       {#if editId}<p>{text.editHelp}</p>{/if}
       <form
@@ -297,7 +297,7 @@
           />
           <label for="schedule-prompt">{text.prompt}</label>
           <textarea
-            class="panel-textarea"
+            class="textarea"
             id="schedule-prompt"
             name="prompt"
             required
@@ -431,15 +431,13 @@
     </section>
   {/if}
   {#if data.schedules.length === 0 && !formVisible}
-    <div class="panel-card"><p role="status">{text.none}</p></div>
+    <div class="card"><p role="status">{text.none}</p></div>
   {/if}
   {#each data.schedules as schedule (schedule.id)}
-    <section class="panel-card" aria-labelledby={`schedule-${schedule.id}`}>
+    <section class="card" aria-labelledby={`schedule-${schedule.id}`}>
       <div data-ui="schedule-heading">
         <h2 id={`schedule-${schedule.id}`}>{schedule.name}</h2>
-        <span class="panel-badge"
-          >{scheduleStateLabel($messages, schedule)}</span
-        >
+        <span class="badge">{scheduleStateLabel($messages, schedule)}</span>
       </div>
       <p>{scheduleCadenceLabel($messages, schedule.cadence)}</p>
       <p>
@@ -562,7 +560,7 @@
     display: grid;
     gap: 16px;
   }
-  [data-ui="schedules"] :global(.panel-button) {
+  [data-ui="schedules"] :global(.btn) {
     border-color: var(--color-field-border);
   }
   [data-ui="schedule-actions"],

@@ -56,7 +56,7 @@
   </p>
 {/if}
 <section
-  class="panel-card"
+  class="card"
   aria-label={mode === "token"
     ? $messages("Bot credential")
     : $messages("Agent settings")}
@@ -73,7 +73,7 @@
       />
       <label for="instructions">{$messages("Instructions (optional)")}</label>
       <textarea
-        class="panel-textarea"
+        class="textarea"
         id="instructions"
         name="instructions"
         rows="8"

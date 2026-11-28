@@ -140,7 +140,7 @@
 
 {#if data}
   <section
-    class="panel-card"
+    class="card"
     aria-label={agentId ? $messages("Agent rules") : $messages("Shared rules")}
     aria-busy={busy}
   >
@@ -159,7 +159,7 @@
         <label for="rule-markdown">{$messages("Markdown")}</label>
         <textarea
           id="rule-markdown"
-          class="panel-textarea"
+          class="textarea"
           bind:value={markdown}
           maxlength={4000}
           rows="8"
@@ -221,8 +221,8 @@
     {/if}
   </section>
   {#if agentId}
-    <section class="panel-card" aria-labelledby="inherited-rules">
-      <h2 id="inherited-rules" class="card-title">
+    <section class="card" aria-labelledby="inherited-rules">
+      <h2 id="inherited-rules" class="section-title">
         {$messages("Shared rules")}
       </h2>
       <a href="/rules">{$messages("Manage shared rules")}</a>

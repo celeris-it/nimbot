@@ -341,7 +341,7 @@
   }}
 >
   {#if definition?.blockedTools?.length}
-    <p class="panel-alert" role="alert">
+    <p class="alert" role="alert">
       {$messages(
         "Some tools are disabled after a remote change. Review their schemas and access before approving them again.",
       )}
@@ -352,7 +352,7 @@
       <summary>{$messages("Import MCP configuration (JSONC)")}</summary>
       <label for="mcp-jsonc">{$messages("MCP configuration")}</label>
       <textarea
-        class="panel-textarea"
+        class="textarea"
         id="mcp-jsonc"
         bind:value={jsonc}
         oninput={() => {
@@ -767,7 +767,7 @@
             >{$messages("Argument schema (JSON)")}</label
           >
           <textarea
-            class="panel-textarea"
+            class="textarea"
             id={`mcp-tool-schema-${tool.id}`}
             bind:value={tool.schema}
             readonly={!!example}

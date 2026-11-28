@@ -12,7 +12,7 @@
 </script>
 
 {#if prefix}
-  <div class="panel-input" data-ui="field-group">
+  <div class="input" data-ui="field-group">
     <span data-ui="field-addon">{prefix}</span><input
       {...rest}
       class={className}
@@ -20,5 +20,5 @@
     />
   </div>
 {:else}
-  <input {...rest} class={["panel-input", className]} bind:value />
+  <input {...rest} class={["input", className]} bind:value />
 {/if}

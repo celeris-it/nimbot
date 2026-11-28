@@ -9,6 +9,13 @@
     danger: "close",
   } satisfies Record<string, IconName>;
 
+  const tones = {
+    neutral: "badge-neutral",
+    good: "badge-success",
+    warning: "badge-warning",
+    danger: "badge-error",
+  };
+
   let {
     id,
     label,
@@ -16,6 +23,11 @@
   }: { id?: string; label: string; tone?: keyof typeof statusIcons } = $props();
 </script>
 
-<span {id} class="panel-badge" data-ui="status" data-tone={tone}>
+<span
+  {id}
+  class={["badge badge-soft gap-1 h-auto p-2 text-xs", tones[tone]]}
+  data-ui="status"
+  data-tone={tone}
+>
   <Icon name={statusIcons[tone]} size={12} />{label}
 </span>

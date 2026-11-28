@@ -151,14 +151,14 @@
 
 <section aria-labelledby="panel-backups-heading">
   <div class="settings-section-description">
-    <h2 id="panel-backups-heading" class="card-title">
+    <h2 id="panel-backups-heading" class="section-title">
       {$messages("Backups")}
     </h2>
     <p>
       {$messages("Save your installation or restore a previous backup.")}
     </p>
   </div>
-  <div class="panel-card settings-card">
+  <div class="card settings-card">
     {#if error}<p role="alert" data-tone="danger">{error()}</p>{/if}
     {#if backupState?.operation}
       <p role="status">

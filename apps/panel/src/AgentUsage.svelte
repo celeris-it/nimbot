@@ -171,11 +171,11 @@
 <div class="settings-section-list">
   <section aria-labelledby="model-heading">
     <div class="settings-section-description">
-      <h2 id="model-heading" tabindex="-1" class="card-title">
+      <h2 id="model-heading" tabindex="-1" class="section-title">
         <Icon name="cpu" size={20} />{$messages("Model")}
       </h2>
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if catalog}
         <ModelPicker
           models={catalog.models}
@@ -234,11 +234,11 @@
 
   <section aria-labelledby="quota-heading">
     <div class="settings-section-description">
-      <h2 id="quota-heading" class="card-title">
+      <h2 id="quota-heading" class="section-title">
         <Icon name="activity" size={20} />{$messages("Provider quota")}
       </h2>
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if data?.quota}
         {@const quota = data.quota}
         <p>
@@ -296,7 +296,7 @@
   {#if data}
     <div class="totals">
       {#each [{ name: $messages("Today (UTC)"), value: data.today }, { name: $messages("This month (UTC)"), value: data.month }] as total (total.name)}
-        <div class="panel-card">
+        <div class="card">
           <h3>{total.name}</h3>
           <dl>
             <div>
@@ -452,15 +452,15 @@
   .usage-model {
     min-width: 16rem;
   }
-  @container (48rem <= width <= 58rem) {
-    section[aria-labelledby="usage-heading"] :global(.panel-table :is(th, td)) {
+  @container (44rem <= width <= 58rem) {
+    section[aria-labelledby="usage-heading"] :global(.table :is(th, td)) {
       padding-inline: 8px;
     }
     .usage-origin {
       min-width: 8rem;
     }
     .usage-model {
-      min-width: 12rem;
+      min-width: 10rem;
     }
   }
   .model-id {

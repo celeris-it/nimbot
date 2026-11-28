@@ -101,7 +101,7 @@
   </div>
 
   {#if !settings}
-    <div class="panel-card provider-notice">
+    <div class="card provider-notice">
       <p role="status">
         {loadError || $messages("Provider settings unavailable.")}
       </p>
@@ -143,7 +143,11 @@
                 : $messages("Not configured")}
         <section aria-labelledby={`provider-${provider.id}`}>
           <div class="settings-section-description provider-identity">
-            <h2 id={`provider-${provider.id}`} tabindex="-1" class="card-title">
+            <h2
+              id={`provider-${provider.id}`}
+              tabindex="-1"
+              class="section-title"
+            >
               <Icon name={provider.id} size={20} />{provider.name}
             </h2>
             <StatusBadge
@@ -162,7 +166,7 @@
               </p>
             {/if}
           </div>
-          <div class="panel-card">
+          <div class="card">
             {#if !consoleProvider}
               <form
                 class="provider-key"

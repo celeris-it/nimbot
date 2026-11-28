@@ -199,7 +199,7 @@
       id="discord-connection"
       bind:this={heading}
       tabindex="-1"
-      class="card-title"
+      class="section-title"
       data-brand="discord"
     >
       <Icon name="discord" size={20} />{$messages("Discord connection")}
@@ -261,7 +261,7 @@
       </ol>
     {/if}
   </div>
-  <div class="panel-card">
+  <div class="card">
     {#if agent.discord?.connection}
       <dl>
         <dt>{$messages("Discord bot")}</dt>

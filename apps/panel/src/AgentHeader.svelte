@@ -78,7 +78,7 @@
 />
 
 {#snippet agentLinks(items: AgentSummary[], view: string)}
-  <ul class="panel-menu">
+  <ul class="menu">
     {#each items as item (item.id)}
       {@const identifier = item.botUsername ? `@${item.botUsername}` : item.id}
       <li>
@@ -144,7 +144,7 @@
             aria-label={group.label}
           >
             <p>{group.label}</p>
-            <ul class="panel-menu">
+            <ul class="menu">
               {#each group.options as option (option.href)}
                 <li>
                   <a href={option.href} data-option-link>

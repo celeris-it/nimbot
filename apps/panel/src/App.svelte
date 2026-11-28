@@ -1460,7 +1460,7 @@
           {#if navigationExpanded}<span>{$messages("Hide labels")}</span>{/if}
         </ActionButton>{/if}
       <div id="main-navigation-links">
-        <ul class="panel-menu">
+        <ul class="menu">
           {#each mainLinks as link (link.href)}
             {#if !desktopSidebar || link.href !== "/settings"}
               {@render mainNavLink(link)}
@@ -1473,7 +1473,7 @@
           )}
           <div data-ui="sidebar-actions">
             {#if settings}
-              <ul class="panel-menu">
+              <ul class="menu">
                 {@render mainNavLink(settings)}
               </ul>
             {/if}
@@ -1531,7 +1531,7 @@
             <label for="login-language">{$messages("Language")}</label>
             <LanguageSelect id="login-language" />
           </div>
-          <div class="panel-card">
+          <div class="card">
             <form
               onsubmit={login}
               aria-describedby="form-error"
@@ -1584,7 +1584,7 @@
           {/if}
           <section aria-labelledby="panel-appearance-heading">
             <div class="settings-section-description">
-              <h2 id="panel-appearance-heading" class="card-title">
+              <h2 id="panel-appearance-heading" class="section-title">
                 <Icon name="settings" size={20} />
                 <label for="panel-appearance">{$messages("Appearance")}</label>
               </h2>
@@ -1592,7 +1592,7 @@
                 {$messages("Changes apply immediately in this browser.")}
               </p>
             </div>
-            <div class="panel-card settings-card">
+            <div class="card settings-card">
               <Select
                 id="panel-appearance"
                 aria-describedby="panel-appearance-help"
@@ -1613,14 +1613,14 @@
           </section>
           <section aria-labelledby="panel-language-heading">
             <div class="settings-section-description">
-              <h2 id="panel-language-heading" class="card-title">
+              <h2 id="panel-language-heading" class="section-title">
                 <label for="panel-language">{$messages("Language")}</label>
               </h2>
               <p id="panel-language-help">
                 {$messages("Changes apply immediately in this browser.")}
               </p>
             </div>
-            <div class="panel-card settings-card">
+            <div class="card settings-card">
               <LanguageSelect
                 id="panel-language"
                 describedBy="panel-language-help"
@@ -1630,7 +1630,7 @@
           {#if session?.capabilities.scheduleSettings}
             <section aria-labelledby="schedule-default-zone-heading">
               <div class="settings-section-description">
-                <h2 id="schedule-default-zone-heading" class="card-title">
+                <h2 id="schedule-default-zone-heading" class="section-title">
                   <Icon name="clock" size={20} />
                   <label for="schedule-default-zone"
                     >{$messages("Schedule time zone")}</label
@@ -1643,7 +1643,7 @@
                 </p>
               </div>
               <form
-                class="panel-card settings-card"
+                class="card settings-card"
                 aria-busy={busy}
                 aria-describedby="form-error"
                 onsubmit={(event) => {

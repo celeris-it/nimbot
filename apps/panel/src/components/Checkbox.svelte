@@ -1,13 +1,13 @@
 <script lang="ts" generics="T">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
-  import Icon from "./Icon.svelte";
   let {
     checked = $bindable(false),
     group = $bindable(),
     value,
     indeterminate = false,
     children,
+    class: className,
     ...rest
   }: Omit<HTMLInputAttributes, "type" | "value" | "checked" | "children"> & {
     checked?: boolean;
@@ -26,6 +26,7 @@
   ><span data-ui="checkbox-box"
     ><input
       {...rest}
+      class={["checkbox checkbox-primary checkbox-sm", className]}
       type="checkbox"
       bind:this={input}
       value={value === undefined ? undefined : String(value)}
@@ -38,6 +39,6 @@
             : group.filter((item: T) => item !== value);
         else checked = next;
       }}
-    /><Icon name={indeterminate ? "minus" : "check"} size={14} /></span
+    /></span
   >{@render children()}</label
 >

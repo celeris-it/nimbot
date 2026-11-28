@@ -21,7 +21,7 @@
   }
 </script>
 
-<div class="panel-input" data-ui="field-group" data-variant="stepper">
+<div class="input" data-ui="field-group" data-variant="stepper">
   <span data-ui="stepper-buttons"
     ><ActionButton
       variant="plain"

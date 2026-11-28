@@ -14,7 +14,7 @@
 </script>
 
 <span data-ui="select"
-  ><select {...rest} class={["panel-select", className]} bind:value
+  ><select {...rest} class={["select", className]} bind:value
     >{@render children()}</select
   ><Icon name="chevronDown" size={16} /></span
 >

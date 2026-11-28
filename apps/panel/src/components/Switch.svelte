@@ -5,6 +5,7 @@
     checked = $bindable(false),
     onchange,
     children,
+    class: className,
     ...rest
   }: Omit<HTMLInputAttributes, "type" | "checked" | "children" | "role"> & {
     checked?: boolean;
@@ -16,6 +17,7 @@
   ><span data-ui="switch-track"
     ><input
       {...rest}
+      class={["toggle toggle-primary", className]}
       type="checkbox"
       role="switch"
       {checked}

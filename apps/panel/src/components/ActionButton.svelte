@@ -10,11 +10,11 @@
 
   const variants = {
     default: undefined,
-    primary: "panel-button-primary",
-    danger: "panel-button-danger",
-    warning: "panel-button-warning",
-    info: "panel-button-info",
-    ghost: "panel-button-ghost",
+    primary: "btn-primary",
+    danger: "btn-error btn-soft",
+    warning: "btn-warning btn-soft",
+    info: "btn-info btn-soft",
+    ghost: "btn-ghost",
     plain: undefined,
   } as const;
 
@@ -54,9 +54,10 @@
   }: Props = $props();
 
   let classes = $derived([
-    variant !== "plain" && "panel-button",
+    variant !== "plain" && "btn",
     variants[variant],
-    iconOnly && "panel-button-icon",
+    href != null && disabled && "btn-disabled",
+    iconOnly && "btn-circle",
     className,
   ]);
 </script>

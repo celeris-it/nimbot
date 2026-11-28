@@ -36,7 +36,7 @@
 
 <section aria-labelledby="peer-access">
   <div class="settings-section-description">
-    <h2 id="peer-access" tabindex="-1" class="card-title">
+    <h2 id="peer-access" tabindex="-1" class="section-title">
       <Icon name="delegate" size={20} />{$messages("Other agents")}
     </h2>
     <p>
@@ -47,7 +47,7 @@
       )}
     </p>
   </div>
-  <div class="panel-card">
+  <div class="card">
     {#if !data}
       <p role="status">{$messages("Agent access unavailable.")}</p>
       <ActionButton class="self-start" onclick={refresh}

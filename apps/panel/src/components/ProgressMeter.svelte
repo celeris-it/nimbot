@@ -13,7 +13,7 @@
 <div data-ui="meter">
   <div><span>{label}</span><span>{value} / {max}</span></div>
   <progress
-    class="panel-progress"
+    class="progress progress-primary block h-1.5 w-full"
     aria-label={label}
     value={safeValue}
     max={safeMax}

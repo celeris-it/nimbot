@@ -137,7 +137,7 @@
       <ul class="grid min-w-0 gap-2 @min-[44rem]:grid-cols-2">
         {#each matches as example (example.id)}
           <li
-            class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-base-300 bg-base-100 px-4 py-3 [--button-border:var(--color-field-border)]"
+            class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-base-300 bg-base-100 px-4 py-3"
           >
             <div class="min-w-0 flex-[1_1_11rem]">
               <h3 class="text-base">{example.label}</h3>

@@ -33,7 +33,7 @@
 <svelte:window onkeydown={dismissWithEscape} />
 
 {#snippet options()}
-  <ul class="panel-menu" data-ui="agent-nav-options">
+  <ul class="menu" data-ui="agent-nav-options">
     {#each links as link (link.view)}
       <li>
         <a

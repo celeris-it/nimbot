@@ -58,7 +58,7 @@
 <div class="settings-section-list" data-ui="agent-overview">
   <section aria-labelledby="agent-host-heading">
     <div class="settings-section-description">
-      <h2 id="agent-host-heading" class="card-title">
+      <h2 id="agent-host-heading" class="section-title">
         <Icon name="server" size={20} />{agent.process
           ? $messages(
               "Agent Host {0}.",
@@ -68,7 +68,7 @@
       </h2>
       <p>{processMessage}</p>
     </div>
-    <div class="panel-card">
+    <div class="card">
       <dl>
         {#if agent.process}
           <dt>{$messages("Process")}</dt>
@@ -129,11 +129,11 @@
   {#if agent.providerChecks}
     <section aria-labelledby="ai-provider-status">
       <div class="settings-section-description">
-        <h2 id="ai-provider-status" class="card-title">
+        <h2 id="ai-provider-status" class="section-title">
           <Icon name="cpu" size={20} />{$messages("AI provider status")}
         </h2>
       </div>
-      <div class="panel-card">
+      <div class="card">
         {#if agent.providerChecks.length}
           <dl>
             {#each agent.providerChecks as check (check.id)}
@@ -162,7 +162,7 @@
   {#if agent.capabilities.delete}
     <section aria-label={$messages("Danger zone")} data-tone="danger">
       <div class="settings-section-description">
-        <h2 class="card-title">
+        <h2 class="section-title">
           <Icon name="alert" size={20} />{$messages("Danger zone")}
         </h2>
         <p>
@@ -171,7 +171,7 @@
           )}
         </p>
       </div>
-      <div class="panel-card" data-tone="danger">
+      <div class="card" data-tone="danger">
         <ActionButton variant="danger" href={`${base}/delete`}
           ><Icon name="trash" size={16} />{$messages(
             "Delete agent…",

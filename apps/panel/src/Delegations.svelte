@@ -63,7 +63,7 @@
   >
     {#each data.delegations as entry (entry.id)}
       {@const reason = entry.reason ? reasons.get(entry.reason) : undefined}
-      <li class="panel-card">
+      <li class="card">
         <h2>{$messages("To")} {entry.targetAgentId}</h2>
         <p>
           <strong>{statuses[entry.status]}</strong>

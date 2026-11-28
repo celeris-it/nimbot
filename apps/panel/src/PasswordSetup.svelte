@@ -98,7 +98,7 @@
     <p>
       {$messages("Choose a password to protect your administration panel.")}
     </p>
-    <div class="panel-card">
+    <div class="card">
       <form onsubmit={save} aria-describedby="form-error" aria-busy={busy}>
         <label for="setup-password">{$messages("Administrator password")}</label
         >

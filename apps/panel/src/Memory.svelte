@@ -46,7 +46,7 @@
         id="memory-notes"
         bind:this={notesHeading}
         tabindex="-1"
-        class="card-title"
+        class="section-title"
       >
         {$messages("Saved notes")}
       </h2>
@@ -56,7 +56,7 @@
         )}
       </p>
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if !memories}
         <p role="status" data-tone="warning">
           {$messages(

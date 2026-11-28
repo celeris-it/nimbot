@@ -67,7 +67,7 @@
 <div class="settings-section-list">
   <section aria-labelledby="approval-rules-heading">
     <div class="settings-section-description">
-      <h2 id="approval-rules-heading" tabindex="-1" class="card-title">
+      <h2 id="approval-rules-heading" tabindex="-1" class="section-title">
         <Icon name="shield" size={20} />{$messages("Rules")}
       </h2>
       <p>
@@ -78,7 +78,7 @@
         {$messages("requires a verified read-only action.")}
       </p>
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if !rules}
         <p role="status">
           {$messages("Rules unavailable. Refresh to try again.")}
@@ -167,11 +167,11 @@
   </section>
   <section aria-labelledby="approval-history-heading">
     <div class="settings-section-description">
-      <h2 id="approval-history-heading" class="card-title">
+      <h2 id="approval-history-heading" class="section-title">
         {$messages("Decision history")}
       </h2>
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if !history}
         <p role="status">
           {$messages("History unavailable. Refresh to try again.")}

@@ -213,7 +213,7 @@
       variant="plain"
       type="button"
       id={`${id}-trigger`}
-      class="panel-input trigger"
+      class="input trigger"
       bind:element={trigger}
       aria-labelledby={`${id}-label ${id}-value`}
       aria-expanded={open}
@@ -309,6 +309,7 @@
     min-width: 0;
     min-height: 44px;
     text-align: start;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
   .chevron {

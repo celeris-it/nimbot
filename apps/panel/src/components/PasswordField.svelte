@@ -14,7 +14,7 @@
   } = $props();
 </script>
 
-<div class="panel-input" data-ui="field-group">
+<div class="input" data-ui="field-group">
   <input
     {...rest}
     {disabled}

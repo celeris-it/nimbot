@@ -154,7 +154,7 @@
     >{$messages("Back to executions")}</ActionButton
   >
   {#if detail}
-    <dl class="panel-card grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <dl class="card grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div>
         <dt>{$messages("Source")}</dt>
         <dd>
@@ -202,7 +202,7 @@
         </div>
       {/if}
     </dl>
-    <section class="panel-card">
+    <section class="card">
       <h2>{$messages("Request")}</h2>
       {#if detail.prompt}
         <pre>{detail.prompt}</pre>
@@ -210,7 +210,7 @@
         <p>{$messages("This execution has no request text.")}</p>
       {/if}
     </section>
-    <section class="panel-card">
+    <section class="card">
       <h2>
         {detail.response?.partial
           ? $messages("Partial response")

@@ -67,7 +67,7 @@
       <h2
         id="telegram-connection"
         tabindex="-1"
-        class="card-title"
+        class="section-title"
         data-brand="telegram"
       >
         <Icon name="telegram" size={20} />{$messages("Telegram connection")}
@@ -109,7 +109,7 @@
         </ol>
       {/if}
     </div>
-    <div class="panel-card">
+    <div class="card">
       {#if agent.capabilities.connectTelegram}
         <form
           onsubmit={submitTelegram}
