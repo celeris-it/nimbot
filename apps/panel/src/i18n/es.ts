@@ -1,4 +1,7 @@
 export const spanish = {
+  "Saved credentials": "Credenciales guardadas",
+  "Git credentials deleted.": "Credenciales Git eliminadas.",
+  "Token (optional)": "Token (opcional)",
   Save: "Guardar",
   "Leave empty to keep the saved token.":
     "Dejá el campo vacío para conservar el token guardado.",
