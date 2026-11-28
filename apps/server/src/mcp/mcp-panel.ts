@@ -11,6 +11,7 @@ import type {
   McpActivationResult,
   createMcpDiscovery,
 } from "./mcp-discovery.js";
+import { createMcpAttempt } from "./mcp-diagnostics.js";
 import { mcpExamples } from "./mcp-examples.js";
 
 export interface McpPanelDeps {
@@ -94,21 +95,48 @@ export function createMcpPanel({
     const binding = catalog.credentialBinding(id);
     const allowed = () => catalog.credentialBinding(id)?.revision === revision;
     if (!binding || binding.revision !== revision) return;
+    if (signal.aborted || !allowed()) return;
     if (binding.required) {
-      const unauthorized = { status: "unauthorized" as const };
+      const unauthorized = {
+        status: "unauthorized" as const,
+        diagnostic: createMcpAttempt({
+          integrationId: id,
+          transport: local?.launcher ?? "https",
+          secrets: [],
+        }).fail("credential_required"),
+      };
       return { discovery: unauthorized, activation: unauthorized };
     }
-    const environment =
-      local && binding.reference
-        ? await credentials.readEnvironment(id, revision)
-        : undefined;
-    const credential =
-      !local && binding.reference
-        ? await credentials.read(id, revision)
-        : undefined;
+    const attempt = createMcpAttempt({
+      integrationId: id,
+      transport: local?.launcher ?? "https",
+      secrets: [endpoint, ...(local?.args ?? [])],
+    });
+    let environment: Record<string, string> | undefined;
+    let credential: string | undefined;
+    try {
+      environment =
+        local && binding.reference
+          ? await credentials.readEnvironment(id, revision)
+          : undefined;
+      credential =
+        !local && binding.reference
+          ? await credentials.read(id, revision)
+          : undefined;
+    } catch {
+      if (!allowed() || signal.aborted) return;
+      const unavailable = {
+        status: "unavailable" as const,
+        diagnostic: attempt.fail("credential_unreadable"),
+      };
+      return { discovery: unavailable, activation: unavailable };
+    }
     if (!allowed()) return;
     if (binding.reference && !credential && !environment) {
-      const unavailable = { status: "unavailable" as const };
+      const unavailable = {
+        status: "unavailable" as const,
+        diagnostic: attempt.fail("credential_missing"),
+      };
       return { discovery: unavailable, activation: unavailable };
     }
     const discovery = local
@@ -116,7 +144,7 @@ export function createMcpPanel({
           target: { ...local, id },
           environment: environment ?? {},
         })
-      : await discover(endpoint, credential, signal, allowed);
+      : await discover(endpoint, credential, signal, allowed, undefined, id);
     if (!allowed() || signal.aborted) return;
     if (!activate) return { discovery };
     if (discovery.status !== "connected")
@@ -133,8 +161,16 @@ export function createMcpPanel({
       };
       return { discovery, activation, definition: update.definition };
     } catch (error) {
-      if (error instanceof McpCatalogValidationError)
-        return { discovery, activation: { status: "catalog_limit" as const } };
+      if (error instanceof McpCatalogValidationError) {
+        attempt.stage = "list_tools";
+        return {
+          discovery,
+          activation: {
+            status: "catalog_limit" as const,
+            diagnostic: attempt.fail("catalog_limit"),
+          },
+        };
+      }
       throw error;
     }
   }
@@ -192,11 +228,20 @@ export function createMcpPanel({
       201,
     );
   });
-  app.get("/mcp/:definitionId", (c) => {
+  app.get("/mcp/:definitionId", async (c) => {
+    c.header("Cache-Control", "no-store");
     const definition = catalog.get(c.req.param("definitionId"));
-    return definition
-      ? c.json(definition)
-      : c.json(panelError("mcp_definition_not_found"), 404);
+    if (!definition) return c.json(panelError("mcp_definition_not_found"), 404);
+    if (!definition.local) return c.json(definition);
+    const environment = await credentials.readEnvironment(
+      definition.id,
+      definition.revision,
+    );
+    const binding = catalog.credentialBinding(definition.id);
+    if (!binding || binding.revision !== definition.revision) return changed(c);
+    if (binding.reference && !environment)
+      return c.json(panelError("mcp_unavailable"), 503);
+    return c.json({ ...definition, environment: environment ?? {} });
   });
   app.post("/mcp/:definitionId", async (c) => {
     const fields = await jsonFields(c);

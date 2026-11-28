@@ -1,4 +1,20 @@
 export const spanish = {
+  "MCP diagnostic": "Diagnóstico MCP",
+  "Attempt ID": "ID del intento",
+  Stage: "Etapa",
+  "Loading credentials": "Cargando credenciales",
+  "Starting process": "Iniciando proceso",
+  "Initializing connection": "Inicializando conexión",
+  "Listing tools": "Listando herramientas",
+  "Calling tool": "Ejecutando herramienta",
+  "Elapsed time": "Tiempo transcurrido",
+  "Error code": "Código de error",
+  "Exit code": "Código de salida",
+  "Exit signal": "Señal de salida",
+  "HTTP status": "Estado HTTP",
+  "Diagnostic output was truncated.":
+    "La salida del diagnóstico se ha recortado.",
+
   "Panel authentication is unavailable. Wait a moment and try again.":
     "La autenticación del panel no está disponible. Espera un momento y vuelve a intentarlo.",
   "Create your administrator password using the activation link.":
@@ -114,15 +130,12 @@ export const spanish = {
   "Restoration replaces all installation data. A recovery copy is saved before applying changes.":
     "La restauración reemplaza todos los datos de la instalación. Se guarda una copia de recuperación antes de aplicar los cambios.",
   "Restore this backup": "Restaurar esta copia",
-  "Replace saved variables": "Reemplazar las variables guardadas",
   "Saving and checking the connection. A first download can take up to 90 seconds.":
     "Guardando y comprobando la conexión. La primera descarga puede tardar hasta 90 segundos.",
   "Configure tools manually (optional)":
     "Configurar herramientas manualmente (opcional)",
   "Use a unique variable name with letters, numbers, and underscores. Start with a letter or underscore.":
     "Usa un nombre único con letras, números y guiones bajos. Comienza con una letra o un guion bajo.",
-  "Add at least one variable or choose another option.":
-    "Agrega al menos una variable o elige otra opción.",
   "Add variable": "Agregar variable",
   "Remove variable {0}": "Eliminar variable {0}",
   "Variable value": "Valor de la variable",
@@ -148,9 +161,6 @@ export const spanish = {
     "Esta entrada usa opciones de MCP incompatibles. Revisa el comando, el directorio de trabajo, el entorno y las opciones de autenticación.",
   "Connection type": "Tipo de conexión",
   "Launcher arguments": "Argumentos del iniciador",
-  "Private environment variables": "Variables de entorno privadas",
-  "Keep saved variables": "Conservar las variables guardadas",
-  "Remove saved variables": "Eliminar las variables guardadas",
   "Enter a JSON object of environment variables.":
     "Ingresa un objeto JSON de variables de entorno.",
   "Invalid MCP launcher or arguments.":

@@ -1,7 +1,9 @@
 import { accessSync, constants, mkdirSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { McpProcessDiagnostic } from "./mcp-diagnostics.js";
 import type { McpLocalCommand } from "./mcp-catalog.js";
 
 export interface McpLocalTarget extends McpLocalCommand {
@@ -89,13 +91,41 @@ export function createMcpLocalRuntime(
         stderr: "pipe",
         maxBufferSize: 256 * 1024,
       });
-      // Only the Host entry point writes diagnostics to this stream. Package
-      // stderr is discarded in the Host.
-      let oversized = false;
-      let diagnostic = "";
+      let processDiagnostic: McpProcessDiagnostic = {};
+      let diagnosticBuffer = "";
+      const diagnosticDecoder = new StringDecoder("utf8");
       transport.stderr?.on("data", (chunk: Buffer) => {
-        diagnostic = (diagnostic + chunk.toString()).slice(-64);
-        oversized ||= diagnostic.includes("response_too_large\n");
+        diagnosticBuffer += diagnosticDecoder.write(chunk);
+        let newline: number;
+        while ((newline = diagnosticBuffer.indexOf("\n")) >= 0) {
+          const line = diagnosticBuffer.slice(0, newline);
+          diagnosticBuffer = diagnosticBuffer.slice(newline + 1);
+          try {
+            const value = JSON.parse(line) as Record<string, unknown>;
+            if (value.type !== "mcp_diagnostic") continue;
+            processDiagnostic = {
+              stderr:
+                typeof value.stderr === "string"
+                  ? value.stderr.slice(-32768)
+                  : undefined,
+              stderrTruncated: value.stderrTruncated === true,
+              oversized: value.oversized === true,
+              exitCode:
+                typeof value.exitCode === "number" ? value.exitCode : undefined,
+              signal:
+                typeof value.signal === "string"
+                  ? value.signal.slice(0, 32)
+                  : undefined,
+              code:
+                typeof value.code === "string"
+                  ? value.code.slice(0, 64)
+                  : undefined,
+            };
+          } catch {
+            /* Discard non-protocol Host diagnostics. */
+          }
+        }
+        if (diagnosticBuffer.length > 256 * 1024) diagnosticBuffer = "";
       });
       const client = new Client(
         { name: "Nimbot", version: "1" },
@@ -133,11 +163,14 @@ export function createMcpLocalRuntime(
       return {
         client,
         signal,
+        get diagnostic() {
+          return processDiagnostic;
+        },
         get timedOut() {
           return timedOut;
         },
         get failure() {
-          if (oversized) return "response_too_large" as const;
+          if (processDiagnostic.oversized) return "response_too_large" as const;
           return !ready && !timedOut && !signal.aborted
             ? ("startup_failed" as const)
             : undefined;

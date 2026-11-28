@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
+import { createLogger } from "../logger.js";
 import { openMcpCatalog } from "./mcp-catalog.js";
 import { openMcpCredentials } from "./mcp-credentials.js";
 import { createMcpDiscovery } from "./mcp-discovery.js";
@@ -85,7 +86,7 @@ it.each(["npx", "uvx"] as const)(
         undefined,
         { target: { ...local, id: definition.id }, environment },
       );
-      expect(discovery.status).toBe("connected");
+      expect(discovery.status, JSON.stringify(discovery)).toBe("connected");
       if (discovery.status !== "connected") throw new Error(discovery.status);
       const active = catalog.activate(definition, discovery.tools)!.definition;
       expect(active.tools[0]?.access).toBe("write");
@@ -168,7 +169,10 @@ it("reports a missing launcher without starting a process", async () => {
       environment: {},
     },
   );
-  expect(result).toEqual({ status: "launcher_missing" });
+  expect(result).toMatchObject({
+    status: "launcher_missing",
+    diagnostic: { stage: "launch" },
+  });
   runtime.close();
 });
 
@@ -281,3 +285,84 @@ it("waits for an active local tool process to exit before closing the runtime", 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it.each(["exit", "timeout", "protocol", "oversized"])(
+  "reports bounded, redacted local %s diagnostics without logging successful stderr",
+  async (mode) => {
+    const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-diagnostic-"));
+    const bin = join(dir, "bin");
+    await mkdir(bin);
+    const secret = "fragmented-private-value";
+    await writeFile(
+      join(bin, "uvx"),
+      '#!/bin/sh\nexec node "$(dirname "$0")/fixture.mjs"\n',
+      { mode: 0o700 },
+    );
+    const body =
+      mode === "exit"
+        ? `
+      process.stderr.write('Traceback (most recent call last):\\n');
+      process.stderr.write(process.env.MCP_KEY.slice(0, 10));
+      setTimeout(() => { process.stderr.write(process.env.MCP_KEY.slice(10) + '\\nValueError: missing configuration\\n'); process.exitCode = 7; }, 10);
+    `
+        : `
+      import { createInterface } from 'node:readline';
+      for await (const line of createInterface({input: process.stdin})) {
+        const {id, method, params} = JSON.parse(line);
+        if (id === undefined) continue;
+        if (method === 'initialize') {
+          process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result:{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}}}) + '\\n');
+        } else {
+          process.stderr.write('x'.repeat(40000) + '\\n' + process.env.MCP_KEY + '\\nFinal diagnostic line\\n');
+          ${mode === "protocol" ? "process.stdout.write('invalid json\\n');" : mode === "oversized" ? "process.stdout.write('x'.repeat(257 * 1024));" : ""}
+        }
+      }
+    `;
+    await writeFile(join(bin, "fixture.mjs"), body);
+    const lines: string[] = [];
+    const runtime = createMcpLocalRuntime(
+      dir,
+      [bin, process.env.PATH].join(delimiter),
+      await hostEntrypoint(dir),
+    );
+    try {
+      const result = await createMcpDiscovery(
+        fetch,
+        120,
+        runtime,
+        createLogger((_level, line) => lines.push(line)),
+      )("", undefined, undefined, undefined, {
+        target: {
+          launcher: "uvx",
+          args: ["fixture"],
+          id: "12345678-1234-1234-1234-123456789012",
+        },
+        environment: { MCP_KEY: secret },
+      });
+      expect(result.status, JSON.stringify(result)).not.toBe("connected");
+      if (result.status === "connected")
+        throw new Error("Unexpected connection");
+      expect(result.diagnostic?.stage).toBe(
+        mode === "exit" ? "initialize" : "list_tools",
+      );
+      expect(result.diagnostic?.detail).toContain(
+        mode === "exit"
+          ? "ValueError: missing configuration"
+          : "Final diagnostic line",
+      );
+      if (mode === "exit") expect(result.diagnostic?.exitCode).toBe(7);
+      if (mode === "timeout") expect(result.status).toBe("timeout");
+      if (mode === "oversized")
+        expect(result.status).toBe("response_too_large");
+      expect(JSON.stringify(result) + lines.join("")).not.toContain(secret);
+      expect(
+        lines
+          .map((line) => JSON.parse(line))
+          .filter((line) => line.event === "mcp.failed"),
+      ).toHaveLength(1);
+    } finally {
+      await runtime.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);

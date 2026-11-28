@@ -25,6 +25,7 @@ export function createMcpConnection(config: {
   const lifetime = AbortSignal.any(
     signal ? [budget.signal, deadline, signal] : [budget.signal, deadline],
   );
+  let httpStatus: number | undefined;
   let requests = 0;
   let remaining = 256 * 1024;
   let failed: McpConnectionFailure | undefined;
@@ -53,6 +54,11 @@ export function createMcpConnection(config: {
           ? AbortSignal.any([lifetime, init.signal])
           : lifetime,
       });
+      if (
+        init?.method !== "DELETE" &&
+        !(init?.method === "GET" && response.status === 405)
+      )
+        httpStatus = response.status >= 300 ? response.status : undefined;
       if (
         response.redirected ||
         (response.status >= 300 && response.status < 400)
@@ -95,6 +101,9 @@ export function createMcpConnection(config: {
     client,
     transport,
     signal: lifetime,
+    get diagnostic() {
+      return { httpStatus };
+    },
     get timedOut() {
       return deadline.aborted;
     },

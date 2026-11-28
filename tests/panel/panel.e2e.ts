@@ -4623,19 +4623,117 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   await expect(
     page.getByRole("heading", { name: "Edit Python fixture" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Private environment variables")).toHaveValue(
-    "keep",
+  await expect(page.locator("#mcp-environment-action")).toHaveCount(0);
+  await expect(page.getByLabel("Variable name")).toHaveValue("MCP_KEY");
+  await expect(page.getByLabel("Variable value")).toHaveValue(
+    "panel-local-fixture",
   );
-  await expect(page.getByLabel("Variable value")).toHaveCount(0);
-  await page.getByLabel("Private environment variables").selectOption("clear");
+  await expect(page.getByLabel("Variable value")).toHaveAttribute(
+    "type",
+    "password",
+  );
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  // Saving an unrelated field must retain the existing environment.
+  await page.getByLabel("Integration name").fill("Edited Python fixture");
+  const unchanged = page.waitForRequest(
+    (req) =>
+      req.method() === "POST" &&
+      /\/api\/mcp\/[^/]+$/.test(new URL(req.url()).pathname),
+  );
+  await page.getByRole("button", { name: "Save integration" }).click();
+  expect((await unchanged).postDataJSON()).not.toHaveProperty("environment");
+  await expect(
+    page.getByRole("heading", { name: "Edit Edited Python fixture" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Variable value")).toHaveValue(
+    "panel-local-fixture",
+  );
+  await page.getByLabel("Variable name").fill("RENAMED_KEY");
+  await page.getByLabel("Variable value").fill("edited-fixture");
+  await expect(
+    page.getByRole("button", { name: "Test connection" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Add variable", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Variable name").nth(1)).toBeFocused();
+  await page.getByLabel("Variable name").nth(1).fill("RENAMED_KEY");
   await page.getByRole("button", { name: "Save integration" }).click();
   await expect(
-    page.getByLabel("Private environment variables", { exact: true }),
-  ).toHaveCount(0);
+    page.getByRole("alert").filter({ hasText: "Use a unique variable name" }),
+  ).toBeVisible();
+  await page.getByLabel("Variable name").nth(1).fill("EMPTY");
+  await page.getByRole("button", { name: "Save integration" }).click();
+  await expect(
+    page.getByRole("button", { name: "Test connection" }),
+  ).toBeEnabled();
+  await page.reload();
+  await expect(page.getByLabel("Variable name").nth(0)).toHaveValue(
+    "RENAMED_KEY",
+  );
+  await expect(page.getByLabel("Variable value").nth(0)).toHaveValue(
+    "edited-fixture",
+  );
+  await expect(page.getByLabel("Variable name").nth(1)).toHaveValue("EMPTY");
+  await expect(page.getByLabel("Variable value").nth(1)).toHaveValue("");
+  await page
+    .getByRole("button", { name: "Remove variable 2", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Save integration" }).click();
+  await expect(
+    page.getByRole("button", { name: "Test connection" }),
+  ).toBeEnabled();
+  await page.reload();
+  await expect(page.getByLabel("Variable name")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Remove variable 1", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Add variable", exact: true }),
+  ).toBeFocused();
+  const cleared = page.waitForRequest(
+    (req) =>
+      req.method() === "POST" &&
+      /\/api\/mcp\/[^/]+$/.test(new URL(req.url()).pathname),
+  );
+  await page.getByRole("button", { name: "Save integration" }).click();
+  expect((await cleared).postDataJSON()).toHaveProperty("environment", null);
+  await expect(
+    page.getByRole("button", { name: "Test connection" }),
+  ).toBeEnabled();
+  await page.reload();
+  await expect(page.getByLabel("Variable name")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Add variable", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
   ).toBeVisible();
+  await page.route("**/api/mcp/*", (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "MCP catalog is unavailable.",
+        code: "mcp_unavailable",
+      }),
+    });
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Status unavailable." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save integration" }),
+  ).toHaveCount(0);
 });
 
 test("adds local launcher arguments with the keyboard on narrow screens", async ({
@@ -4680,4 +4778,129 @@ test("adds local launcher arguments with the keyboard on narrow screens", async 
   await expect(
     page.getByRole("heading", { name: "Edit Keyboard npm fixture" }),
   ).toBeVisible();
+});
+
+test("shows MCP diagnostics for setup, tests and retries, then clears them on success or save", async ({
+  page,
+}) => {
+  await login(page);
+  const diagnostic = (attemptId: string, detail: string) => ({
+    attemptId,
+    stage: "initialize",
+    elapsedMs: 123,
+    message: "MCP initialize failed (startup_failed).",
+    detail,
+    exitCode: 1,
+    truncated: true,
+  });
+  await page.route("**/api/mcp", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        activation: {
+          status: "startup_failed",
+          diagnostic: diagnostic(
+            "initial-attempt",
+            "ValueError: MCP_API_KEY is required",
+          ),
+        },
+      },
+    });
+  });
+  await page.getByRole("link", { name: "MCP catalog", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Add integration", exact: true })
+    .click();
+  await page.getByLabel("Integration name").fill("MCP diagnostic fixture");
+  await page.getByLabel("Connection type").selectOption("uvx");
+  await page.getByLabel("Argument 1", { exact: true }).fill("example");
+  await page.getByRole("button", { name: "Save integration" }).click();
+  const region = page.getByRole("region", {
+    name: "MCP diagnostic",
+    exact: true,
+  });
+  await expect(region).toContainText("initial-attempt");
+  await expect(region).toContainText("ValueError: MCP_API_KEY is required");
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.route("**/api/mcp/*/discover", (route) =>
+    route.fulfill({
+      json: {
+        status: "unavailable",
+        diagnostic: {
+          ...diagnostic(
+            "test-attempt",
+            "<script>literal diagnostic text</script>",
+          ),
+          httpStatus: 500,
+        },
+      },
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect(region).toContainText("test-attempt");
+  await expect(region).not.toContainText("initial-attempt");
+  await expect(region).toContainText(
+    "<script>literal diagnostic text</script>",
+  );
+  await expect(region.locator("script")).toHaveCount(0);
+  await expect(region).toContainText("500");
+  await expect(region).toContainText("Diagnostic output was truncated.");
+  await page.route(
+    "**/api/mcp/*/activate-tools",
+    async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          activation: {
+            status: "startup_failed",
+            diagnostic: diagnostic(
+              "retry-attempt",
+              "ModuleNotFoundError: missing module",
+            ),
+          },
+        },
+      });
+    },
+    { times: 1 },
+  );
+  const retry = page.getByRole("button", {
+    name: /^(Update tools|Retry tool setup)$/,
+  });
+  await retry.click();
+  await expect(region).toContainText("retry-attempt");
+  await retry.click();
+  await expect(region).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect(region).toContainText("test-attempt");
+  await page
+    .getByLabel("Integration name")
+    .fill("Renamed MCP diagnostic fixture");
+  await page.getByRole("button", { name: "Save integration" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Edit Renamed MCP diagnostic fixture" }),
+  ).toBeVisible();
+  await expect(region).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Edit Renamed MCP diagnostic fixture" }),
+  ).toBeVisible();
+  await expect(region).toHaveCount(0);
 });

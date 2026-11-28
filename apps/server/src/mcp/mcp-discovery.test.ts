@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { createLogger } from "../logger.js";
 import { createMcpDiscovery } from "./mcp-discovery.js";
 
 const endpoint = "https://mcp.example.test/tools";
@@ -99,14 +100,16 @@ it("rejects redirects, credential errors and non-HTTPS endpoints without returni
       }),
   );
   const discover = createMcpDiscovery(request);
-  expect(await discover(endpoint, token)).toEqual({ status: "redirect" });
+  expect(await discover(endpoint, token)).toMatchObject({ status: "redirect" });
   expect(request).toHaveBeenCalledOnce();
-  expect(await discover("http://mcp.example.test/tools", token)).toEqual({
+  expect(await discover("http://mcp.example.test/tools", token)).toMatchObject({
     status: "unavailable",
   });
   expect(request).toHaveBeenCalledOnce();
   request.mockResolvedValueOnce(new Response(token, { status: 401 }));
-  expect(await discover(endpoint, token)).toEqual({ status: "unauthorized" });
+  expect(await discover(endpoint, token)).toMatchObject({
+    status: "unauthorized",
+  });
 });
 
 it("lists tools when GitHub-sized metadata exceeds 128 KiB", async () => {
@@ -148,7 +151,7 @@ it("enforces response limits and deadlines during negotiation", async () => {
         headers: { "Content-Type": "application/json" },
       }),
   );
-  expect(await createMcpDiscovery(oversized)(endpoint)).toEqual({
+  expect(await createMcpDiscovery(oversized)(endpoint)).toMatchObject({
     status: "response_too_large",
   });
   const hung = vi.fn<typeof fetch>(
@@ -161,7 +164,50 @@ it("enforces response limits and deadlines during negotiation", async () => {
         );
       }),
   );
-  expect(await createMcpDiscovery(hung, 30)(endpoint)).toEqual({
+  expect(await createMcpDiscovery(hung, 30)(endpoint)).toMatchObject({
     status: "timeout",
   });
+});
+
+it.each([401, 403, 500])(
+  "reports HTTP %s without exposing response bodies or URLs",
+  async (status) => {
+    const lines: string[] = [];
+    const request = vi.fn<typeof fetch>(
+      async () => new Response(`private-body ${token} ${endpoint}`, { status }),
+    );
+    const result = await createMcpDiscovery(
+      request,
+      1000,
+      undefined,
+      createLogger((_level, line) => lines.push(line)),
+    )(endpoint, token, undefined, undefined, undefined, "integration");
+    expect(result).toMatchObject({
+      diagnostic: { httpStatus: status, stage: "initialize" },
+    });
+    const encoded = JSON.stringify(result) + lines.join("");
+    for (const secret of [token, endpoint, "private-body"])
+      expect(encoded).not.toContain(secret);
+  },
+);
+
+it("reports network codes and keeps cancelled attempts out of error logs", async () => {
+  const lines: string[] = [];
+  const logger = createLogger((_level, line) => lines.push(line));
+  const request = vi.fn<typeof fetch>(async () => {
+    throw new TypeError("private exception content", {
+      cause: { code: "ENOTFOUND" },
+    });
+  });
+  const discover = createMcpDiscovery(request, 1000, undefined, logger);
+  expect(await discover(endpoint, token)).toMatchObject({
+    diagnostic: { errorCode: "ENOTFOUND" },
+  });
+  expect(lines.join("")).not.toContain("private exception content");
+  lines.length = 0;
+  const controller = new AbortController();
+  controller.abort();
+  const result = await discover(endpoint, token, controller.signal);
+  expect(result).not.toHaveProperty("diagnostic");
+  expect(lines).toEqual([]);
 });

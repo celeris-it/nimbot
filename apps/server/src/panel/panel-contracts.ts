@@ -20,7 +20,12 @@ export type { DelegationHistoryEntry } from "../tasks/task-queue.js";
 export type DelegationHistory = ReturnType<
   import("../tasks/task-queue.js").TaskStore["listDelegations"]
 >;
+export type { McpDiagnostic } from "../mcp/mcp-diagnostics.js";
 export type { McpDefinition } from "../mcp/mcp-catalog.js";
+export type McpDefinitionDetail =
+  import("../mcp/mcp-catalog.js").McpDefinition & {
+    environment?: Record<string, string>;
+  };
 export type {
   McpActivationResult,
   McpDiscoveryResult,

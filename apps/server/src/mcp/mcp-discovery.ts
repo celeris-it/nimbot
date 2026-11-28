@@ -1,3 +1,5 @@
+import { createMcpAttempt, type McpDiagnostic } from "./mcp-diagnostics.js";
+import type { Logger } from "../logger.js";
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
 import {
   createMcpConnection,
@@ -19,6 +21,7 @@ export interface McpDiscoveredTool {
 export type McpDiscoveryResult =
   | { status: "connected"; tools: McpDiscoveredTool[]; omitted?: string[] }
   | {
+      diagnostic?: McpDiagnostic;
       status:
         | "timeout"
         | "unavailable"
@@ -30,7 +33,7 @@ export type McpDiscoveryResult =
 export type McpActivationResult =
   | { status: "connected"; added: number; omitted: string[] }
   | Exclude<McpDiscoveryResult, { status: "connected" }>
-  | { status: "catalog_limit" };
+  | { status: "catalog_limit"; diagnostic?: McpDiagnostic };
 
 const MAX_SCHEMA_BYTES = 16 * 1024;
 
@@ -39,6 +42,7 @@ export function createMcpDiscovery(
   request: typeof fetch = fetch,
   timeoutMs = 8000,
   runtime?: McpLocalRuntime,
+  logger?: Logger,
 ) {
   return async function discover(
     endpoint: string,
@@ -46,12 +50,25 @@ export function createMcpDiscovery(
     signal?: AbortSignal,
     allowed: () => boolean = () => true,
     local?: { target: McpLocalTarget; environment: Record<string, string> },
+    integrationId?: string,
   ): Promise<McpDiscoveryResult> {
+    const attempt = createMcpAttempt({
+      integrationId: local?.target.id ?? integrationId,
+      transport: local?.target.launcher ?? "https",
+      secrets: [
+        endpoint,
+        credential,
+        ...Object.values(local?.environment ?? {}),
+        ...(local?.target.args ?? []),
+      ],
+      logger,
+    });
     let connection:
       | ReturnType<typeof createMcpConnection>
       | ReturnType<McpLocalRuntime["connect"]>
       | undefined;
     try {
+      attempt.stage = local ? "launch" : "initialize";
       if (local && !runtime) throw new Error("Local MCP runtime unavailable");
       connection = local
         ? runtime!.connect(local.target, local.environment, {
@@ -67,6 +84,7 @@ export function createMcpDiscovery(
             request,
             timeoutMs,
           });
+      attempt.stage = "initialize";
       const { client, signal: lifetime } = connection;
       if ("initialize" in connection) await connection.initialize();
       else
@@ -74,6 +92,7 @@ export function createMcpDiscovery(
           signal: lifetime,
           timeout: timeoutMs,
         });
+      attempt.stage = "list_tools";
       const { tools } = await client.listTools(undefined, {
         signal: lifetime,
         timeout: timeoutMs,
@@ -128,15 +147,41 @@ export function createMcpDiscovery(
         ...(omitted.size ? { omitted: [...omitted] } : {}),
       };
     } catch (error) {
+      let status: Exclude<
+        McpDiscoveryResult,
+        { status: "connected" }
+      >["status"] =
+        connection?.failure === "response_too_large"
+          ? ("response_too_large" as const)
+          : connection?.timedOut
+            ? "timeout"
+            : (connection?.failure ??
+              (error instanceof McpLocalError ? error.status : undefined) ??
+              (error instanceof SdkError &&
+              error.code === SdkErrorCode.ListPaginationExceeded
+                ? "pagination_limit"
+                : "unavailable"));
+      const cancelled = signal?.aborted || !allowed();
+      const remoteDiagnostic =
+        connection && !("initialize" in connection)
+          ? connection.diagnostic
+          : undefined;
+      // Close first so the Host can report stderr and exit metadata on timeout
+      // or protocol failure. Snapshot status before close aborts the transport.
+      await connection?.close();
+      if (connection?.failure === "response_too_large")
+        status = "response_too_large";
       return {
-        status: connection?.timedOut
-          ? "timeout"
-          : (connection?.failure ??
-            (error instanceof McpLocalError ? error.status : undefined) ??
-            (error instanceof SdkError &&
-            error.code === SdkErrorCode.ListPaginationExceeded
-              ? "pagination_limit"
-              : "unavailable")),
+        status,
+        ...(!cancelled
+          ? {
+              diagnostic: attempt.fail(
+                status,
+                error,
+                remoteDiagnostic ?? connection?.diagnostic,
+              ),
+            }
+          : {}),
       };
     } finally {
       await connection?.close();

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -110,7 +110,9 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
     );
     const githubDiscovery = await post("/api/mcp/examples/github/discover", {});
     expect(githubDiscovery.status).toBe(200);
-    expect(await githubDiscovery.json()).toEqual({ status: "unauthorized" });
+    expect(await githubDiscovery.json()).toMatchObject({
+      status: "unauthorized",
+    });
     expect(discover).not.toHaveBeenCalled();
 
     const exampleDiscovery = await post(examplePath, {
@@ -198,6 +200,8 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
       token,
       expect.any(AbortSignal),
       expect.any(Function),
+      undefined,
+      id,
     );
     for (const url of [
       "/api/mcp",
@@ -260,7 +264,7 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
     expect(await credentials.read(id, revision + 4)).toBeUndefined();
     expect(
       await (await post(discoveryPath, { revision: revision + 4 })).json(),
-    ).toEqual({ status: "unauthorized" });
+    ).toMatchObject({ status: "unauthorized" });
     expect(discover).toHaveBeenCalledTimes(1);
     const current = catalog.get(id)!;
     expect(catalog.blockTool(id, current.revision, "search")).toBe(true);
@@ -423,6 +427,140 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
         (integration: McpDefinition) => integration.id,
       ),
     ).not.toContain(github.id);
+  } finally {
+    catalog.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("loads private local variables only in authenticated edit details and fails closed on unreadable secrets", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-edit-"));
+  const catalog = openMcpCatalog(join(dir, "server.sqlite"), () => true);
+  try {
+    const credentials = await openMcpCredentials(catalog, join(dir, "secrets"));
+    const config = readPanelConfig({
+      PANEL_PASSWORD_HASH: await hashPassword("test-password"),
+    });
+    const panel = createPanel(config, {
+      mcp: {
+        catalog,
+        credentials,
+        agentExists: () => true,
+        discover: vi.fn(async () => ({
+          status: "connected" as const,
+          tools: [],
+        })),
+      },
+    });
+    const login = await panel.request("/api/login", {
+      method: "POST",
+      headers: { Origin: config.origin },
+      body: new URLSearchParams({ password: "test-password" }),
+    });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+    const get = (url: string) =>
+      panel.request(url, { headers: { Cookie: cookie } });
+    const post = (url: string, body: object) =>
+      panel.request(url, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: config.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const settings = {
+      ...draft,
+      endpoint: "",
+      local: { launcher: "uvx", args: ["fixture"] },
+    };
+    const environment = { MCP_KEY: "private-edit-fixture", EMPTY: "" };
+    const created = await post("/api/mcp", { ...settings, environment });
+    expect(created.status).toBe(201);
+    expect(await created.text()).not.toContain(environment.MCP_KEY);
+    const definition = catalog.list()[0]!;
+    const path = `/api/mcp/${definition.id}`;
+    expect((await panel.request(path)).status).toBe(401);
+    const detail = await get(path);
+    expect(detail.headers.get("cache-control")).toBe("no-store");
+    expect(await detail.json()).toEqual({ ...definition, environment });
+    for (const url of ["/api/mcp", "/api/agents/a/mcp"]) {
+      const response = await get(url);
+      const body = await response.text();
+      expect(body).not.toContain(environment.MCP_KEY);
+      expect(body).not.toContain("MCP_KEY");
+    }
+    const rename = await post(path, {
+      ...settings,
+      label: "Renamed",
+      revision: definition.revision,
+    });
+    expect(rename.status).toBe(200);
+    expect(await rename.text()).not.toContain(environment.MCP_KEY);
+    expect(await (await get(path)).json()).toMatchObject({ environment });
+    const replacement = {
+      RENAMED_KEY: "replacement",
+      EMPTY: "",
+      ADDED: "added",
+    };
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          environment: replacement,
+          revision: catalog.get(definition.id)!.revision,
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({
+      environment: replacement,
+    });
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          environment: null,
+          revision: catalog.get(definition.id)!.revision,
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({
+      environment: {},
+      credentialStatus: "none",
+    });
+    await post(path, {
+      ...settings,
+      environment,
+      revision: catalog.get(definition.id)!.revision,
+    });
+    const reference = catalog.credentialBinding(definition.id)!.reference!;
+    const filename = join(dir, "secrets", reference);
+    await writeFile(filename, "invalid JSON");
+    const invalid = await get(path);
+    expect(invalid.status).toBe(503);
+    expect(await invalid.text()).not.toContain("invalid JSON");
+    await rm(filename);
+    const missing = await get(path);
+    expect(missing.status).toBe(503);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+    expect(await missing.text()).not.toContain(reference);
+    // A concurrent edit must never return stale secrets as current settings.
+    vi.spyOn(credentials, "readEnvironment").mockImplementationOnce(
+      async () => {
+        catalog.update(
+          definition.id,
+          catalog.get(definition.id)!.revision,
+          settings,
+        );
+        return environment;
+      },
+    );
+    expect((await get(path)).status).toBe(409);
+    const noVariables = catalog.create(settings);
+    expect(
+      await (await get(`/api/mcp/${noVariables.id}`)).json(),
+    ).toMatchObject({ environment: {} });
   } finally {
     catalog.close();
     await rm(dir, { recursive: true, force: true });

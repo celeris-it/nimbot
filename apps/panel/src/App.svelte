@@ -16,6 +16,8 @@
     McpCatalogList,
     McpDefinition,
     McpDefinitionSummary,
+    McpDefinitionDetail,
+    McpDiagnostic,
     McpDiscoveryResult,
     McpExample,
     PanelAuthStatus,
@@ -124,7 +126,8 @@
   let mcpExampleId = $state(
     new URLSearchParams(location.search).get("example"),
   );
-  let mcpDefinition = $state<McpDefinition>();
+  let mcpDefinition = $state<McpDefinitionDetail>();
+  let mcpDiagnostic = $state<McpDiagnostic>();
   let mcpAgentDefinitions = $state<McpAgentDefinition[]>();
   let peers = $state<{
     grants: PeerGrant[];
@@ -414,6 +417,7 @@
     usage = undefined;
     delegations = undefined;
     mcpDefinition = undefined;
+    mcpDiagnostic = undefined;
     mcpExampleId = url.searchParams.get("example");
     mcpExample = undefined;
     mcpExamples = [];
@@ -540,7 +544,7 @@
           }
         } else if (id !== "new") {
           const url = `/api/mcp/${id}`;
-          const definition = await request<McpDefinition>(url, {
+          const definition = await request<McpDefinitionDetail>(url, {
             signal: current.signal,
           });
           if (current.signal.aborted) return;
@@ -953,7 +957,14 @@
         `/api/mcp/${encodeURIComponent(mcpDefinition.id)}`,
         JSON.stringify({ ...settings, revision: mcpDefinition.revision }),
         (result) => {
-          mcpDefinition = result.definition;
+          mcpDiagnostic = undefined;
+          mcpDefinition = {
+            ...result.definition,
+            environment:
+              settings.environment === undefined
+                ? mcpDefinition?.environment
+                : (settings.environment ?? {}),
+          };
           controller?.abort();
           inFlight = false;
           void load();
@@ -969,6 +980,12 @@
         JSON.stringify(settings),
         (result) => {
           navigate(`/mcp/${encodeURIComponent(result.id)}`, true);
+          mcpDiagnostic =
+            result.activation &&
+            result.activation.status !== "connected" &&
+            "diagnostic" in result.activation
+              ? result.activation.diagnostic
+              : undefined;
           noticeMessage = () =>
             result.activation
               ? mcpActivationMessage($messages, result.activation)
@@ -1008,6 +1025,8 @@
       JSON.stringify({ revision: mcpDefinition.revision }),
       (value) => {
         result = value;
+        mcpDiagnostic =
+          value.status !== "connected" ? value.diagnostic : undefined;
       },
     );
     return result;
@@ -1021,7 +1040,16 @@
       `/api/mcp/${encodeURIComponent(mcpDefinition.id)}/activate-tools`,
       JSON.stringify({ revision: mcpDefinition.revision }),
       (result) => {
-        mcpDefinition = result.definition;
+        mcpDefinition = {
+          ...result.definition,
+          environment: mcpDefinition?.environment,
+        };
+        mcpDiagnostic =
+          result.activation &&
+          result.activation.status !== "connected" &&
+          "diagnostic" in result.activation
+            ? result.activation.diagnostic
+            : undefined;
         noticeMessage = () =>
           mcpActivationMessage($messages, result.activation);
       },
@@ -1037,7 +1065,16 @@
       `/api/mcp/${encodeURIComponent(mcpDefinition.id)}/credential`,
       JSON.stringify({ revision: mcpDefinition.revision, token }),
       (result) => {
-        mcpDefinition = result.definition;
+        mcpDefinition = {
+          ...result.definition,
+          environment: mcpDefinition?.environment,
+        };
+        mcpDiagnostic =
+          result.activation &&
+          result.activation.status !== "connected" &&
+          "diagnostic" in result.activation
+            ? result.activation.diagnostic
+            : undefined;
         noticeMessage = () =>
           [
             token === null
@@ -1678,6 +1715,7 @@
         {#key path + (mcpDefinition?.revision ?? mcpExample?.id ?? "")}
           <McpDefinitionForm
             definition={mcpDefinition}
+            diagnostic={mcpDiagnostic}
             example={mcpExample}
             {busy}
             save={saveMcp}

@@ -1,3 +1,5 @@
+import { createMcpAttempt } from "./mcp-diagnostics.js";
+import type { Logger } from "../logger.js";
 import type { McpLocalRuntime } from "./mcp-local.js";
 import type { McpCatalog } from "./mcp-catalog.js";
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
@@ -41,6 +43,14 @@ function redact(value: unknown, secrets: string[], depth = 0): unknown {
   return value;
 }
 
+function inputStrings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(inputStrings);
+  if (value && typeof value === "object")
+    return Object.values(value).flatMap(inputStrings);
+  return [];
+}
+
 /**
  * Server-only remote execution. The caller authorizes the task and records the
  * invocation intent before entering this service.
@@ -52,6 +62,7 @@ export function createMcpExecution(config: {
   localRuntime?: McpLocalRuntime;
   request?: typeof fetch;
   timeoutMs?: number;
+  logger?: Logger;
 }) {
   const selection = createMcpToolSelection(config.catalog);
   const timeoutMs = config.timeoutMs ?? 30_000;
@@ -66,6 +77,8 @@ export function createMcpExecution(config: {
       | ReturnType<McpLocalRuntime["connect"]>
       | undefined;
     let uncertain = false;
+    let attempt: ReturnType<typeof createMcpAttempt> | undefined;
+    const secrets: (string | undefined)[] = [];
     const allowed = () => {
       try {
         return (
@@ -81,6 +94,15 @@ export function createMcpExecution(config: {
       if (context.signal.aborted) return { ok: false, error: "cancelled" };
       const selected = selection.resolve(agentId, operation);
       if (!selected || !allowed()) return { ok: false, error: "denied" };
+      secrets.push(selected.endpoint, ...(selected.local?.args ?? []));
+      attempt = createMcpAttempt({
+        integrationId: selected.definitionId,
+        transport: selected.local?.launcher ?? "https",
+        agentId,
+        toolName: selected.tool.name,
+        secrets,
+        logger: config.logger,
+      });
       const args = selection.validate(agentId, operation, input);
       if (!args) return { ok: false, error: "failed" };
       // Snapshot before asynchronous credential reads and negotiation.
@@ -88,6 +110,10 @@ export function createMcpExecution(config: {
         string,
         unknown
       >;
+      secrets.push(
+        JSON.stringify(argumentsSnapshot),
+        ...inputStrings(argumentsSnapshot),
+      );
       const binding = config.catalog.credentialBinding(selected.definitionId);
       if (
         !binding ||
@@ -110,11 +136,18 @@ export function createMcpExecution(config: {
               selected.revision,
             )
           : undefined;
-      if (binding.reference && !credential && !environment)
+      secrets.push(credential, ...Object.values(environment ?? {}));
+      if (binding.reference && !credential && !environment) {
+        attempt.fail("credential_missing");
         return { ok: false, error: "unavailable" };
+      }
       if (!allowed()) return { ok: false, error: "denied" };
-      if (local && !config.localRuntime)
+      if (local && !config.localRuntime) {
+        attempt.stage = "launch";
+        attempt.fail("runtime_unavailable");
         return { ok: false, error: "unavailable" };
+      }
+      attempt.stage = local ? "launch" : "initialize";
       connection = local
         ? config.localRuntime!.connect(
             { ...local, id: selected.definitionId },
@@ -129,6 +162,7 @@ export function createMcpExecution(config: {
             request: config.request ?? fetch,
             timeoutMs,
           });
+      attempt.stage = "initialize";
       const { client, signal } = connection;
       if ("initialize" in connection) await connection.initialize();
       else
@@ -136,6 +170,7 @@ export function createMcpExecution(config: {
           signal,
           timeout: timeoutMs,
         });
+      attempt.stage = "list_tools";
       let listed: Awaited<ReturnType<typeof client.listTools>>;
       try {
         listed = await client.listTools(undefined, {
@@ -149,6 +184,7 @@ export function createMcpExecution(config: {
           error.code === SdkErrorCode.InvalidResult &&
           allowed()
         ) {
+          attempt.fail("invalid_tool_listing", error, connection.diagnostic);
           config.catalog.blockTool(
             selected.definitionId,
             selected.revision,
@@ -172,6 +208,7 @@ export function createMcpExecution(config: {
         // An unusable live schema also needs administrator review.
       }
       if (!sameSchema) {
+        attempt.fail("schema_changed", undefined, connection.diagnostic);
         config.catalog.blockTool(
           selected.definitionId,
           selected.revision,
@@ -182,6 +219,7 @@ export function createMcpExecution(config: {
       signal.throwIfAborted();
       // Explicit pinned metadata avoids SDK cache-driven schema/header changes and
       // its corrective tool-call retry. Never attach remote output schemas or hints.
+      attempt.stage = "call_tool";
       uncertain = selected.tool.access === "write";
       const result = await client.callTool(
         { name: selected.tool.name, arguments: argumentsSnapshot },
@@ -196,6 +234,17 @@ export function createMcpExecution(config: {
       );
       if (!allowed())
         return { ok: false, error: uncertain ? "interrupted" : "denied" };
+      if (result.isError) {
+        const remoteDiagnostic = !("initialize" in connection)
+          ? connection.diagnostic
+          : undefined;
+        await connection.close();
+        attempt.fail(
+          "tool_error",
+          undefined,
+          remoteDiagnostic ?? connection.diagnostic,
+        );
+      }
       const safe = redact(
         {
           content: result.content,
@@ -211,8 +260,24 @@ export function createMcpExecution(config: {
         ].filter((value): value is string => !!value),
       );
       return { ok: true, result: safe };
-    } catch {
+    } catch (error) {
+      let failure = connection?.failure;
+      const timedOut = connection?.timedOut;
+      const cancelled = context.signal.aborted || !allowed();
+      const remoteDiagnostic =
+        connection && !("initialize" in connection)
+          ? connection.diagnostic
+          : undefined;
+      await connection?.close();
       if (connection?.failure === "response_too_large")
+        failure = "response_too_large";
+      if (!cancelled)
+        attempt?.fail(
+          failure ?? (timedOut ? "timeout" : "unavailable"),
+          error,
+          remoteDiagnostic ?? connection?.diagnostic,
+        );
+      if (failure === "response_too_large")
         return { ok: false, error: "response_too_large" };
       return {
         ok: false,
@@ -220,7 +285,7 @@ export function createMcpExecution(config: {
           ? "interrupted"
           : context.signal.aborted
             ? "cancelled"
-            : connection?.timedOut
+            : timedOut
               ? "timeout"
               : "unavailable",
       };

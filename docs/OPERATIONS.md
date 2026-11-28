@@ -323,6 +323,23 @@ For a local MCP server, choose **npm (npx)** or **Python (uvx)** when adding an 
 
 Local packages run under the installation’s OS account in a dedicated integration directory, with configuration shared by agents that have access. Use **Private environment variables** for package credentials. Nimbot stores these values in private credential files and supplies them only to the selected integration’s process. The npm and uv download caches and uv-managed Python installations live in `mcp-runtime/` under the persistent state directory. Initial startup can take up to 90 seconds. Package installation and startup run when an administrator connects or discovers a configured server.
 
+Failed MCP attempts emit `mcp.failed` with an `attemptId`, integration ID, transport,
+stage, elapsed time, and available exit, network, SDK, or HTTP codes. Execution
+failures also identify the agent and tool. Local process stderr is captured through
+a private Host-to-Server channel; up to 4 KiB of sanitized output accompanies a
+failure in numbered `mcp.diagnostic` log entries sharing the same `attemptId`.
+Successful connections and requested cancellations do not emit error diagnostics.
+`NIMBOT_LOG=silent` suppresses these logs as usual.
+
+The integration edit page shows the diagnostic from the latest connection test or
+tool setup attempt in the current view, including initial setup. A successful attempt
+or saved settings clears it; reloading does not restore it. Diagnostic output is
+bounded, strips terminal controls, and redacts configured environment values,
+credentials, launcher arguments, and the endpoint URL. HTTP response bodies and MCP
+protocol payloads are not logged. Diagnoses are not added to task events, model
+results, or persistent catalog state.
+
+
 Use **MCP catalog** to edit the HTTPS endpoint and select the allowed tools, argument schemas, and read/write classifications. Use **Other agents** on an agent’s **Access** page to manage peer grants. Changing the endpoint retires the shared credential and preserves each agent’s switch setting. If the integration used a credential, save a new one for the new endpoint. Removing a credential explicitly returns the integration to anonymous mode. The Server retries failed file cleanup on startup or a later MCP settings change. **Test connection** and **Retry tool setup** contact the saved HTTPS endpoint and automatically use the saved shared credential. The Server rejects redirects and bounds discovery to eight seconds, 256 KiB of response bodies, and four tool pages. Discovery lists tool names and object schemas. Select a tool to review its schema and access classification, then save the integration to approve it. Schemas use JSON Schema 2020-12 by default, or an explicit draft-07 declaration. Standard formats are validated. Unsupported keywords, unknown formats, unresolved references and asynchronous schemas are rejected without changing the saved definition; external references are never fetched. Schemas and tool arguments are bounded to 16 KiB and 32 nested levels. Argument validation does not convert types, insert defaults or remove extra fields.
 
 If execution detects a missing tool, changed input schema or malformed tool listing, the Server records a tool block in `server.sqlite` and invalidates the previous catalog revision. The block survives restarts, credential changes and unrelated settings edits. **MCP catalog** marks affected definitions as **Review needed**; the agent’s **Access** page links to the tools requiring review. Use **Test connection** and **Review schema**, check the tool’s **I reviewed the schema and access** box, then **Save integration** to approve it again. Editing its schema or access clears the checkbox. A draft opened before a block must be refreshed before it can be saved. Discovery alone never clears a block, and remote tools absent from the approved catalog are never exposed. Approved tools are exposed to verified chat tasks when the integration is available to the agent. Scheduled, webhook and delegated tasks receive none. The Server connects to the administrator-selected HTTPS endpoint with the integration’s optional shared bearer credential; a missing configured credential fails without an anonymous fallback. Remote servers receive the tool name, validated arguments, MCP client negotiation/session data and the configured bearer credential. They are trusted endpoints chosen by the administrator.

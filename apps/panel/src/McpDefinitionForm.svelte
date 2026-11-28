@@ -13,10 +13,11 @@
   import type {
     McpDiscoveryResult,
     McpExample,
+    McpDefinitionDetail,
+    McpDiagnostic,
   } from "../../server/src/panel/panel-contracts.js";
   import type { McpDiscoveredTool } from "../../server/src/mcp/mcp-discovery.js";
   import type {
-    McpDefinition,
     McpCatalogTool,
     McpDefinitionSettings,
   } from "../../server/src/mcp/mcp-catalog.js";
@@ -24,6 +25,7 @@
   type Settings = McpDefinitionSettings & { reviewedTools: string[] };
   let {
     definition,
+    diagnostic,
     example,
     busy,
     save,
@@ -31,7 +33,8 @@
     discover,
     activate,
   }: {
-    definition?: McpDefinition;
+    definition?: McpDefinitionDetail;
+    diagnostic?: McpDiagnostic;
     example?: McpExample;
     busy: boolean;
     save: (settings: Settings) => Promise<void>;
@@ -56,12 +59,18 @@
   let argumentsList = $state(
     untrack(() => (definition?.local?.args ?? [""]).map(argumentRow)),
   );
-  let variables = $state<ReturnType<typeof variableRow>[]>([]);
-  let localError = $state<"arguments" | "environment" | "emptyEnvironment">();
-  let importOpen = $state(false);
-  let environmentOpen = $state(
-    untrack(() => definition?.credentialStatus === "saved"),
+  const savedEnvironment = untrack(() => definition?.environment ?? {});
+  const environmentEntries = (environment: Record<string, string>) =>
+    Object.entries(environment).sort(([a], [b]) => a.localeCompare(b));
+  let variables = $state(
+    untrack(() =>
+      Object.entries(savedEnvironment).map(([name, value]) =>
+        variableRow(name, value),
+      ),
+    ),
   );
+  let localError = $state<"arguments" | "environment">();
+  let importOpen = $state(false);
   let saving = $state(false);
 
   async function addArgument() {
@@ -73,14 +82,12 @@
 
   async function addVariable() {
     localError = undefined;
-    environmentAction = "replace";
     const row = variableRow();
     variables.push(row);
     await tick();
     document.getElementById(`mcp-variable-name-${row.id}`)?.focus();
   }
 
-  let environmentAction = $state<"keep" | "replace" | "clear">("keep");
   let jsonc = $state("");
   let imported = $state<[string, unknown][]>([]);
   let selectedImport = $state("");
@@ -109,8 +116,6 @@
       enabled = draft.enabled;
       launcher = draft.local?.launcher ?? "https";
       argumentsList = (draft.local?.args ?? [""]).map(argumentRow);
-      environmentAction = draft.environment ? "replace" : "keep";
-      environmentOpen = !!draft.environment;
       variables = Object.entries(draft.environment ?? {}).map(([name, value]) =>
         variableRow(name, value),
       );
@@ -146,7 +151,12 @@
   let discovery = $state<McpDiscoveryResult>();
   let credential = $state("");
   const environmentChanged = $derived(
-    launcher !== "https" && environmentAction !== "keep",
+    launcher !== "https" &&
+      JSON.stringify(
+        variables
+          .map(({ name, value }): [string, string] => [name, value])
+          .sort(([a], [b]) => a.localeCompare(b)),
+      ) !== JSON.stringify(environmentEntries(savedEnvironment)),
   );
   let endpointChanged = $derived(
     launcher === "https"
@@ -278,15 +288,7 @@
         return;
       }
       local = { launcher, args };
-      if (environmentAction === "clear") environment = null;
-      if (environmentAction === "replace") {
-        if (!variables.length) {
-          localError = "emptyEnvironment";
-          environmentOpen = true;
-          await tick();
-          document.getElementById("mcp-add-variable")?.focus();
-          return;
-        }
+      if (environmentChanged) {
         const invalid = variables.find(
           ({ name }, index) =>
             !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) ||
@@ -294,14 +296,15 @@
         );
         if (invalid) {
           localError = "environment";
-          environmentOpen = true;
           await tick();
           document.getElementById(`mcp-variable-name-${invalid.id}`)?.focus();
           return;
         }
-        environment = Object.fromEntries(
-          variables.map(({ name, value }) => [name, value]),
-        );
+        environment = variables.length
+          ? Object.fromEntries(
+              variables.map(({ name, value }) => [name, value]),
+            )
+          : null;
       }
     }
     saving = true;
@@ -486,94 +489,61 @@
         onclick={addArgument}>{$messages("Add argument")}</ActionButton
       >
     </fieldset>
-    <details class="setup-fields" bind:open={environmentOpen}>
-      <summary>{$messages("Private environment variables (optional)")}</summary>
-      {#if definition?.credentialStatus === "saved"}
-        <label for="mcp-environment-action"
-          >{$messages("Private environment variables")}</label
-        >
-        <Select
-          id="mcp-environment-action"
-          bind:value={environmentAction}
-          onchange={(event) => {
-            localError = undefined;
-            if (event.currentTarget.value === "replace" && !variables.length)
-              void addVariable();
-          }}
-        >
-          <option value="keep">{$messages("Keep saved variables")}</option>
-          <option value="replace">{$messages("Replace saved variables")}</option
-          >
-          <option value="clear">{$messages("Remove saved variables")}</option>
-        </Select>
-      {/if}
-      {#if environmentAction === "replace"}
-        {#each variables as variable, index (variable.id)}
-          <fieldset class="variable-row">
-            <div>
-              <label for={`mcp-variable-name-${variable.id}`}
-                >{$messages("Variable name")}</label
-              >
-              <TextField
-                id={`mcp-variable-name-${variable.id}`}
-                bind:value={variable.name}
-                maxlength={128}
-                spellcheck={false}
-                aria-describedby={localError === "environment"
-                  ? "mcp-variable-error"
-                  : undefined}
-                oninput={() => {
-                  if (localError === "environment") localError = undefined;
-                }}
-              />
-            </div>
-            <div>
-              <label for={`mcp-variable-value-${variable.id}`}
-                >{$messages("Variable value")}</label
-              >
-              <PasswordField
-                id={`mcp-variable-value-${variable.id}`}
-                bind:value={variable.value}
-                autocomplete="new-password"
-              />
-            </div>
-            <ActionButton
-              type="button"
-              aria-label={$messages("Remove variable {0}", index + 1)}
-              onclick={async () => {
-                variables = variables.filter(({ id }) => id !== variable.id);
-                if (
-                  !variables.length &&
-                  definition?.credentialStatus !== "saved"
-                )
-                  environmentAction = "keep";
-                await tick();
-                document.getElementById("mcp-add-variable")?.focus();
-              }}>{$messages("Remove")}</ActionButton
+    <fieldset class="setup-fields">
+      <legend>{$messages("Private environment variables (optional)")}</legend>
+      {#each variables as variable, index (variable.id)}
+        <fieldset class="variable-row">
+          <div>
+            <label for={`mcp-variable-name-${variable.id}`}
+              >{$messages("Variable name")}</label
             >
-          </fieldset>
-        {/each}
-        {#if localError === "environment"}<p
-            id="mcp-variable-error"
-            role="alert"
+            <TextField
+              id={`mcp-variable-name-${variable.id}`}
+              bind:value={variable.name}
+              maxlength={128}
+              spellcheck={false}
+              aria-invalid={localError === "environment" ? "true" : undefined}
+              aria-describedby={localError === "environment"
+                ? "mcp-variable-error"
+                : undefined}
+              oninput={() => {
+                if (localError === "environment") localError = undefined;
+              }}
+            />
+          </div>
+          <div>
+            <label for={`mcp-variable-value-${variable.id}`}
+              >{$messages("Variable value")}</label
+            >
+            <PasswordField
+              id={`mcp-variable-value-${variable.id}`}
+              bind:value={variable.value}
+              autocomplete="new-password"
+            />
+          </div>
+          <ActionButton
+            type="button"
+            aria-label={$messages("Remove variable {0}", index + 1)}
+            onclick={async () => {
+              variables = variables.filter(({ id }) => id !== variable.id);
+              await tick();
+              document.getElementById("mcp-add-variable")?.focus();
+            }}>{$messages("Remove")}</ActionButton
           >
-            {$messages(
-              "Use a unique variable name with letters, numbers, and underscores. Start with a letter or underscore.",
-            )}
-          </p>{/if}
-        {#if localError === "emptyEnvironment"}<p role="alert">
-            {$messages("Add at least one variable or choose another option.")}
-          </p>{/if}
-      {/if}
-      {#if environmentAction === "replace" || definition?.credentialStatus !== "saved"}
-        <ActionButton
-          id="mcp-add-variable"
-          type="button"
-          disabled={variables.length >= 32 || busy}
-          onclick={addVariable}>{$messages("Add variable")}</ActionButton
-        >
-      {/if}
-    </details>
+        </fieldset>
+      {/each}
+      {#if localError === "environment"}<p id="mcp-variable-error" role="alert">
+          {$messages(
+            "Use a unique variable name with letters, numbers, and underscores. Start with a letter or underscore.",
+          )}
+        </p>{/if}
+      <ActionButton
+        id="mcp-add-variable"
+        type="button"
+        disabled={variables.length >= 32 || busy}
+        onclick={addVariable}>{$messages("Add variable")}</ActionButton
+      >
+    </fieldset>
   {/if}
   {#if !example}<Switch bind:checked={enabled}
       >{$messages("Enable integration")}</Switch
@@ -663,6 +633,49 @@
             : $messages("Enable all tools")}</ActionButton
       >
     </div>
+    {#if diagnostic && !draftChanged}
+      <section aria-label={$messages("MCP diagnostic")} class="min-w-0">
+        <h3>{$messages("MCP diagnostic")}</h3>
+        <p>{diagnostic.message}</p>
+        <dl
+          class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm"
+        >
+          <dt>{$messages("Attempt ID")}</dt>
+          <dd class="m-0 break-all">{diagnostic.attemptId}</dd>
+          <dt>{$messages("Stage")}</dt>
+          <dd class="m-0">
+            {{
+              credentials: $messages("Loading credentials"),
+              launch: $messages("Starting process"),
+              initialize: $messages("Initializing connection"),
+              list_tools: $messages("Listing tools"),
+              call_tool: $messages("Calling tool"),
+            }[diagnostic.stage]}
+          </dd>
+          <dt>{$messages("Elapsed time")}</dt>
+          <dd class="m-0">{diagnostic.elapsedMs} ms</dd>
+          {#if diagnostic.exitCode !== undefined}<dt>
+              {$messages("Exit code")}
+            </dt>
+            <dd class="m-0">{diagnostic.exitCode}</dd>{/if}
+          {#if diagnostic.signal}<dt>{$messages("Exit signal")}</dt>
+            <dd class="m-0">{diagnostic.signal}</dd>{/if}
+          {#if diagnostic.errorCode !== undefined}<dt>
+              {$messages("Error code")}
+            </dt>
+            <dd class="m-0">{diagnostic.errorCode}</dd>{/if}
+          {#if diagnostic.httpStatus !== undefined}<dt>
+              {$messages("HTTP status")}
+            </dt>
+            <dd class="m-0">{diagnostic.httpStatus}</dd>{/if}
+        </dl>
+        {#if diagnostic.detail}<pre
+            class="min-w-0 whitespace-pre-wrap break-words font-mono text-sm">{diagnostic.detail}</pre>{/if}
+        {#if diagnostic.truncated}<p>
+            {$messages("Diagnostic output was truncated.")}
+          </p>{/if}
+      </section>
+    {/if}
   {:else if !example?.requiresBearerCredential}
     <p>
       {$messages("Compatible tools are enabled when the connection succeeds.")}

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { createLogger } from "../logger.js";
 import { openMcpCatalog } from "./mcp-catalog.js";
 import { openMcpCredentials } from "./mcp-credentials.js";
 import { createMcpToolSelection } from "./mcp-tool-selection.js";
@@ -119,11 +120,13 @@ async function fixture(timeoutMs = 2000) {
       .descriptors(id)
       .find((d) => selection.resolve(id, d.operation)!.tool.name === name)!
       .operation;
+  const logs: string[] = [];
   const execute = createMcpExecution({
     catalog,
     credentials,
     request,
     timeoutMs,
+    logger: createLogger((_level, line) => logs.push(line)),
   });
   const controller = new AbortController();
   const context = { signal: controller.signal, allowed: () => true };
@@ -141,6 +144,7 @@ async function fixture(timeoutMs = 2000) {
     context,
     controller,
     calls,
+    logs,
   };
 }
 
@@ -615,4 +619,73 @@ it("uses a single bounded deadline for negotiation and remote work", async () =>
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
   ).toEqual({ ok: false, error: "timeout" });
   expect(f.calls()).toHaveLength(1);
+});
+
+it("logs correlated execution failures without changing model outcomes or exposing protocol data", async () => {
+  const f = await fixture();
+  f.remote.call = async () =>
+    new Response("private-response-body fixture-shared-credential", {
+      status: 500,
+    });
+  const result = await f.execute(
+    "a",
+    f.operation(),
+    { query: "private-input" },
+    f.context,
+  );
+  expect(result).toEqual({ ok: false, error: "unavailable" });
+  expect(f.logs.map((line) => JSON.parse(line))).toEqual([
+    expect.objectContaining({
+      event: "mcp.failed",
+      agentId: "a",
+      integrationId: f.definition.id,
+      toolName: "search",
+      stage: "call_tool",
+      httpStatus: 500,
+    }),
+  ]);
+  expect(f.logs.join("")).not.toMatch(
+    /private-response-body|fixture-shared-credential|private-input|https:/,
+  );
+  expect(JSON.stringify(result)).not.toContain("diagnostic");
+  f.logs.length = 0;
+  f.controller.abort();
+  await f.execute("a", f.operation(), { query: "private-input" }, f.context);
+  expect(f.logs).toEqual([]);
+});
+
+it("logs tool-reported errors while returning the original result without diagnostics", async () => {
+  const f = await fixture();
+  f.remote.call = async (message) =>
+    Response.json({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        isError: true,
+        content: [{ type: "text", text: "private tool error result" }],
+      },
+    });
+  const result = await f.execute(
+    "a",
+    f.operation(),
+    { query: "private-input" },
+    f.context,
+  );
+  expect(result).toEqual({
+    ok: true,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: "private tool error result" }],
+    },
+  });
+  expect(f.logs.map((line) => JSON.parse(line))).toEqual([
+    expect.objectContaining({
+      event: "mcp.failed",
+      stage: "call_tool",
+      status: "tool_error",
+    }),
+  ]);
+  expect(f.logs.join("")).not.toMatch(
+    /private tool error result|private-input/,
+  );
 });
