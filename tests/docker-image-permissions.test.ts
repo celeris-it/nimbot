@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const root = resolve(import.meta.dirname, "..");
 
 it.skipIf(process.env.NIMBOT_TEST_DOCKER_IMAGES !== "1")(
-  "builds the application image with readable runtime files from owner-only source",
+  "builds the application image with readable runtime files and a working non-root native toolchain",
   async () => {
     const context = await mkdtemp(join(tmpdir(), "nimbot-image-permissions-"));
     const application = `nimbot-image-permissions:${basename(context)}`;
@@ -19,13 +19,27 @@ it.skipIf(process.env.NIMBOT_TEST_DOCKER_IMAGES !== "1")(
       context,
       "infrastructure/docker/nimbot.Dockerfile",
     );
-    const schemaCheck = `
-      import { readFileSync, readdirSync } from 'node:fs';
+    const runtimeCheck = String.raw`
+      import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+      import { execFileSync } from 'node:child_process';
+      import { tmpdir } from 'node:os';
+      import { join } from 'node:path';
 
       if (process.getuid() === 0) throw new Error('Expected a non-root user');
       await import('/app/scripts/state-schema.mjs');
       const schema = '/app/scripts/state-schema';
       for (const file of readdirSync(schema)) readFileSync(schema + '/' + file);
+
+      const build = mkdtempSync(join(tmpdir(), 'nimbot-native-build-'));
+      try {
+        writeFileSync(join(build, 'main.c'), '#include <stdio.h>\nint main(void) { puts("native build works"); return 0; }\n');
+        writeFileSync(join(build, 'Makefile'), 'check: main.c\n\t$(CC) -Wall -Werror main.c -o check\n');
+        execFileSync('make', ['check'], { cwd: build, stdio: 'inherit' });
+        const output = execFileSync(join(build, 'check'), { encoding: 'utf8' });
+        if (output !== 'native build works\n') throw new Error('Unexpected native executable output');
+      } finally {
+        rmSync(build, { recursive: true, force: true });
+      }
     `;
     try {
       for (const entry of [
@@ -66,7 +80,7 @@ it.skipIf(process.env.NIMBOT_TEST_DOCKER_IMAGES !== "1")(
           image,
           "--input-type=module",
           "-e",
-          schemaCheck,
+          runtimeCheck,
         );
       }
     } finally {

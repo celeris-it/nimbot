@@ -3,7 +3,7 @@ FROM node:22-bookworm-slim
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git ripgrep \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates git ripgrep \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g @opencode/cli@2.2.7 pnpm@10.33.0
 
