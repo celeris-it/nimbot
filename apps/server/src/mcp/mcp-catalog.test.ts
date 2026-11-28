@@ -30,6 +30,32 @@ const settings = {
   ],
 };
 
+it.each(["npx", "pnpm", "uvx"] as const)(
+  "persists and reloads %s launcher settings",
+  (launcher) => {
+    const directory = mkdtempSync(join(tmpdir(), "nimbot-mcp-launcher-"));
+    const path = join(directory, "server.sqlite");
+    let catalog = openMcpCatalog(path, () => true);
+    const local = { launcher, args: ["example@1", "with spaces"] };
+    try {
+      const saved = catalog.create({ ...settings, endpoint: "", local });
+      catalog.close();
+      catalog = openMcpCatalog(path, () => true);
+      expect(catalog.get(saved.id)?.local).toEqual(local);
+      expect(() =>
+        catalog.create({
+          ...settings,
+          endpoint: "",
+          local: { launcher: "bash", args: ["example"] },
+        }),
+      ).toThrow("Invalid MCP launcher");
+    } finally {
+      catalog.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
 it("persists blocked tools, invalidates stale edits and requires an explicit review to clear them", () => {
   const directory = mkdtempSync(join(tmpdir(), "nimbot-mcp-review-"));
   const path = join(directory, "server.sqlite");

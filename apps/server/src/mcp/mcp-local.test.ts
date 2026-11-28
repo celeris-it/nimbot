@@ -36,12 +36,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: {name:"fixture",version:"1"} }
     : method === "tools/list"
       ? { tools: [{ name: "check", inputSchema: { type: "object" } }] }
-      : { content: [{ type:"text", text: JSON.stringify({args, key: process.env.MCP_KEY, hasServerSecret: Boolean(process.env.NIMBOT_TEST_SECRET)}) }] };
+      : { content: [{ type:"text", text: JSON.stringify({args, key: process.env.MCP_KEY, hasServerSecret: Boolean(process.env.NIMBOT_TEST_SECRET), ...(process.env.npm_config_store_dir ? {cache: process.env.npm_config_cache_dir, store: process.env.npm_config_store_dir} : {})}) }] };
   process.stdout.write(JSON.stringify({ jsonrpc:"2.0", id, result }) + "\\n");
 }
 `;
 
-it.each(["npx", "uvx"] as const)(
+it.each(["npx", "pnpm", "uvx"] as const)(
   "discovers and executes %s catalog tools through the local Host process",
   async (launcher) => {
     const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-local-"));
@@ -110,9 +110,15 @@ it.each(["npx", "uvx"] as const)(
           {
             type: "text",
             text: JSON.stringify({
-              args,
+              args: launcher === "pnpm" ? ["dlx", ...args] : args,
               key: "[redacted]",
               hasServerSecret: false,
+              ...(launcher === "pnpm"
+                ? {
+                    cache: join(dir, "mcp-runtime", "pnpm-cache"),
+                    store: join(dir, "mcp-runtime", "pnpm-store"),
+                  }
+                : {}),
             }),
           },
         ],
@@ -154,28 +160,31 @@ it.each(["npx", "uvx"] as const)(
   },
 );
 
-it("reports a missing launcher without starting a process", async () => {
-  const runtime = createMcpLocalRuntime(tmpdir(), "/nonexistent", hostSource);
-  const result = await createMcpDiscovery(fetch, undefined, runtime)(
-    "",
-    undefined,
-    undefined,
-    undefined,
-    {
-      target: {
-        launcher: "uvx",
-        args: ["fixture"],
-        id: "00000000-0000-0000-0000-000000000000",
+it.each(["npx", "pnpm", "uvx"] as const)(
+  "reports a missing %s launcher without starting a process",
+  async (launcher) => {
+    const runtime = createMcpLocalRuntime(tmpdir(), "/nonexistent", hostSource);
+    const result = await createMcpDiscovery(fetch, undefined, runtime)(
+      "",
+      undefined,
+      undefined,
+      undefined,
+      {
+        target: {
+          launcher,
+          args: ["fixture"],
+          id: "00000000-0000-0000-0000-000000000000",
+        },
+        environment: {},
       },
-      environment: {},
-    },
-  );
-  expect(result).toMatchObject({
-    status: "launcher_missing",
-    diagnostic: { stage: "launch" },
-  });
-  runtime.close();
-});
+    );
+    expect(result).toMatchObject({
+      status: "launcher_missing",
+      diagnostic: { stage: "launch" },
+    });
+    runtime.close();
+  },
+);
 
 it.each(["ready", "stalled"])(
   "allows cold package startup and bounds a %s initialization separately from tool requests",
@@ -273,52 +282,57 @@ it("includes npm installation progress in failed connection diagnostics", async 
   }
 });
 
-it("stops a local MCP process group on cancellation", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-cancel-"));
-  const bin = join(dir, "bin");
-  const ready = join(dir, "ready");
-  await mkdir(bin);
-  await writeFile(
-    join(bin, "uvx"),
-    '#!/bin/sh\nprintf "%s" "$$" > "$READY_FILE"\ntrap "" TERM\nwhile true; do sleep 1; done\n',
-    { mode: 0o700 },
-  );
-  const runtime = createMcpLocalRuntime(
-    dir,
-    [bin, process.env.PATH].join(delimiter),
-    await hostEntrypoint(dir),
-  );
-  const controller = new AbortController();
-  const discovery = createMcpDiscovery(fetch, undefined, runtime)(
-    "",
-    undefined,
-    controller.signal,
-    undefined,
-    {
-      target: {
-        id: "00000000-0000-0000-0000-000000000000",
-        launcher: "uvx",
-        args: ["example"],
+it.each(["uvx", "pnpm"] as const)(
+  "stops a local %s MCP process group on cancellation",
+  async (launcher) => {
+    const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-cancel-"));
+    const bin = join(dir, "bin");
+    const ready = join(dir, "ready");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, launcher),
+      '#!/bin/sh\nprintf "%s" "$$" > "$READY_FILE"\ntrap "" TERM\nwhile true; do sleep 1; done\n',
+      { mode: 0o700 },
+    );
+    const runtime = createMcpLocalRuntime(
+      dir,
+      [bin, process.env.PATH].join(delimiter),
+      await hostEntrypoint(dir),
+    );
+    const controller = new AbortController();
+    const discovery = createMcpDiscovery(fetch, undefined, runtime)(
+      "",
+      undefined,
+      controller.signal,
+      undefined,
+      {
+        target: {
+          id: "00000000-0000-0000-0000-000000000000",
+          launcher,
+          args: ["example"],
+        },
+        environment: { READY_FILE: ready },
       },
-      environment: { READY_FILE: ready },
-    },
-  );
-  try {
-    const pid = await vi.waitFor(async () => {
-      const value = Number(await readFile(ready, "utf8"));
-      expect(value).toBeGreaterThan(0);
-      return value;
-    });
-    controller.abort();
-    await discovery;
-    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
-  } finally {
-    controller.abort();
-    runtime.close();
-    await discovery;
-    await rm(dir, { recursive: true, force: true });
-  }
-});
+    );
+    try {
+      const pid = await vi.waitFor(async () => {
+        const value = Number(await readFile(ready, "utf8"));
+        expect(value).toBeGreaterThan(0);
+        return value;
+      });
+      controller.abort();
+      await discovery;
+      await vi.waitFor(() => {
+        expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+      });
+    } finally {
+      controller.abort();
+      runtime.close();
+      await discovery;
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 it("closes local transports and rejects new connections during maintenance", async () => {
   const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-close-"));
@@ -383,15 +397,21 @@ it("waits for an active local tool process to exit before closing the runtime", 
   }
 });
 
-it.each(["exit", "timeout", "protocol", "oversized"])(
-  "reports bounded, redacted local %s diagnostics without logging successful stderr",
-  async (mode) => {
+it.each(
+  (["uvx", "pnpm"] as const).flatMap((launcher) =>
+    ["exit", "timeout", "protocol", "oversized"].map(
+      (mode) => [launcher, mode] as const,
+    ),
+  ),
+)(
+  "reports bounded, redacted local %s %s diagnostics without logging successful stderr",
+  async (launcher, mode) => {
     const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-diagnostic-"));
     const bin = join(dir, "bin");
     await mkdir(bin);
     const secret = "fragmented-private-value";
     await writeFile(
-      join(bin, "uvx"),
+      join(bin, launcher),
       '#!/bin/sh\nexec node "$(dirname "$0")/fixture.mjs"\n',
       { mode: 0o700 },
     );
@@ -430,7 +450,7 @@ it.each(["exit", "timeout", "protocol", "oversized"])(
         createLogger((_level, line) => lines.push(line)),
       )("", undefined, undefined, undefined, {
         target: {
-          launcher: "uvx",
+          launcher,
           args: ["fixture"],
           id: "12345678-1234-1234-1234-123456789012",
         },

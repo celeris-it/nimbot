@@ -74,7 +74,7 @@ export function mcpDiagnosticSanitizer(values: (string | undefined)[]) {
 /** One diagnostic per failed attempt. Raw protocol messages and HTTP bodies are never inspected. */
 export function createMcpAttempt(options: {
   integrationId?: string;
-  transport: "https" | "npx" | "uvx";
+  transport: "https" | "npx" | "pnpm" | "uvx";
   secrets: (string | undefined)[];
   agentId?: string;
   toolName?: string;

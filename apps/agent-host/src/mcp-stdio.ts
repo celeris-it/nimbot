@@ -3,10 +3,10 @@ import { Transform } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 
 const [launcher, ...args] = process.argv.slice(2);
-if (launcher !== "npx" && launcher !== "uvx")
+if (launcher !== "npx" && launcher !== "pnpm" && launcher !== "uvx")
   throw new Error("Invalid MCP launcher");
 const env = JSON.parse(process.env.NIMBOT_MCP_ENV ?? "{}") as NodeJS.ProcessEnv;
-const child = spawn(launcher, args, {
+const child = spawn(launcher, launcher === "pnpm" ? ["dlx", ...args] : args, {
   detached: true,
   shell: false,
   env,

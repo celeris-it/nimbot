@@ -48,7 +48,7 @@
   let endpoint = $state(
     untrack(() => definition?.endpoint ?? example?.endpoint ?? ""),
   );
-  let launcher = $state<"https" | "npx" | "uvx">(
+  let launcher = $state<"https" | "npx" | "pnpm" | "uvx">(
     untrack(() => definition?.local?.launcher ?? "https"),
   );
   let nextInputId = 0;
@@ -402,6 +402,7 @@
     <Select id="integration-launcher" bind:value={launcher}>
       {#if !definition}<option value="https">HTTPS</option>{/if}
       <option value="npx">npm (npx)</option>
+      <option value="pnpm">pnpm (dlx)</option>
       <option value="uvx">Python (uvx)</option>
     </Select>
   {/if}
@@ -434,10 +435,15 @@
       <legend>{$messages("Launcher arguments")}</legend>
       <p id="mcp-launcher-help">
         {$messages("Enter one argument per field in command order.")}
+        {#if launcher === "pnpm"}
+          {$messages(
+            "Nimbot adds dlx automatically. Omit dlx and npm’s -y flag.",
+          )}
+        {/if}
         <br />
         {$messages("Example")}
         <code
-          >{launcher === "npx"
+          >{launcher !== "uvx"
             ? "@modelcontextprotocol/server-everything"
             : "mcp-server-time"}</code
         >

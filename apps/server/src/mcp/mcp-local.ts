@@ -63,6 +63,12 @@ export function createMcpLocalRuntime(
         XDG_CONFIG_HOME: join(home, ".config"),
         XDG_DATA_HOME: join(home, ".local", "share"),
         npm_config_cache: join(root, "npm-cache"),
+        ...(target.launcher === "pnpm"
+          ? {
+              npm_config_cache_dir: join(root, "pnpm-cache"),
+              npm_config_store_dir: join(root, "pnpm-store"),
+            }
+          : {}),
         UV_CACHE_DIR: join(root, "uv-cache"),
         UV_PYTHON_INSTALL_DIR: join(root, "python"),
         TMPDIR: join(cwd, "tmp"),

@@ -1,4 +1,6 @@
 export const spanish = {
+  "Nimbot adds dlx automatically. Omit dlx and npm’s -y flag.":
+    "Nimbot añade dlx automáticamente. Omite dlx y la opción -y de npm.",
   "MCP diagnostic": "Diagnóstico MCP",
   "Attempt ID": "ID del intento",
   Stage: "Etapa",

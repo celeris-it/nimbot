@@ -4600,6 +4600,57 @@ test("manages shared and per-agent Markdown rules independently", async ({
   ).toBeVisible();
 });
 
+test("imports and saves a pnpm dlx MCP entry without duplicating dlx", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("link", { name: "MCP catalog" }).click();
+  await page.getByRole("link", { name: "Add integration" }).click();
+  await page
+    .getByText("Import MCP configuration (JSONC)", { exact: true })
+    .click();
+  await page.getByLabel("MCP configuration").fill(
+    JSON.stringify({
+      mcpServers: {
+        "pnpm import fixture": {
+          command: "pnpm",
+          args: ["dlx", "example@1", "with spaces"],
+        },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Read configuration" }).click();
+  await page.getByRole("button", { name: "Use configuration" }).click();
+  await expect(page.getByLabel("Connection type")).toHaveValue("pnpm");
+  await expect(
+    page.getByText(
+      "Nimbot adds dlx automatically. Omit dlx and npm’s -y flag.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel("Argument 1", { exact: true })).toHaveValue(
+    "example@1",
+  );
+  await expect(page.getByLabel("Argument 2", { exact: true })).toHaveValue(
+    "with spaces",
+  );
+  const submitted = page.waitForRequest(
+    (req) =>
+      req.method() === "POST" && new URL(req.url()).pathname === "/api/mcp",
+  );
+  await page.getByRole("button", { name: "Save integration" }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    local: { launcher: "pnpm", args: ["example@1", "with spaces"] },
+  });
+  await expect(
+    page.getByRole("heading", { name: "Edit pnpm import fixture" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Connection type")).toHaveValue("pnpm");
+  await expect(page.getByLabel("Argument 1", { exact: true })).toHaveValue(
+    "example@1",
+  );
+});
+
 test("imports a local MCP JSONC entry and edits its private environment", async ({
   page,
 }) => {
@@ -4744,49 +4795,59 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   ).toHaveCount(0);
 });
 
-test("adds local launcher arguments with the keyboard on narrow screens", async ({
-  page,
-}) => {
-  await login(page);
-  await page.getByRole("link", { name: "MCP catalog" }).click();
-  await page.getByRole("link", { name: "Add integration" }).click();
-  await page.getByLabel("Integration name").fill("Keyboard npm fixture");
-  await page.getByLabel("Connection type").selectOption("npx");
-  for (const width of [320, 375, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-  }
-  await page.setViewportSize({ width: 375, height: 900 });
-  await page.getByRole("button", { name: "Save integration" }).click();
-  const firstArg = page.getByLabel("Argument 1", { exact: true });
-  await expect(firstArg).toBeFocused();
-  await expect(firstArg).toHaveAttribute("aria-invalid", "true");
-  await firstArg.fill("-y");
-  await firstArg.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Add argument" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  const secondArg = page.getByLabel("Argument 2", { exact: true });
-  await expect(secondArg).toBeFocused();
-  await secondArg.fill("example@latest");
-  const submitted = page.waitForRequest(
-    (req) =>
-      req.method() === "POST" && new URL(req.url()).pathname === "/api/mcp",
-  );
-  await page.getByRole("button", { name: "Save integration" }).click();
-  expect((await submitted).postDataJSON()).toMatchObject({
-    local: { launcher: "npx", args: ["-y", "example@latest"] },
-    tools: [],
+for (const launcher of ["npx", "pnpm"]) {
+  test(`adds ${launcher} launcher arguments with the keyboard on narrow screens`, async ({
+    page,
+  }) => {
+    await login(page);
+    await page.getByRole("link", { name: "MCP catalog" }).click();
+    await page.getByRole("link", { name: "Add integration" }).click();
+    await page
+      .getByLabel("Integration name")
+      .fill(`Keyboard ${launcher} fixture`);
+    await page.getByLabel("Connection type").selectOption(launcher);
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+    await page.setViewportSize({ width: 375, height: 900 });
+    await page.getByRole("button", { name: "Save integration" }).click();
+    const firstArg = page.getByLabel("Argument 1", { exact: true });
+    await expect(firstArg).toBeFocused();
+    await expect(firstArg).toHaveAttribute("aria-invalid", "true");
+    await firstArg.fill(launcher === "npx" ? "-y" : "example@latest");
+    await firstArg.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Add argument" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    const secondArg = page.getByLabel("Argument 2", { exact: true });
+    await expect(secondArg).toBeFocused();
+    await secondArg.fill(launcher === "npx" ? "example@latest" : "with spaces");
+    const submitted = page.waitForRequest(
+      (req) =>
+        req.method() === "POST" && new URL(req.url()).pathname === "/api/mcp",
+    );
+    await page.getByRole("button", { name: "Save integration" }).click();
+    expect((await submitted).postDataJSON()).toMatchObject({
+      local: {
+        launcher,
+        args:
+          launcher === "npx"
+            ? ["-y", "example@latest"]
+            : ["example@latest", "with spaces"],
+      },
+      tools: [],
+    });
+    await expect(
+      page.getByRole("heading", { name: `Edit Keyboard ${launcher} fixture` }),
+    ).toBeVisible();
   });
-  await expect(
-    page.getByRole("heading", { name: "Edit Keyboard npm fixture" }),
-  ).toBeVisible();
-});
+}
 
 test("shows MCP diagnostics for setup, tests and retries, then clears them on success or save", async ({
   page,

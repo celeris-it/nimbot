@@ -71,6 +71,48 @@ it("preserves literal stdio settings with an explicit type and current directory
   });
 });
 
+it.each([
+  {
+    command: "pnpm",
+    args: ["dlx", "--allow-build=esbuild", "example@1", "with spaces"],
+    env: { KEY: "private" },
+  },
+  {
+    type: "local",
+    command: [
+      "pnpm",
+      "dlx",
+      "--allow-build=esbuild",
+      "example@1",
+      "with spaces",
+    ],
+    environment: { KEY: "private" },
+  },
+])("imports pnpm dlx arguments without storing the subcommand", (entry) => {
+  expect(mcpDraft("pnpm fixture", entry)).toEqual({
+    label: "pnpm fixture",
+    enabled: true,
+    tools: [],
+    endpoint: "",
+    local: {
+      launcher: "pnpm",
+      args: ["--allow-build=esbuild", "example@1", "with spaces"],
+    },
+    environment: { KEY: "private" },
+  });
+});
+
+it.each(
+  [[], ["dlx"], ["exec", "example"], ["add", "example"], ["example"]].map(
+    (args) => ({ args }),
+  ),
+)("rejects pnpm commands other than dlx with a package: $args", ({ args }) => {
+  expect(() => mcpDraft("bad", { command: "pnpm", args })).toThrow();
+  expect(() =>
+    mcpDraft("bad", { type: "local", command: ["pnpm", ...args] }),
+  ).toThrow();
+});
+
 it("rejects malformed mcpServers containers", () => {
   for (const mcpServers of [null, [], {}, "invalid"])
     expect(() => parseMcpJsonc(JSON.stringify({ mcpServers }))).toThrow();

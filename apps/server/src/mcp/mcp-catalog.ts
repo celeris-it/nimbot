@@ -12,7 +12,7 @@ export interface McpCatalogTool {
 }
 
 export interface McpLocalCommand {
-  launcher: "npx" | "uvx";
+  launcher: "npx" | "pnpm" | "uvx";
   args: string[];
 }
 
@@ -72,7 +72,9 @@ function settings(input: unknown) {
     const local = input.local;
     if (
       !record(local) ||
-      (local.launcher !== "npx" && local.launcher !== "uvx") ||
+      (local.launcher !== "npx" &&
+        local.launcher !== "pnpm" &&
+        local.launcher !== "uvx") ||
       !Array.isArray(local.args) ||
       !local.args.length ||
       local.args.length > 64 ||

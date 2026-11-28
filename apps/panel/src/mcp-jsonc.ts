@@ -41,7 +41,9 @@ export function mcpDraft(label: string, value: unknown): McpDefinitionSettings {
         (key) =>
           !["type", "command", "args", "env", "cwd", "disabled"].includes(key),
       ) ||
-      (entry.command !== "npx" && entry.command !== "uvx") ||
+      (entry.command !== "npx" &&
+        entry.command !== "pnpm" &&
+        entry.command !== "uvx") ||
       !Array.isArray(entry.args) ||
       !entry.args.every((arg) => typeof arg === "string")
     )
@@ -63,7 +65,9 @@ export function mcpDraft(label: string, value: unknown): McpDefinitionSettings {
       (entry.cwd !== undefined && entry.cwd !== ".") ||
       !Array.isArray(entry.command) ||
       entry.command.length < 2 ||
-      (entry.command[0] !== "npx" && entry.command[0] !== "uvx") ||
+      (entry.command[0] !== "npx" &&
+        entry.command[0] !== "pnpm" &&
+        entry.command[0] !== "uvx") ||
       !entry.command.every((arg) => typeof arg === "string") ||
       (entry.environment !== undefined &&
         (!record(entry.environment) ||
@@ -73,12 +77,19 @@ export function mcpDraft(label: string, value: unknown): McpDefinitionSettings {
           )))
     )
       throw new Error("Unsupported local MCP settings");
+    if (
+      entry.command[0] === "pnpm" &&
+      (entry.command[1] !== "dlx" || entry.command.length < 3)
+    )
+      throw new Error("Unsupported local MCP settings");
     return {
       ...base,
       endpoint: "",
       local: {
         launcher: entry.command[0],
-        args: entry.command.slice(1) as string[],
+        args: entry.command.slice(
+          entry.command[0] === "pnpm" ? 2 : 1,
+        ) as string[],
       },
       ...(entry.environment
         ? { environment: entry.environment as Record<string, string> }

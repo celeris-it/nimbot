@@ -96,7 +96,7 @@ HTTPS connections originate on the Server and use the saved HTTPS endpoint and t
 
 Results up to 12,000 bytes are returned directly. Larger results return a JSON fragment and a cursor for `read_mcp_result`, which rechecks access and reads the saved response without calling the provider again. The Server stores up to 256 KiB per saved result and 2 MiB per task in memory and clears that data when the task lease ends. Exceeding a response or storage budget produces a size error.
 
-Local MCP connections use the same catalog, tool validation, and approval flow. The Server manages the MCP protocol and starts a short-lived Agent Host entry point to launch `npx` or `uvx` under the installation account. It uses an integration-specific working directory and a minimal environment with optional private variables. The package launchers share persistent download caches. The connection and package configuration are independent of the engine.
+Local MCP connections use the same catalog, tool validation, and approval flow. The Server manages the MCP protocol and starts a short-lived Agent Host entry point to launch `npx`, `pnpm dlx`, or `uvx` under the installation account. It uses an integration-specific working directory and a minimal environment with optional private variables. The package launchers share persistent download caches, including a shared pnpm package store and dlx cache. The connection and package configuration are independent of the engine.
 
 ### Agent memory
 
