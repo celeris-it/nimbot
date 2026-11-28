@@ -776,13 +776,13 @@ export const spanish = {
   "Enable integration": "Habilitar integración",
   "Available tools": "Herramientas disponibles",
   "Connection test": "Prueba de conexión",
-  "Save the endpoint before testing the connection.":
-    "Guarda la URL antes de probar la conexión.",
+  "Save your integration changes before testing the connection.":
+    "Guarda los cambios de la integración antes de probar la conexión.",
   "Test connection": "Probar conexión",
   "Finding tools…": "Buscando herramientas…",
   "Connected.": "Conexión establecida.",
-  "Review the tools you want to approve.":
-    "Revisa las herramientas que quieres aprobar.",
+  "New compatible tools are enabled automatically. You can disable them below.":
+    "Las nuevas herramientas compatibles se habilitan automáticamente. Puedes desactivarlas abajo.",
   "No supported tools were found.":
     "No se encontraron herramientas compatibles.",
   "Review schema": "Revisar esquema",

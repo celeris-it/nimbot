@@ -26,6 +26,7 @@
   let {
     definition,
     diagnostic,
+    discovery,
     example,
     busy,
     save,
@@ -35,11 +36,12 @@
   }: {
     definition?: McpDefinitionDetail;
     diagnostic?: McpDiagnostic;
+    discovery?: McpDiscoveryResult;
     example?: McpExample;
     busy: boolean;
     save: (settings: Settings) => Promise<void>;
     saveCredential: (token: string | null) => Promise<void>;
-    discover: () => Promise<McpDiscoveryResult | undefined>;
+    discover: () => Promise<void>;
     activate: () => Promise<void>;
   } = $props();
   let label = $state(untrack(() => definition?.label ?? example?.label ?? ""));
@@ -148,7 +150,6 @@
   let nextId = untrack(() => tools.length);
   let parseErrorMessage = $state<() => string>();
   const parseError = $derived(parseErrorMessage?.() ?? "");
-  let discovery = $state<McpDiscoveryResult>();
   let credential = $state("");
   const environmentChanged = $derived(
     launcher !== "https" &&
@@ -206,9 +207,8 @@
   });
 
   async function testConnection() {
-    if (busy || endpointChanged || environmentChanged) return;
-    discovery = undefined;
-    discovery = await discover();
+    if (busy || draftChanged) return;
+    await discover();
   }
 
   async function reviewTool(tool: McpDiscoveredTool) {
@@ -609,17 +609,15 @@
         )}
       </p>
     {/if}
-    {#if endpointChanged || environmentChanged}<p>
-        {launcher === "https"
-          ? $messages("Save the endpoint before testing the connection.")
-          : $messages(
-              "Save the launcher settings before testing the connection.",
-            )}
+    {#if draftChanged}<p>
+        {$messages(
+          "Save your integration changes before testing the connection.",
+        )}
       </p>{/if}
     <div class="actions">
       <ActionButton
         type="button"
-        disabled={busy || endpointChanged || environmentChanged}
+        disabled={busy || draftChanged}
         onclick={testConnection}>{$messages("Test connection")}</ActionButton
       >
       <ActionButton
@@ -687,7 +685,9 @@
         <p role="status">
           {$messages("Connected.")}
           {discovery.tools.length
-            ? $messages("Review the tools you want to approve.")
+            ? $messages(
+                "New compatible tools are enabled automatically. You can disable them below.",
+              )
             : $messages("No supported tools were found.")}
         </p>
         {#if discovery.tools.length}

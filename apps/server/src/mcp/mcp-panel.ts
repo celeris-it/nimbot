@@ -89,7 +89,6 @@ export function createMcpPanel({
   async function checkConnection(
     definition: McpDefinition,
     signal: AbortSignal,
-    activate: boolean,
   ) {
     const { id, revision, endpoint, local } = definition;
     const binding = catalog.credentialBinding(id);
@@ -146,7 +145,6 @@ export function createMcpPanel({
         })
       : await discover(endpoint, credential, signal, allowed, undefined, id);
     if (!allowed() || signal.aborted) return;
-    if (!activate) return { discovery };
     if (discovery.status !== "connected")
       return { discovery, activation: discovery };
     try {
@@ -219,7 +217,7 @@ export function createMcpPanel({
       (definition.local && !definition.enabled)
     )
       return c.json(definition, 201);
-    const outcome = await checkConnection(definition, c.req.raw.signal, true);
+    const outcome = await checkConnection(definition, c.req.raw.signal);
     return c.json(
       {
         ...(outcome?.definition ?? catalog.get(definition.id) ?? definition),
@@ -272,15 +270,21 @@ export function createMcpPanel({
     const revision = revisionOf(fields);
     const definition = catalog.get(id);
     if (!definition || definition.revision !== revision) return changed(c);
-    const result = await checkConnection(definition, c.req.raw.signal, false);
-    return result ? c.json(result.discovery) : changed(c);
+    const result = await checkConnection(definition, c.req.raw.signal);
+    return result
+      ? c.json({
+          definition: result.definition ?? definition,
+          discovery: result.discovery,
+          activation: result.activation,
+        })
+      : changed(c);
   });
   app.post("/mcp/:definitionId/activate-tools", async (c) => {
     const fields = await jsonFields(c);
     const revision = revisionOf(fields);
     const definition = catalog.get(c.req.param("definitionId"));
     if (!definition || definition.revision !== revision) return changed(c);
-    const result = await checkConnection(definition, c.req.raw.signal, true);
+    const result = await checkConnection(definition, c.req.raw.signal);
     return result
       ? c.json({
           definition: result.definition ?? definition,
@@ -334,7 +338,7 @@ export function createMcpPanel({
     if (!definition || definition.revision !== revision + 1) return changed(c);
     if (token === null || definition.toolSetup !== "pending")
       return c.json({ ...result, definition });
-    const outcome = await checkConnection(definition, c.req.raw.signal, true);
+    const outcome = await checkConnection(definition, c.req.raw.signal);
     return c.json({
       ...result,
       definition:

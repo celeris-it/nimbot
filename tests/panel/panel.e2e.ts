@@ -877,15 +877,18 @@ test("edits the MCP catalog and removes a write-only shared credential", async (
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
   ).toBeVisible();
-  await expect(page.getByLabel("Tool name")).toHaveCount(1);
-  await page.getByRole("button", { name: "Review tool" }).click();
+  await expect(page.getByLabel("Tool name")).toHaveCount(2);
+  const lookup = page
+    .getByRole("listitem")
+    .filter({ has: page.locator("code", { hasText: /^lookup$/ }) });
+  await lookup.getByRole("button", { name: "Review schema" }).click();
   await expect(page.getByLabel("Tool name").last()).toHaveValue("lookup");
   await expect(page.getByLabel("Access", { exact: true }).last()).toHaveValue(
     "write",
   );
   await expect(page.getByLabel("Argument schema (JSON)").last()).toBeFocused();
   await page.reload();
-  await expect(page.getByLabel("Tool name")).toHaveCount(1);
+  await expect(page.getByLabel("Tool name")).toHaveCount(2);
 
   const credential = page.getByLabel("Bearer credential");
   await expect(credential).toHaveAttribute("type", "password");
@@ -1017,13 +1020,18 @@ test("keeps changed MCP tools disabled until an explicit schema review is saved"
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Review schema" }).click();
-  await expect(page.getByLabel("Argument schema (JSON)")).toBeFocused();
+  const searchTool = page.getByRole("group", { name: "search", exact: true });
+  await page
+    .getByRole("listitem")
+    .filter({ has: page.locator("code", { hasText: /^search$/ }) })
+    .getByRole("button", { name: "Review schema" })
+    .click();
+  await expect(searchTool.getByLabel("Argument schema (JSON)")).toBeFocused();
   await expect(review).not.toBeChecked();
   await review.focus();
   await page.keyboard.press("Space");
   await expect(review).toBeChecked();
-  await page.getByLabel("Access", { exact: true }).selectOption("read");
+  await searchTool.getByLabel("Access", { exact: true }).selectOption("read");
   await expect(review).not.toBeChecked();
   await review.focus();
   await page.keyboard.press("Space");
@@ -4833,20 +4841,24 @@ test("shows MCP diagnostics for setup, tests and retries, then clears them on su
       ),
     ).toBe(true);
   }
-  await page.route("**/api/mcp/*/discover", (route) =>
-    route.fulfill({
-      json: {
-        status: "unavailable",
-        diagnostic: {
-          ...diagnostic(
-            "test-attempt",
-            "<script>literal diagnostic text</script>",
-          ),
-          httpStatus: 500,
-        },
+  await page.route("**/api/mcp/*/discover", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const failure = {
+      status: "unavailable",
+      diagnostic: {
+        ...diagnostic(
+          "test-attempt",
+          "<script>literal diagnostic text</script>",
+        ),
+        httpStatus: 500,
       },
-    }),
-  );
+    };
+    await route.fulfill({
+      response,
+      json: { ...body, discovery: failure, activation: failure },
+    });
+  });
   await page
     .getByRole("button", { name: "Test connection", exact: true })
     .click();
@@ -4903,4 +4915,83 @@ test("shows MCP diagnostics for setup, tests and retries, then clears them on su
     page.getByRole("heading", { name: "Edit Renamed MCP diagnostic fixture" }),
   ).toBeVisible();
   await expect(region).toHaveCount(0);
+});
+
+test("connection tests persist pending MCP tools and keep manually disabled tools disabled", async ({
+  page,
+}) => {
+  await login(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const settings = {
+    label: "Pending generic MCP",
+    endpoint: "",
+    local: { launcher: "uvx", args: ["generic-mcp"] },
+    enabled: false,
+    tools: [],
+    environment: { MCP_KEY: "generic-panel-value" },
+  };
+  const response = await page.request.post("/api/mcp", {
+    headers,
+    data: settings,
+  });
+  expect(response.status()).toBe(201);
+  const created = await response.json();
+  expect(
+    (
+      await page.request.post(`/api/mcp/${created.id}`, {
+        headers,
+        data: { ...settings, enabled: true, revision: created.revision },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto(`/mcp/${created.id}`);
+  await expect(
+    page.getByText("No tools selected.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect(page.getByLabel("Tool name")).toHaveValue("lookup");
+  await expect(
+    page.getByRole("switch", { name: "Enable tool", exact: true }),
+  ).toBeChecked();
+  await expect(page.getByLabel("Variable value")).toHaveValue(
+    "generic-panel-value",
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Connected." }),
+  ).toBeVisible();
+  const saved = await (await page.request.get(`/api/mcp/${created.id}`)).json();
+  expect(saved).toMatchObject({
+    toolSetup: "ready",
+    tools: [{ name: "lookup", access: "write" }],
+  });
+  await page.reload();
+  await expect(page.getByLabel("Tool name")).toHaveValue("lookup");
+  await page
+    .getByRole("switch", { name: "Enable tool", exact: true })
+    .uncheck();
+  await expect(
+    page.getByRole("button", { name: "Test connection", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Save integration" }).click();
+  await expect(
+    page.getByRole("button", { name: "Test connection", exact: true }),
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Test connection", exact: true })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Connected." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "Enable tool", exact: true }),
+  ).not.toBeChecked();
+  await page.reload();
+  await expect(
+    page.getByRole("switch", { name: "Enable tool", exact: true }),
+  ).not.toBeChecked();
+  await expect(page.getByLabel("Variable value")).toHaveValue(
+    "generic-panel-value",
+  );
 });

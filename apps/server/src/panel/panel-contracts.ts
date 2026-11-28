@@ -30,6 +30,11 @@ export type {
   McpActivationResult,
   McpDiscoveryResult,
 } from "../mcp/mcp-discovery.js";
+export interface McpConnectionTestResult {
+  definition: import("../mcp/mcp-catalog.js").McpDefinition;
+  discovery: import("../mcp/mcp-discovery.js").McpDiscoveryResult;
+  activation: import("../mcp/mcp-discovery.js").McpActivationResult;
+}
 export type { McpExample } from "../mcp/mcp-examples.js";
 export type McpDefinitionSummary = Pick<
   import("../mcp/mcp-catalog.js").McpDefinition,

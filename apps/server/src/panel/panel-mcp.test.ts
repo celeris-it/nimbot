@@ -2,6 +2,7 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { createMcpToolSelection } from "../mcp/mcp-tool-selection.js";
 import { openMcpCatalog, type McpDefinition } from "../mcp/mcp-catalog.js";
 import { openMcpCredentials } from "../mcp/mcp-credentials.js";
 import { hashPassword } from "./panel-auth.js";
@@ -144,7 +145,8 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
     expect((await get("/api/agents/missing/mcp")).status).toBe(404);
     const created = await post("/api/mcp", draft);
     expect(created.status).toBe(201);
-    const { id, revision } = (await created.json()) as McpDefinition;
+    const { id } = (await created.json()) as McpDefinition;
+    let { revision } = catalog.get(id)!;
     const path = `/api/mcp/${id}`;
     const discoveryPath = `${path}/discover`;
     const agentPath = `/api/agents/a/mcp/${id}`;
@@ -194,7 +196,12 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
     expect(discover).not.toHaveBeenCalled();
     expect(
       await (await post(discoveryPath, { revision: revision + 1 })).json(),
-    ).toEqual({ status: "connected", tools: [] });
+    ).toMatchObject({
+      definition: { id, revision: revision + 2, toolSetup: "ready" },
+      discovery: { status: "connected", tools: [] },
+      activation: { status: "connected", added: 0 },
+    });
+    revision++;
     expect(discover).toHaveBeenCalledExactlyOnceWith(
       draft.endpoint,
       token,
@@ -264,7 +271,10 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
     expect(await credentials.read(id, revision + 4)).toBeUndefined();
     expect(
       await (await post(discoveryPath, { revision: revision + 4 })).json(),
-    ).toMatchObject({ status: "unauthorized" });
+    ).toMatchObject({
+      discovery: { status: "unauthorized" },
+      activation: { status: "unauthorized" },
+    });
     expect(discover).toHaveBeenCalledTimes(1);
     const current = catalog.get(id)!;
     expect(catalog.blockTool(id, current.revision, "search")).toBe(true);
@@ -566,3 +576,148 @@ it("loads private local variables only in authenticated edit details and fails c
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it.each(["https", "uvx"] as const)(
+  "persists %s tools on connection tests and preserves disabled tools and review blocks",
+  async (transport) => {
+    const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-auto-enable-"));
+    const catalog = openMcpCatalog(join(dir, "server.sqlite"), () => true);
+    try {
+      const credentials = await openMcpCredentials(
+        catalog,
+        join(dir, "secrets"),
+      );
+      const config = readPanelConfig({
+        PANEL_PASSWORD_HASH: await hashPassword("test-password"),
+      });
+      const discover = vi
+        .fn<ReturnType<typeof createMcpDiscovery>>()
+        .mockResolvedValue({ status: "timeout" });
+      const panel = createPanel(config, {
+        mcp: { catalog, credentials, agentExists: () => true, discover },
+      });
+      const login = await panel.request("/api/login", {
+        method: "POST",
+        headers: { Origin: config.origin },
+        body: new URLSearchParams({ password: "test-password" }),
+      });
+      const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+      const post = (url: string, body: object) =>
+        panel.request(url, {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: config.origin,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+      const settings = {
+        label: "Generic MCP",
+        endpoint: transport === "https" ? draft.endpoint : "",
+        enabled: true,
+        tools: [],
+        ...(transport === "uvx"
+          ? { local: { launcher: "uvx", args: ["generic-mcp"] } }
+          : {}),
+      };
+      const created = await post("/api/mcp", settings);
+      const initial = (await created.json()) as McpDefinition;
+      expect(initial).toMatchObject({ toolSetup: "pending", tools: [] });
+      const path = `/api/mcp/${initial.id}`;
+      const test = () =>
+        post(`${path}/discover`, {
+          revision: catalog.get(initial.id)!.revision,
+        });
+      const lookup = { name: "lookup", inputSchema: { type: "object" } };
+      discover.mockResolvedValue({ status: "connected", tools: [lookup] });
+      const connected = await test();
+      expect(connected.status).toBe(200);
+      expect(await connected.json()).toMatchObject({
+        definition: {
+          toolSetup: "ready",
+          tools: [{ ...lookup, access: "write" }],
+        },
+        discovery: { status: "connected", tools: [lookup] },
+        activation: { status: "connected", added: 1 },
+      });
+      const saved = catalog.get(initial.id)!;
+      expect(createMcpToolSelection(catalog).available("agent")).toHaveLength(
+        1,
+      );
+      expect(
+        await (
+          await panel.request(path, { headers: { Cookie: cookie } })
+        ).json(),
+      ).toMatchObject({ tools: saved.tools });
+      expect((await test()).status).toBe(200);
+      expect(catalog.get(initial.id)!.revision).toBe(saved.revision);
+      await post(path, {
+        ...saved,
+        tools: saved.tools.map((tool) => ({ ...tool, enabled: false })),
+      });
+      const second = { name: "second_tool", inputSchema: { type: "object" } };
+      discover.mockResolvedValue({
+        status: "connected",
+        tools: [
+          lookup,
+          second,
+          {
+            name: "unsupported",
+            inputSchema: { type: "object", unknownKeyword: true },
+          },
+        ],
+      });
+      expect(await (await test()).json()).toMatchObject({
+        activation: { added: 1, omitted: ["unsupported"] },
+      });
+      expect(catalog.get(initial.id)!.tools).toEqual([
+        { ...lookup, access: "write", enabled: false },
+        { ...second, access: "write" },
+      ]);
+      expect(
+        createMcpToolSelection(catalog)
+          .available("agent")
+          .map((entry) => entry.tool.name),
+      ).toEqual(["second_tool"]);
+      const changed = {
+        ...second,
+        inputSchema: {
+          type: "object",
+          properties: { query: { type: "string" } },
+        },
+      };
+      discover.mockResolvedValue({
+        status: "connected",
+        tools: [lookup, changed],
+      });
+      await test();
+      expect(catalog.get(initial.id)!.blockedTools).toEqual(["second_tool"]);
+      expect(createMcpToolSelection(catalog).available("agent")).toHaveLength(
+        0,
+      );
+      await test();
+      expect(catalog.get(initial.id)!.blockedTools).toEqual(["second_tool"]);
+      const beforeFailure = catalog.get(initial.id)!;
+      discover.mockResolvedValueOnce({ status: "timeout" });
+      expect(await (await test()).json()).toMatchObject({
+        discovery: { status: "timeout" },
+        activation: { status: "timeout" },
+        definition: beforeFailure,
+      });
+      expect(catalog.get(initial.id)).toEqual(beforeFailure);
+      discover.mockImplementationOnce(async () => {
+        catalog.update(initial.id, beforeFailure.revision, {
+          ...beforeFailure,
+          label: "Concurrent edit",
+        });
+        return { status: "connected", tools: [lookup, changed] };
+      });
+      expect((await test()).status).toBe(409);
+      expect(catalog.get(initial.id)!.label).toBe("Concurrent edit");
+    } finally {
+      catalog.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);

@@ -14,6 +14,7 @@
     McpActivationResult,
     McpAgentDefinition,
     McpCatalogList,
+    McpConnectionTestResult,
     McpDefinition,
     McpDefinitionSummary,
     McpDefinitionDetail,
@@ -128,6 +129,7 @@
   );
   let mcpDefinition = $state<McpDefinitionDetail>();
   let mcpDiagnostic = $state<McpDiagnostic>();
+  let mcpDiscovery = $state<McpDiscoveryResult>();
   let mcpAgentDefinitions = $state<McpAgentDefinition[]>();
   let peers = $state<{
     grants: PeerGrant[];
@@ -418,6 +420,7 @@
     delegations = undefined;
     mcpDefinition = undefined;
     mcpDiagnostic = undefined;
+    mcpDiscovery = undefined;
     mcpExampleId = url.searchParams.get("example");
     mcpExample = undefined;
     mcpExamples = [];
@@ -958,6 +961,7 @@
         JSON.stringify({ ...settings, revision: mcpDefinition.revision }),
         (result) => {
           mcpDiagnostic = undefined;
+          mcpDiscovery = undefined;
           mcpDefinition = {
             ...result.definition,
             environment:
@@ -1018,18 +1022,28 @@
     );
   }
   async function discoverMcp() {
-    if (!mcpDefinition || busy) return undefined;
-    let result: McpDiscoveryResult | undefined;
-    await mutate<McpDiscoveryResult>(
+    if (!mcpDefinition || busy) return;
+    mcpDiscovery = undefined;
+    await mutate<McpConnectionTestResult>(
       `/api/mcp/${encodeURIComponent(mcpDefinition.id)}/discover`,
       JSON.stringify({ revision: mcpDefinition.revision }),
-      (value) => {
-        result = value;
+      (result) => {
+        mcpDefinition = {
+          ...result.definition,
+          environment: mcpDefinition?.environment,
+        };
+        mcpDiscovery =
+          result.activation.status === "catalog_limit"
+            ? undefined
+            : result.discovery;
         mcpDiagnostic =
-          value.status !== "connected" ? value.diagnostic : undefined;
+          result.activation.status !== "connected"
+            ? result.activation.diagnostic
+            : undefined;
+        noticeMessage = () =>
+          mcpActivationMessage($messages, result.activation);
       },
     );
-    return result;
   }
   async function activateMcpTools() {
     if (!mcpDefinition) return;
@@ -1044,6 +1058,7 @@
           ...result.definition,
           environment: mcpDefinition?.environment,
         };
+        mcpDiscovery = undefined;
         mcpDiagnostic =
           result.activation &&
           result.activation.status !== "connected" &&
@@ -1069,6 +1084,7 @@
           ...result.definition,
           environment: mcpDefinition?.environment,
         };
+        mcpDiscovery = undefined;
         mcpDiagnostic =
           result.activation &&
           result.activation.status !== "connected" &&
@@ -1716,6 +1732,7 @@
           <McpDefinitionForm
             definition={mcpDefinition}
             diagnostic={mcpDiagnostic}
+            discovery={mcpDiscovery}
             example={mcpExample}
             {busy}
             save={saveMcp}
