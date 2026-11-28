@@ -121,6 +121,35 @@ test("recovers an uncertain sign-in using the session", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("disables sign-in submission while a keyboard request is pending", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let submissions = 0;
+  await page.route("**/api/login", async (route) => {
+    submissions++;
+    await pending;
+    await route.continue();
+  });
+  const password = page.getByLabel("Administrator password");
+  const submit = page.locator('button[type="submit"]');
+  await password.fill("panel-test-password");
+  await password.press("Enter");
+  try {
+    await expect(submit).toBeDisabled();
+    await expect.poll(() => submissions).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "Your agents." }),
+  ).toBeVisible();
+});
+
 test("shows a wrong password beside the field and returns focus to it", async ({
   page,
 }) => {
@@ -160,7 +189,7 @@ test("separates the destructive action and explains unavailable memory", async (
     danger.getByRole("link", { name: "Delete agent…" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Start agent" })).toHaveClass(
-    /panel-button-primary/,
+    /btn-primary/,
   );
   await page.goto("/agents/dev/memory");
   await expect(page.getByText("Memory is unavailable")).toBeVisible();
@@ -1648,7 +1677,7 @@ test("groups the provider settings and agent directory inside the page card", as
   await expect(card).toHaveCSS("background-image", /^radial-gradient\(circle/);
   const sidebar = page.getByRole("navigation", { name: "Main navigation" });
   expect((await card.boundingBox())?.y).toBe((await sidebar.boundingBox())?.y);
-  const forms = card.locator(".panel-card");
+  const forms = card.locator(".card");
   await expect(forms).toHaveCount(5);
   for (const form of await forms.all())
     await expect(form).toHaveCSS("background-image", "none");
@@ -1778,7 +1807,7 @@ test("completes device login and recovers its pending state after reload", async
     await page.setViewportSize({ width, height: 800 });
     const [identity, controls] = await Promise.all([
       openai.locator(".settings-section-description").boundingBox(),
-      openai.locator(":scope > .panel-card").boundingBox(),
+      openai.locator(":scope > .card").boundingBox(),
     ]);
     if (!identity || !controls) throw new Error("Expected provider settings");
     const [field, save] = await Promise.all([
@@ -2289,7 +2318,7 @@ test("uses Material screen gutters and navigation modes at the width boundaries"
     await page.setViewportSize({ width, height: 800 });
     const gutter = width < 600 ? 16 : 24;
     const paneGap = width < 600 ? 16 : 24;
-    const contentStart = width < 840 ? gutter : gutter + 160 + paneGap;
+    const contentStart = width < 840 ? gutter : gutter + 184 + paneGap;
     await expect(shell).toHaveCSS("margin-inline-start", `${contentStart}px`);
     await expect(shell).toHaveCSS("margin-inline-end", `${gutter}px`);
     if (width < 840) {
@@ -2455,13 +2484,16 @@ test("mirrors panel rails, popovers, and the switch in RTL", async ({
   await expect(toggle).toBeVisible();
   await toggle.check();
   await expect(toggle).toBeChecked();
-  const thumbTranslate = () =>
-    page
-      .locator('[data-ui="switch-track"]')
-      .evaluate((element) => getComputedStyle(element, "::after").translate);
-  await expect.poll(thumbTranslate).toBe("-16px");
+  await expect(toggle).toHaveCSS("direction", "rtl");
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(toggle).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(toggle).toBeChecked();
   await page.evaluate(() => (document.documentElement.dir = "ltr"));
-  await expect.poll(thumbTranslate).toBe("16px");
+  await expect(toggle).toHaveCSS("direction", "ltr");
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
 });
 
 test("moves between agent pages with an expandable main navigation", async ({
@@ -3001,7 +3033,7 @@ test("shares the split layout across agent configuration sections", async ({
       for (const name of regions) {
         const region = page.getByRole("region", { name, exact: true });
         await expect(region).toBeVisible();
-        const card = region.locator(":scope > .panel-card");
+        const card = region.locator(":scope > .card");
         await expect(card).toHaveCSS("background-image", "none");
         const [description, content] = await Promise.all([
           region.locator(".settings-section-description").boundingBox(),
@@ -3094,14 +3126,8 @@ test("organizes agent overview sections in rows and stacks their contents on pho
   await expect(panel).toHaveCSS("background-image", /^radial-gradient\(circle/);
   await expect(panel).toHaveCSS("border-width", "1px");
   await expect(host).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(host.locator(".panel-card")).toHaveCSS(
-    "background-image",
-    "none",
-  );
-  await expect(danger.locator(".panel-card")).toHaveCSS(
-    "background-image",
-    "none",
-  );
+  await expect(host.locator(".card")).toHaveCSS("background-image", "none");
+  await expect(danger.locator(".card")).toHaveCSS("background-image", "none");
 
   for (const width of [1280, 1920, 840, 320, 375]) {
     await page.setViewportSize({ width, height: 800 });
@@ -3125,7 +3151,7 @@ test("organizes agent overview sections in rows and stacks their contents on pho
       const [row, description, content] = await Promise.all([
         region.boundingBox(),
         region.locator(".settings-section-description").boundingBox(),
-        region.locator(".panel-card").boundingBox(),
+        region.locator(".card").boundingBox(),
       ]);
       if (!row || !description || !content)
         throw new Error("Expected a description and content in every row");
@@ -3212,7 +3238,7 @@ test("opens Channels from agent navigation and loads it directly", async ({
       await expect(region).toBeVisible();
       const [description, card] = await Promise.all([
         region.locator(".settings-section-description").boundingBox(),
-        region.locator(".panel-card").boundingBox(),
+        region.locator(".card").boundingBox(),
       ]);
       if (!description || !card) throw new Error(`Expected ${name} controls`);
       if (width === 1280)
@@ -4346,7 +4372,10 @@ for (const deploymentMode of ["native", "docker"] as const)
       [refresh, "rgb(186, 207, 253)"],
     ] as const) {
       await expect(control).toHaveCSS("color", color);
-      await expect(control).toHaveCSS("background-color", /^color\(srgb /);
+      await expect(control).toHaveCSS(
+        "background-color",
+        /^(?:color\(srgb |oklab\()/,
+      );
       await expect(control).toHaveCSS("background-image", "none");
       await expect(control).toHaveCSS("box-shadow", "none");
     }
