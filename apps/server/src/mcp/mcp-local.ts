@@ -84,7 +84,9 @@ export function createMcpLocalRuntime(
             ...environment,
             ...directories,
             PATH: path,
-            ...(target.launcher === "npx" ? { npm_config_yes: "true" } : {}),
+            ...(target.launcher === "npx"
+              ? { npm_config_yes: "true", npm_config_loglevel: "info" }
+              : {}),
           }),
         },
         cwd,
@@ -178,7 +180,9 @@ export function createMcpLocalRuntime(
         async initialize() {
           signal.throwIfAborted();
           if (!options.allowed()) throw new Error("MCP connection is stale");
-          const startupMs = 90_000;
+          // Cold Git installs may download dependencies and run prepare scripts
+          // before the MCP server can respond to initialization.
+          const startupMs = 300_000;
           timer = setTimeout(expire, startupMs);
           await client.connect(transport, { signal, timeout: startupMs });
           ready = true;

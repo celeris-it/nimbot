@@ -3,6 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
 import { expect, it, vi } from "vitest";
 import { createLogger } from "../logger.js";
 import { openMcpCatalog } from "./mcp-catalog.js";
@@ -174,6 +175,102 @@ it("reports a missing launcher without starting a process", async () => {
     diagnostic: { stage: "launch" },
   });
   runtime.close();
+});
+
+it.each(["ready", "stalled"])(
+  "allows cold package startup and bounds a %s initialization separately from tool requests",
+  async (mode) => {
+    const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-startup-"));
+    await writeFile(join(dir, "npx"), "", { mode: 0o700 });
+    const runtime = createMcpLocalRuntime(dir, dir, "unused");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const connect = vi.spyOn(Client.prototype, "connect").mockImplementation(
+      async (_transport, options) =>
+        new Promise<void>((resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject(options.signal?.reason),
+            { once: true },
+          );
+          if (mode === "ready") setTimeout(resolve, 100_000);
+        }),
+    );
+    try {
+      const connection = runtime.connect(
+        {
+          id: "12345678-1234-1234-1234-123456789012",
+          launcher: "npx",
+          args: ["fixture"],
+        },
+        {},
+        { timeoutMs: 120, allowed: () => true },
+      );
+      const initialization = connection.initialize();
+      const outcome =
+        mode === "ready"
+          ? expect(initialization).resolves.toBeUndefined()
+          : expect(initialization).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(99_999);
+      expect(connection.signal.aborted).toBe(false);
+      if (mode === "ready") {
+        await vi.advanceTimersByTimeAsync(1);
+        await outcome;
+        expect(connection.timedOut).toBe(false);
+        await vi.advanceTimersByTimeAsync(120);
+      } else {
+        await vi.advanceTimersByTimeAsync(200_000);
+        expect(connection.signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await outcome;
+      }
+      expect(connection.timedOut).toBe(true);
+      expect(connection.signal.aborted).toBe(true);
+    } finally {
+      await runtime.close();
+      connect.mockRestore();
+      vi.useRealTimers();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+it("includes npm installation progress in failed connection diagnostics", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-npm-progress-"));
+  await writeFile(
+    join(dir, "npx"),
+    '#!/bin/sh\nif [ "$npm_config_loglevel" = "info" ]; then echo "npm http fetch GET package-install-progress" >&2; fi\nexit 1\n',
+    { mode: 0o700 },
+  );
+  const runtime = createMcpLocalRuntime(
+    dir,
+    [dir, process.env.PATH].join(delimiter),
+    await hostEntrypoint(dir),
+  );
+  try {
+    const result = await createMcpDiscovery(fetch, undefined, runtime)(
+      "",
+      undefined,
+      undefined,
+      undefined,
+      {
+        target: {
+          id: "12345678-1234-1234-1234-123456789012",
+          launcher: "npx",
+          args: ["fixture"],
+        },
+        environment: {},
+      },
+    );
+    expect(result).toMatchObject({
+      status: "startup_failed",
+      diagnostic: {
+        detail: expect.stringContaining("package-install-progress"),
+      },
+    });
+  } finally {
+    await runtime.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 it("stops a local MCP process group on cancellation", async () => {
