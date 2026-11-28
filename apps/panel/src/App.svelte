@@ -66,6 +66,7 @@
     ModelSelection,
   } from "../../server/src/providers/usage-contracts.js";
   import Memory from "./Memory.svelte";
+  import GitCredentials from "./GitCredentials.svelte";
   import BackupSettings from "./BackupSettings.svelte";
   import Approvals from "./Approvals.svelte";
   import Peers from "./Peers.svelte";
@@ -182,6 +183,12 @@
           label: $messages("AI providers"),
           icon: "shield",
           available: session?.capabilities.providers,
+        },
+        {
+          href: "/git-credentials",
+          label: $messages("Git credentials"),
+          icon: "key",
+          available: session?.capabilities.gitCredentials,
         },
         {
           href: "/mcp",
@@ -304,40 +311,42 @@
           ? $messages("Agents")
           : path === "/providers"
             ? $messages("AI providers")
-            : mcpRoute
-              ? $messages("MCP catalog")
-              : route?.[2] === "executions"
-                ? $messages("Executions")
-                : route?.[2] === "channels"
-                  ? $messages("Channels")
-                  : route?.[2] === "access"
-                    ? $messages("Access")
-                    : route?.[2] === "usage"
-                      ? $messages("Model and usage")
-                      : route?.[2] === "schedules"
-                        ? scheduleText.pageTitle
-                        : route?.[2] === "delegations"
-                          ? $messages("Delegations")
-                          : route?.[2] === "approvals"
-                            ? $messages("Approvals")
-                            : route?.[2] === "memory"
-                              ? $messages("Memory")
-                              : path === "/agents/new"
-                                ? $messages("Create agent")
-                                : route?.[2] === "settings"
-                                  ? $messages("Edit agent")
-                                  : route?.[2] === "token"
-                                    ? $messages("Bot token")
-                                    : route?.[2] === "delete"
-                                      ? $messages("Delete agent")
-                                      : route?.[2] === "process/restart"
-                                        ? $messages("Restart agent")
-                                        : route?.[2] === "process/stop"
-                                          ? $messages("Stop agent")
-                                          : path === "/rules" ||
-                                              route?.[2] === "rules"
-                                            ? $messages("Rules")
-                                            : $messages("Agent setup"),
+            : path === "/git-credentials"
+              ? $messages("Git credentials")
+              : mcpRoute
+                ? $messages("MCP catalog")
+                : route?.[2] === "executions"
+                  ? $messages("Executions")
+                  : route?.[2] === "channels"
+                    ? $messages("Channels")
+                    : route?.[2] === "access"
+                      ? $messages("Access")
+                      : route?.[2] === "usage"
+                        ? $messages("Model and usage")
+                        : route?.[2] === "schedules"
+                          ? scheduleText.pageTitle
+                          : route?.[2] === "delegations"
+                            ? $messages("Delegations")
+                            : route?.[2] === "approvals"
+                              ? $messages("Approvals")
+                              : route?.[2] === "memory"
+                                ? $messages("Memory")
+                                : path === "/agents/new"
+                                  ? $messages("Create agent")
+                                  : route?.[2] === "settings"
+                                    ? $messages("Edit agent")
+                                    : route?.[2] === "token"
+                                      ? $messages("Bot token")
+                                      : route?.[2] === "delete"
+                                        ? $messages("Delete agent")
+                                        : route?.[2] === "process/restart"
+                                          ? $messages("Restart agent")
+                                          : route?.[2] === "process/stop"
+                                            ? $messages("Stop agent")
+                                            : path === "/rules" ||
+                                                route?.[2] === "rules"
+                                              ? $messages("Rules")
+                                              : $messages("Agent setup"),
   );
   let viewLabel = $derived(
     path === "/settings"
@@ -510,6 +519,8 @@
               throw cause;
           }
         }
+      } else if (path === "/git-credentials") {
+        missing = !session.capabilities.gitCredentials;
       } else if (path === "/providers") {
         try {
           providerSettings = await request<ProviderSettingsState>(
@@ -1691,6 +1702,8 @@
             </section>
           {/if}
         </div>
+      {:else if path === "/git-credentials"}
+        <GitCredentials expireSession={expired} />
       {:else if path === "/providers"}
         <ProviderSettings
           settings={providerSettings}

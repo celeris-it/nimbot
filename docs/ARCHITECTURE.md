@@ -195,3 +195,18 @@ remain unless purge is explicitly selected.
 | `infrastructure/docker/` | Application image Dockerfile |
 | `tests/` | Integration and panel end-to-end tests |
 | `docs/` | Installation, operations, and technical reference |
+
+
+## Shared Git credentials
+
+The authenticated panel manages one HTTPS Git credential per server, shared by
+all agents. Metadata and revisions live in `server.sqlite`; token values live in
+private `git-secrets/` files. Saves use transactional metadata changes and cleanup
+of unreferenced secret files. Backups preserve both.
+
+The Server configures a Node.js Git credential helper in the explicit environment
+of each Agent Host. Git invokes the helper inside the Host, where it reads current
+credentials for the requested HTTPS authority. Replacements and disabling take
+effect on the next credential request. The Server executes no agent Git commands.
+This follows the installation's shared trust model and preserves other Git
+configuration, including existing credential helpers.

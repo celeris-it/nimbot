@@ -81,6 +81,8 @@ describe("Agent Host subprocess configuration", () => {
       { cwd: prepared.cwd, env: prepared.env },
     );
     const childEnv = JSON.parse(stdout);
+    // macOS can inject this Core Foundation variable when Node starts.
+    if (process.platform === "darwin") delete childEnv.__CF_USER_TEXT_ENCODING;
     expect(childEnv).toEqual(prepared.env);
     expect(stdout).not.toMatch(/server-(bot|password|provider|auth)/);
     expect(childEnv.HOME).toBe(prepared.directories.home);

@@ -1,3 +1,4 @@
+import { openGitCredentials } from "../../apps/server/dist/git/git-credentials.js";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -95,6 +96,10 @@ const memories = createHostMemories(
   },
   (url, init) =>
     memoryApis.get(new URL(url).hostname.slice(0, -5)).api.request(url, init),
+);
+const gitCredentials = openGitCredentials(
+  statePath,
+  join(stateDir, "git-secrets"),
 );
 const mcpCatalog = openMcpCatalog(statePath, (id) => agents.has(id));
 const mcpCredentials = await openMcpCredentials(
@@ -199,6 +204,7 @@ const panel = createPanel(
     },
     approvals: { rules, history },
     memories,
+    gitCredentials,
     mcp: {
       catalog: mcpCatalog,
       credentials: mcpCredentials,
@@ -545,6 +551,7 @@ process.once("SIGTERM", () => {
   server.close(() => {
     registry.close();
     schedules.close();
+    gitCredentials.close();
     mcpCatalog.close();
     grants.close();
     rules.close();

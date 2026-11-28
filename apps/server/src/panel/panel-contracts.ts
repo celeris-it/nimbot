@@ -86,6 +86,8 @@ export interface PanelAuthStatus {
   setupRequired: boolean;
 }
 
+export type { GitCredential } from "../git/git-credentials.js";
+
 export interface PanelSession {
   authenticated: true;
   deploymentMode: "native" | "docker";
@@ -93,6 +95,7 @@ export interface PanelSession {
     providers?: boolean;
     createAgent: boolean;
     mcp?: boolean;
+    gitCredentials?: boolean;
     scheduleSettings?: boolean;
     rules?: boolean;
     executions?: boolean;

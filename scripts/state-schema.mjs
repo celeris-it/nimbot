@@ -34,6 +34,10 @@ const mcpSharedCredentials = readFileSync(
   new URL("./state-schema/mcp-shared-credentials.sql", import.meta.url),
   "utf8",
 );
+const gitCredentials = readFileSync(
+  new URL("./state-schema/git-credentials.sql", import.meta.url),
+  "utf8",
+);
 const mcpLocal = readFileSync(
   new URL("./state-schema/mcp-local.sql", import.meta.url),
   "utf8",
@@ -45,7 +49,7 @@ function migrateReferencedTable(db, sql) {
 }
 const definitions = {
   "server-process": {
-    version: 9,
+    version: 10,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -58,6 +62,7 @@ const definitions = {
         mcpToolSetup,
         mcpSharedCredentials,
         mcpLocal,
+        gitCredentials,
       ].join("\n");
     },
     migrations: {
@@ -84,6 +89,9 @@ const definitions = {
       },
       9(db) {
         db.exec(mcpLocal);
+      },
+      10(db) {
+        db.exec(gitCredentials);
       },
     },
   },

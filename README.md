@@ -26,6 +26,8 @@ See the [first-agent setup guide](docs/INSTALL.md#create-your-first-agent) for s
 - Create, download, validate, and restore installation backups in **Settings → Backups**. Operations briefly pause agents and integrations. Backups exclude managed runtime temporary files and engine caches. Restores require the same Nimbot build and may download dependencies again. Keep deployment configuration and the Docker image separately. [Backups and recovery](docs/OPERATIONS.md#panel-backups)
 - Connect HTTPS and local `npx`, `pnpm dlx`, or `uvx` MCP tools, configure shared credentials or private environment variables, and manage per-agent access. Successful setup and connection tests save and enable new compatible tools automatically; individual tools can be disabled afterward. Enabled tools run without chat approval by default, including writes. Agents can also hand off work to other agents with owner approval. [Application tools](docs/ARCHITECTURE.md#application-tools)
 
+- Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents. [Git credentials](docs/OPERATIONS.md#git-credentials)
+
 ## Panel language
 
 The web panel supports English and Spanish. It uses the first supported language in your browser preferences and defaults to English. Choose a language on the sign-in page or in **Settings → Language** to save it for this browser.

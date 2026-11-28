@@ -1,4 +1,29 @@
 export const spanish = {
+  Save: "Guardar",
+  "Leave empty to keep the saved token.":
+    "Dejá el campo vacío para conservar el token guardado.",
+  Token: "Token",
+  "Use the HTTPS authentication username required by your provider and token type. Commit author settings are configured separately.":
+    "Usá el usuario de autenticación HTTPS requerido por tu proveedor y tipo de token. La autoría de los commits se configura por separado.",
+  "Authentication username": "Usuario de autenticación",
+  "Enter a server such as github.com, gitlab.com or bitbucket.org, optionally with a port.":
+    "Ingresá un servidor como github.com, gitlab.com o bitbucket.org, opcionalmente con un puerto.",
+  Server: "Servidor",
+  "Add Git credentials": "Agregar credenciales Git",
+  "Edit Git credentials": "Editar credenciales Git",
+  "No Git credentials configured.": "No hay credenciales Git configuradas.",
+  "Delete Git credentials for {0}?": "¿Eliminar las credenciales Git de {0}?",
+  "Git credentials saved.": "Credenciales Git guardadas.",
+  "Shared by all current and future agents. Git uses these credentials for HTTPS repositories on the configured server.":
+    "Compartidas por todos los agentes actuales y futuros. Git usa estas credenciales para repositorios HTTPS en el servidor configurado.",
+  "Git credential not found.": "No se encontró la credencial Git.",
+  "Git credentials are unavailable. Try again.":
+    "Las credenciales Git no están disponibles. Intentá de nuevo.",
+  "Git credentials changed or this server already exists. Refresh and try again.":
+    "Las credenciales Git cambiaron o este servidor ya existe. Actualizá e intentá de nuevo.",
+  "Enter a valid server, authentication username and token.":
+    "Ingresá un servidor, usuario de autenticación y token válidos.",
+  "Git credentials": "Credenciales Git",
   "Nimbot adds dlx automatically. Omit dlx and npm’s -y flag.":
     "Nimbot añade dlx automáticamente. Omite dlx y la opción -y de npm.",
   "MCP diagnostic": "Diagnóstico MCP",

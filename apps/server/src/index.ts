@@ -1,3 +1,4 @@
+import { openGitCredentials } from "./git/git-credentials.js";
 import { fileURLToPath } from "node:url";
 import { readServerMode } from "./server-mode.js";
 import { createProcessAgents } from "./processes/process-agents.js";
@@ -111,6 +112,7 @@ async function openRuntime(
   let registry!: ReturnType<typeof openAgentRegistry>;
   let botSecrets;
   let discordSecrets;
+  let gitCredentials;
   let mcpCatalog;
   let mcpCredentials;
   let sharedEngine: Awaited<ReturnType<typeof prepareSharedEngine>>;
@@ -127,6 +129,10 @@ async function openRuntime(
         processStore,
       );
     }
+    gitCredentials = openGitCredentials(
+      statePath,
+      resolve(stateDir, "git-secrets"),
+    );
     mcpCatalog = openMcpCatalog(statePath, (id) => !!registry.get(id));
     mcpCredentials = await openMcpCredentials(
       mcpCatalog,
@@ -159,6 +165,7 @@ async function openRuntime(
     // Grants that no longer qualify (changed owner, removed agent) do not survive a restart.
     agentGrants.prune();
   } catch (error) {
+    gitCredentials?.close();
     mcpCatalog?.close();
     agentNotes?.close();
     agentGrants?.close();
@@ -185,6 +192,7 @@ async function openRuntime(
   const closeStores = () => {
     if (storesClosed) return;
     storesClosed = true;
+    gitCredentials.close();
     mcpCatalog.close();
     agentNotes.close();
     agentGrants.close();
@@ -570,6 +578,7 @@ async function openRuntime(
       {
         authentication,
         backups,
+        gitCredentials,
         deploymentMode: serverMode.mode,
         rules: registry.rules,
         loadAvatar: avatars.get,

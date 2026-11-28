@@ -1,4 +1,10 @@
 export const panelErrorMessages = {
+  git_credentials_invalid:
+    "Enter a valid server, authentication username and token.",
+  git_credentials_changed:
+    "Git credentials changed or this server already exists. Refresh and try again.",
+  git_credentials_unavailable: "Git credentials are unavailable. Try again.",
+  git_credentials_missing: "Git credential not found.",
   authentication_unavailable:
     "Panel authentication is unavailable. Wait a moment and try again.",
   setup_required:

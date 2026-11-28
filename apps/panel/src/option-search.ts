@@ -77,6 +77,14 @@ export function configurationOptions(
       );
     }
   }
+  if (capabilities.gitCredentials) {
+    add(
+      t("Git credentials"),
+      "",
+      "/git-credentials",
+      "git github gitlab bitbucket tokens",
+    );
+  }
   if (capabilities.mcp) {
     add(
       t("MCP catalog"),

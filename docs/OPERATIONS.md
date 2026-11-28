@@ -101,7 +101,7 @@ All Docker state lives in the single `/data` volume:
 | Location | Contents |
 | --- | --- |
 | `server.sqlite` | Agent identity, desired process state, owner links, queues, schedules, approvals, peer grants and notes, MCP catalog and notification delivery intent |
-| `bot-secrets/`, `discord-secrets/`, `host-secrets/`, `mcp-secrets/` | Private connection credentials; SQLite stores references |
+| `bot-secrets/`, `discord-secrets/`, `host-secrets/`, `mcp-secrets/`, `git-secrets/` | Private connection credentials; SQLite stores references |
 | `agents/<agent ID>/workspace/` | Files, imports and exports |
 | `agents/<agent ID>/tasks/` | Host task records/results, memory and ordinary-session reference |
 | `ai-providers/` | Shared provider credentials, workspace-scoped OpenCode sessions, and OAuth refresh state |
@@ -310,6 +310,34 @@ To go back, restore the protected snapshot to a new volume using its matching
 image. No automatic rollback is performed. Scheduled occurrences missed during
 maintenance follow the normal lateness rules; queued work and saved task results
 remain in the snapshot.
+
+## Git credentials
+
+Open **Git credentials** in the panel and add the server (for example,
+`github.com`, `gitlab.com`, `bitbucket.org`, or a self-hosted server with an
+optional port), HTTPS authentication username and token. Choose the username and
+token permissions required by the provider and token type. Each server has one
+entry shared by all current and future agents. Enable or disable the entry from
+its edit form. Leave the token field empty when editing to retain the saved token.
+
+Agents can then run `git clone https://SERVER/OWNER/REPOSITORY.git` in their
+workspace. Fetch, pull and push use the same credentials, subject to provider
+permissions. Nimbot configures its Git credential helper in every Agent Host's
+minimal environment. The helper runs inside the Host and reads the current
+credential for the exact HTTPS server, including an explicitly configured port.
+Existing Git settings and credential helpers are preserved. Git may use a
+credential already supplied by another configured helper before consulting Nimbot.
+Commit author name and email remain ordinary Git configuration.
+
+Token replacements, disabling and deletion apply to subsequent credential
+requests, including those from running agents. An operation that has already
+received a credential may finish using it. Tokens live in private files under
+`git-secrets/`; SQLite stores metadata and file references. Backups include this
+state. The panel returns credential metadata and indicates whether a token is
+saved. Avoid putting tokens in repository URLs or task messages.
+
+The installation is one trust domain. All agents run under the same OS account
+and can access installation state, including these credentials.
 
 ## MCP catalog and access
 

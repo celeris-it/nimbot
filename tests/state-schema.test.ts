@@ -106,7 +106,7 @@ it("migrates subprocess state with saved Telegram and Discord connections to opt
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(
     read(path, "SELECT owner_id, bot_id, credential_ref FROM agents"),
@@ -232,7 +232,7 @@ it("upgrades subprocess v2 schedules and run history to the fresh v3 schema", ()
   const run = read(migrated, "SELECT * FROM schedule_runs");
   for (const path of [migrated, fresh]) {
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
     expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   }
   expect(read(migrated, "SELECT * FROM schedules")).toEqual({
@@ -269,7 +269,7 @@ it("migrates version 3 task history without changing execution identity or infer
   );
   const previous = read(path, "SELECT * FROM tasks");
   prepareStateSchema(path, kind);
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
   expect(read(path, "SELECT * FROM tasks")).toEqual(previous);
   expect(read(path, "SELECT * FROM task_execution_details")).toBeUndefined();
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
@@ -312,7 +312,7 @@ it("retires the memory switch in fresh and upgraded Server state while preservin
   for (const path of [existing, fixture(kind)]) {
     prepareStateSchema(path, kind);
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
     expect(
       read(
         path,
@@ -364,7 +364,7 @@ it("adds an empty rule list to fresh and upgraded Server state while preserving 
           name: "Agent A",
           instructions: "Be brief",
         });
-      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
       expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
       expect(registry.get("a")?.instructions).toBe("Be brief");
       expect(registry.rules.list(null)).toEqual([]);
@@ -471,7 +471,7 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   `,
   );
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 9 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
   expect(
     read(
       path,
@@ -490,5 +490,18 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   });
   expect(read(path, "SELECT tool_name FROM mcp_tool_blocks")).toEqual({
     tool_name: "read",
+  });
+});
+
+it("migrates the previous subprocess schema while retaining existing installation state", () => {
+  const path = fixture("server-process");
+  prepareStateSchema(path, "server-process");
+  const db = new DatabaseSync(path);
+  db.exec("DROP TABLE git_credentials; PRAGMA user_version = 9;");
+  db.close();
+  prepareStateSchema(path, "server-process");
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 10 });
+  expect(read(path, "SELECT count(*) AS count FROM git_credentials")).toEqual({
+    count: 0,
   });
 });

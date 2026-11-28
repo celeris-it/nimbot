@@ -1,3 +1,5 @@
+import { createGitPanel } from "../git/git-panel.js";
+import type { GitCredentials } from "../git/git-credentials.js";
 import { describePanelError, panelError } from "./panel-errors.js";
 import type { ProviderCheck } from "../providers/provider-contracts.js";
 import { HostProviderError } from "../providers/host-providers.js";
@@ -81,6 +83,7 @@ export interface PanelDeps {
     action: "start" | "stop" | "restart",
   ) => Promise<void>;
   mcp?: McpPanelDeps;
+  gitCredentials?: GitCredentials;
   schedules?: {
     store: Pick<
       ScheduleStore,
@@ -499,6 +502,7 @@ export function createPanel(
         createAgent: !!registerAgent,
         ...(deps.providers ? { providers: true } : {}),
         ...(deps.mcp ? { mcp: true } : {}),
+        ...(deps.gitCredentials ? { gitCredentials: true } : {}),
         ...(deps.schedules ? { scheduleSettings: true } : {}),
         ...(deps.rules ? { rules: true } : {}),
         ...(deps.executions ? { executions: true } : {}),
@@ -556,6 +560,8 @@ export function createPanel(
       });
     });
   }
+  if (deps.gitCredentials)
+    app.route("/api", createGitPanel(deps.gitCredentials));
   if (deps.mcp) app.route("/api", createMcpPanel(deps.mcp));
   for (const path of [
     "/api/agents/:id/schedules",
@@ -1408,6 +1414,7 @@ export function createPanel(
       return c.redirect(back(id), 303);
     });
   app.get("/", entry);
+  if (deps.gitCredentials) app.get("/git-credentials", entry);
   if (deps.providers) {
     app.get("/providers", entry);
     app.get("/agents/:id/providers", (c) => c.redirect("/providers", 303));
