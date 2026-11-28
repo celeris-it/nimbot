@@ -20,7 +20,7 @@ import type { TelegramScheduleOrigin } from "../schedules/schedule-store.js";
 
 const failureMessages = {
   attachment_unavailable:
-    "I could not open the document. Send it again to try a new task.",
+    "I could not open the attachment. Send it again to try a new task.",
   busy: "The agent is busy. Try again when the current task finishes.",
   failed:
     "The task failed or exceeded the time limit. You can send another task.",
@@ -237,7 +237,7 @@ export function createBot(
       ? ' Ask in this chat to create a schedule, for example "Remind me every Monday at 9 AM to review invoices."'
       : "";
     await ctx.reply(
-      `${config.agent.name}: your user is authorized. Use /status to check the status, /schedules to list scheduled tasks, and /stop to cancel the running task. ${execute && (!access || access.canExecute(ctx.me.id, ctx.from!.id, ctx.chat.id)) ? "Send text to run a task. Send one document up to 10 MiB with instructions, or send it alone to save it. Reply to a saved document to use it. Ask me to return a file in this chat. Tasks are processed one at a time." : "I cannot run tasks yet."}${createSchedule}`,
+      `${config.agent.name}: your user is authorized. Use /status to check the status, /schedules to list scheduled tasks, and /stop to cancel the running task. ${execute && (!access || access.canExecute(ctx.me.id, ctx.from!.id, ctx.chat.id)) ? "Send text to run a task. Send one document up to 10 MiB with instructions, or send it alone to save it. Send one photo up to 10 MiB to analyze it, with optional instructions. Reply to a saved document or photo to use it. Ask me to return a file in this chat. Tasks are processed one at a time." : "I cannot run tasks yet."}${createSchedule}`,
     );
   });
   bot.command("schedules", async (ctx) => {
@@ -288,13 +288,30 @@ export function createBot(
               }[await hostStatus()];
     await ctx.reply(`${config.agent.name}\nChat: linked\n${host}`);
   });
-  bot.on(["message:text", "message:document"], async (ctx) => {
+  bot.on(["message:text", "message:document", "message:photo"], async (ctx) => {
     const message = ctx.message;
-    const document = message.document;
-    const prompt = (document ? message.caption : message.text) ?? "";
-    const replyDocument = message.reply_to_message?.document
-      ? message.reply_to_message.message_id
-      : undefined;
+    const photo = message.photo?.reduce((largest, candidate) =>
+      candidate.width * candidate.height > largest.width * largest.height
+        ? candidate
+        : largest,
+    );
+    const document =
+      message.document ??
+      (photo && {
+        ...photo,
+        file_name: `photo-${message.message_id}.jpg`,
+      });
+    let prompt = (document ? message.caption : message.text) ?? "";
+    if (photo) {
+      prompt = prompt.trim()
+        ? `${prompt}
+
+Open and inspect the supplied image to answer the owner's request. If you cannot read it, explain that limitation.`
+        : "Open and inspect the supplied image. Interpret it using the conversation context and respond in the owner's language. If you cannot read it, explain that limitation.";
+    }
+    const replied = message.reply_to_message;
+    const replyDocument =
+      replied?.document || replied?.photo ? replied.message_id : undefined;
     if (!execute) {
       await ctx.reply(
         "I cannot run tasks yet: the Agent Host is not connected. Your message was not sent to any agent.",
@@ -314,14 +331,14 @@ export function createBot(
       return;
     }
     if (document && message.media_group_id) {
-      await ctx.reply("Send one document at a time.");
+      await ctx.reply("Send one document or photo at a time.");
       return;
     }
     if (
       document?.file_size !== undefined &&
       document.file_size > ATTACHMENT_LIMIT
     ) {
-      await ctx.reply("Documents must be 10 MiB or smaller.");
+      await ctx.reply("Documents and photos must be 10 MiB or smaller.");
       return;
     }
     // Checked before submission, so this reply is unambiguous: nothing was sent.

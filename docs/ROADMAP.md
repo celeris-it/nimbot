@@ -2,7 +2,7 @@
 
 The following ideas are deferred, not supported features or delivery commitments:
 
-- **Messaging:** WhatsApp, Slack, shared agents, groups/topics, photo and media messages, voice messages, management bots, and Telegram Managed Bots provisioning.
+- **Messaging:** WhatsApp, Slack, shared agents, groups/topics, media albums and other media messages, voice messages, management bots, and Telegram Managed Bots provisioning.
 - **Nimbot messaging app:** a dedicated messaging app with [Matrix](https://matrix.org/) connectivity.
 - **Agent capabilities:** multi-hop orchestration, shared memory and workspaces, richer memory retrieval, external MCP OAuth, arbitrary MCP stdio commands, and a tool marketplace.
 - **Scheduled automation:** additional event triggers, and chained automations.

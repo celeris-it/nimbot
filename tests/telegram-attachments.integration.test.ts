@@ -45,6 +45,34 @@ const document = {
   },
 };
 
+const photo = {
+  ...document,
+  document: undefined,
+  photo: [
+    {
+      file_id: "small",
+      file_unique_id: "small",
+      width: 90,
+      height: 90,
+      file_size: 1,
+    },
+    {
+      file_id: "large",
+      file_unique_id: "large",
+      width: 1280,
+      height: 720,
+      file_size: 4,
+    },
+    {
+      file_id: "medium",
+      file_unique_id: "medium",
+      width: 320,
+      height: 180,
+      file_size: 2,
+    },
+  ],
+};
+
 async function setup() {
   const workspace = await mkdtemp(join(tmpdir(), "nimbot-attachments-"));
   const serverPath = join(workspace, "server.sqlite");
@@ -63,6 +91,7 @@ async function setup() {
   let downloadedBytes = "data";
   const downloads = vi.fn(() => new Response(downloadedBytes));
   const calls: EngineTaskContext[] = [];
+  const getFiles = vi.fn();
   const engine = vi.fn(
     async (
       prompt: string,
@@ -201,13 +230,15 @@ async function setup() {
     };
     bot.api.config.use(async (_prev, method, payload) => {
       const result = await (async () => {
-        if (method === "getFile")
+        if (method === "getFile") {
+          getFiles(payload);
           return {
             file_id: "file-id",
             file_unique_id: "unique",
             file_path: "documents/file_1.bin",
             file_size: 4,
           };
+        }
         if (method === "sendMessage" && "text" in payload) {
           messages.push(String(payload.text));
           return { message_id: 1 };
@@ -244,6 +275,7 @@ async function setup() {
     documents,
     executions: () => store.listExecutions("dev").history,
     downloads,
+    getFiles,
     calls,
     get bot() {
       return current.bot;
@@ -350,6 +382,114 @@ async function setup() {
     },
   };
 }
+
+describe("Telegram photo tasks", () => {
+  it.each(["Inspect this screenshot", undefined, "", "   ", "/inspect"])(
+    "analyzes a photo with caption %j using its largest resolution",
+    async (caption) => {
+      const f = await setup();
+      try {
+        f.attach();
+        await f.bot.handleUpdate({
+          update_id: 1,
+          message: { ...photo, caption },
+        });
+        await f.tasks.idle();
+        expect(f.getFiles).toHaveBeenCalledWith({ file_id: "large" });
+        expect(f.downloads).toHaveBeenCalledTimes(1);
+        expect(f.engine).toHaveBeenCalledTimes(1);
+        const prompt = f.engine.mock.calls[0]![0];
+        expect(prompt).toContain("Open and inspect the supplied image");
+        expect(prompt).toContain(
+          "If you cannot read it, explain that limitation.",
+        );
+        if (caption?.trim()) expect(prompt).toContain(caption);
+        else expect(prompt).toContain("conversation context");
+        const path = prompt.match(/attachments\/[^ ]+\.jpg/)![0];
+        expect(path).toMatch(/\/photo-100\.jpg$/);
+        expect(await readFile(join(f.workspace, path), "utf8")).toBe("data");
+        expect(f.messages).toContain("Done");
+        expect(f.messages.some((text) => text.startsWith("Saved"))).toBe(false);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("persists photos and replies across restart and ignores duplicate updates", async () => {
+    const f = await setup();
+    try {
+      const update = { update_id: 1, message: photo };
+      await f.bot.handleUpdate(update);
+      await f.bot.handleUpdate(update);
+      await f.bot.handleUpdate({
+        update_id: 2,
+        message: {
+          ...document,
+          message_id: 101,
+          document: undefined,
+          text: "Explain this part",
+          reply_to_message: photo,
+        },
+      });
+      await f.tasks.idle();
+      expect(f.downloads).not.toHaveBeenCalled();
+      f.restart();
+      await f.tasks.idle();
+      expect(f.downloads).toHaveBeenCalledTimes(1);
+      expect(f.engine).toHaveBeenCalledTimes(2);
+      const path = f.engine.mock.calls[0]![0].match(
+        /attachments\/[^ ]+\.jpg/,
+      )![0];
+      expect(f.engine.mock.calls[1]![0]).toContain(path);
+      expect(f.engine.mock.calls[1]![0]).toContain("Explain this part");
+      expect(f.messages.filter((text) => text === "Done")).toHaveLength(2);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("rejects foreign, group, album, oversized and truncated photos explicitly where authorized", async () => {
+    const f = await setup();
+    try {
+      f.attach();
+      await f.bot.handleUpdate({
+        update_id: 1,
+        message: { ...photo, from: { ...owner, id: 41 } },
+      });
+      await f.bot.handleUpdate({
+        update_id: 2,
+        message: {
+          ...photo,
+          chat: { id: -100, type: "group", title: "Group" },
+        },
+      });
+      await f.bot.handleUpdate({
+        update_id: 3,
+        message: { ...photo, media_group_id: "album" },
+      });
+      await f.bot.handleUpdate({
+        update_id: 4,
+        message: {
+          ...photo,
+          photo: [{ ...photo.photo[1]!, file_size: ATTACHMENT_LIMIT + 1 }],
+        },
+      });
+      f.truncate();
+      await f.bot.handleUpdate({ update_id: 5, message: photo });
+      await f.tasks.idle();
+      expect(f.engine).not.toHaveBeenCalled();
+      expect(f.downloads).toHaveBeenCalledTimes(1);
+      expect(f.messages).toEqual([
+        "Send one document or photo at a time.",
+        "Documents and photos must be 10 MiB or smaller.",
+        "I could not open the attachment. Send it again to try a new task.",
+      ]);
+    } finally {
+      await f.close();
+    }
+  });
+});
 
 describe("Telegram document tasks", () => {
   it("persists a bare document and its queued reply across restart without reimporting duplicates", async () => {
@@ -536,8 +676,8 @@ describe("Telegram document tasks", () => {
       expect(f.engine).not.toHaveBeenCalled();
       expect(f.downloads).toHaveBeenCalledTimes(1);
       expect(f.messages).toEqual([
-        "Documents must be 10 MiB or smaller.",
-        "I could not open the document. Send it again to try a new task.",
+        "Documents and photos must be 10 MiB or smaller.",
+        "I could not open the attachment. Send it again to try a new task.",
       ]);
     } finally {
       await f.close();

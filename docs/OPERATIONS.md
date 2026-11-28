@@ -89,6 +89,8 @@ administration and bot token replacement.
 | Text message | Queue a task for this bot's agent |
 | Document with a caption | Queue a task using that document |
 | Document without a caption | Save the document and confirm its workspace path |
+| Photo with a caption | Queue a task to inspect the image using the caption as instructions |
+| Photo without a caption | Queue a task to interpret the image using the conversation context |
 
 For file size limits and return files, see [Telegram documents](#telegram-documents).
 
@@ -406,6 +408,14 @@ The owner's private bot chat accepts one Telegram document per message, up to
 10 MiB. A caption runs a task. A document without a caption is saved without
 using the AI provider. Both use the agent's FIFO queue. Reply to the original
 message to use a saved document, or pass its workspace path in a new task.
+
+Individual Telegram photos are also accepted, up to 10 MiB. The highest-resolution
+version is saved as `photo-<message-id>.jpg` and analyzed, with or without a caption,
+using the current conversation. The selected model must support images; if the
+agent cannot read the image, it is instructed to explain the limitation. Reply
+to the original photo to use its saved file in another task. Albums are rejected;
+send one document or photo per message.
+
 Nimbot accepts all document types. The agent's tools determine which formats
 it can read. Send a photo as a document if you want to save the original file.
 

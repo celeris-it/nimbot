@@ -19,7 +19,7 @@ See the [first-agent setup guide](docs/INSTALL.md#create-your-first-agent) for s
 
 ## What you can do
 
-- Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat.
+- Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat. Send individual Telegram photos, with or without instructions, for the agent to analyze using an image-capable model.
 - Queue tasks, follow progress, and review results or cancel active work. The panel shows recent executions and model usage.
 - Write Markdown rules shared by every agent in **Rules**, or rules for one agent in its own **Rules** section. Agent rules take precedence over shared rules, and changes apply from the next task. Rules guide the model; tool approvals still apply.
 - Run saved prompts on a schedule or trigger them from another service with a webhook. [Scheduled tasks](docs/SCHEDULES.md)
