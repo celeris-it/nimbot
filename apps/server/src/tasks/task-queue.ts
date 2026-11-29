@@ -1,3 +1,4 @@
+import type { McpToolDiagnostic } from "../mcp/mcp-diagnostics.js";
 import { taskExecutionSchema } from "../../../../scripts/state-schema.mjs";
 import type {
   DeliveryOutcome,
@@ -338,6 +339,7 @@ export function openTaskStore(path: string) {
       operation TEXT NOT NULL,
       arguments_json TEXT NOT NULL,
       result_json TEXT,
+      mcp_diagnostic_json TEXT,
       created_at INTEGER NOT NULL,
       PRIMARY KEY (task_id, invocation_id)
     )`);
@@ -1129,7 +1131,7 @@ export function openTaskStore(path: string) {
       argumentsJson: string,
     ):
       | { state: "new" }
-      | { state: "uncertain" }
+      | { state: "uncertain"; mcpDiagnostic?: McpToolDiagnostic }
       | { state: "conflict" }
       | { state: "replay"; resultJson: string } {
       const inserted = db
@@ -1140,7 +1142,7 @@ export function openTaskStore(path: string) {
       if (inserted.changes === 1) return { state: "new" };
       const row = db
         .prepare(
-          "SELECT operation, arguments_json, result_json FROM tool_invocations WHERE task_id = ? AND invocation_id = ?",
+          "SELECT operation, arguments_json, result_json, mcp_diagnostic_json FROM tool_invocations WHERE task_id = ? AND invocation_id = ?",
         )
         .get(taskId, invocationId);
       if (
@@ -1151,7 +1153,25 @@ export function openTaskStore(path: string) {
         return { state: "conflict" };
       return typeof row.result_json === "string"
         ? { state: "replay", resultJson: row.result_json }
-        : { state: "uncertain" };
+        : {
+            state: "uncertain",
+            ...(typeof row.mcp_diagnostic_json === "string"
+              ? {
+                  mcpDiagnostic: JSON.parse(
+                    row.mcp_diagnostic_json,
+                  ) as McpToolDiagnostic,
+                }
+              : {}),
+          };
+    },
+    saveMcpInvocationDiagnostic(
+      taskId: string,
+      invocationId: string,
+      diagnostic: McpToolDiagnostic,
+    ): void {
+      db.prepare(
+        "UPDATE tool_invocations SET mcp_diagnostic_json = ? WHERE task_id = ? AND invocation_id = ? AND result_json IS NULL",
+      ).run(JSON.stringify(diagnostic), taskId, invocationId);
     },
     settleToolInvocation(
       taskId: string,

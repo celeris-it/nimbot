@@ -126,6 +126,8 @@ export function createMcpTools(config: {
           unknown
         >;
         let responseTooLarge = false;
+        let diagnostic:
+          import("./mcp-diagnostics.js").McpToolDiagnostic | undefined;
         const run = async (signal: AbortSignal, automatic = false) => {
           const canRun = () => {
             const policy = rule();
@@ -144,8 +146,15 @@ export function createMcpTools(config: {
             {
               signal,
               allowed: canRun,
+              taskId: current.id,
+              invocationId: context.invocationId,
+              publish(value) {
+                diagnostic = value;
+                context.publishMcpDiagnostic?.(value);
+              },
             },
           );
+          diagnostic = outcome.mcpDiagnostic ?? diagnostic;
           if (!outcome.ok) {
             responseTooLarge = outcome.error === "response_too_large";
             if (
@@ -153,7 +162,7 @@ export function createMcpTools(config: {
               (responseTooLarge && selected.tool.access === "write")
             )
               throw new UncertainExecutionError();
-            throw new ToolExecutionError(outcome.error);
+            throw new ToolExecutionError(outcome.error, outcome.mcpDiagnostic);
           }
           return outcome.result;
         };
@@ -165,6 +174,7 @@ export function createMcpTools(config: {
             if (error instanceof UncertainExecutionError)
               throw new ToolExecutionError(
                 responseTooLarge ? "response_too_large" : "interrupted",
+                diagnostic,
               );
             throw error;
           }
@@ -182,13 +192,13 @@ export function createMcpTools(config: {
           context.signal,
         );
         if (responseTooLarge)
-          throw new ToolExecutionError("response_too_large");
+          throw new ToolExecutionError("response_too_large", diagnostic);
         if (decision.status === "uncertain")
-          throw new ToolExecutionError("interrupted");
+          throw new ToolExecutionError("interrupted", diagnostic);
         if (decision.status === "denied")
           throw new ToolExecutionError("denied");
         if (decision.status !== "executed")
-          throw new ToolExecutionError("failed");
+          throw new ToolExecutionError("failed", diagnostic);
         return decision.result;
       },
     };
@@ -336,7 +346,14 @@ export function createMcpTools(config: {
           const resultId = randomUUID();
           snapshot.results.set(resultId, { operation: input.toolId, json });
           snapshot.resultBytes += bytes;
-          return resultPage(resultId, json, 0);
+          return {
+            ...resultPage(resultId, json, 0),
+            ...(result &&
+            typeof result === "object" &&
+            "mcpDiagnostic" in result
+              ? { mcpDiagnostic: result.mcpDiagnostic }
+              : {}),
+          };
         },
       };
   }

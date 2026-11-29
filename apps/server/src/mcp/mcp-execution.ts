@@ -45,6 +45,8 @@ function redact(value: unknown, secrets: string[], depth = 0): unknown {
 
 function inputStrings(value: unknown): string[] {
   if (typeof value === "string") return [value];
+  if (typeof value === "number" || typeof value === "boolean")
+    return [String(value)];
   if (Array.isArray(value)) return value.flatMap(inputStrings);
   if (value && typeof value === "object")
     return Object.values(value).flatMap(inputStrings);
@@ -56,6 +58,7 @@ function inputStrings(value: unknown): string[] {
  * invocation intent before entering this service.
  */
 export function createMcpExecution(config: {
+  history?: import("./mcp-attempt-store.js").McpAttemptStore;
   catalog: McpCatalog;
   credentials: Pick<McpCredentials, "read"> &
     Partial<Pick<McpCredentials, "readEnvironment">>;
@@ -70,7 +73,15 @@ export function createMcpExecution(config: {
     agentId: string,
     operation: string,
     input: unknown,
-    context: { signal: AbortSignal; allowed(): boolean },
+    context: {
+      signal: AbortSignal;
+      allowed(): boolean;
+      taskId?: string;
+      invocationId?: string;
+      publish?(
+        diagnostic: import("./mcp-diagnostics.js").McpToolDiagnostic,
+      ): void;
+    },
   ): Promise<ToolOutcome> {
     let connection:
       | ReturnType<typeof createMcpConnection>
@@ -93,9 +104,22 @@ export function createMcpExecution(config: {
     try {
       if (context.signal.aborted) return { ok: false, error: "cancelled" };
       const selected = selection.resolve(agentId, operation);
-      if (!selected || !allowed()) return { ok: false, error: "denied" };
+      if (!selected || !allowed())
+        return {
+          ok: false,
+          error: "denied",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
       secrets.push(selected.endpoint, ...(selected.local?.args ?? []));
+      const args = selection.validate(agentId, operation, input);
+      if (!args) return { ok: false, error: "failed" };
       attempt = createMcpAttempt({
+        store: config.history,
+        revision: selected.revision,
+        operation: "call_tool",
+        taskId: context.taskId,
+        invocationId: context.invocationId,
+        publish: context.publish,
         integrationId: selected.definitionId,
         transport: selected.local?.launcher ?? "https",
         agentId,
@@ -103,8 +127,6 @@ export function createMcpExecution(config: {
         secrets,
         logger: config.logger,
       });
-      const args = selection.validate(agentId, operation, input);
-      if (!args) return { ok: false, error: "failed" };
       // Snapshot before asynchronous credential reads and negotiation.
       const argumentsSnapshot = JSON.parse(JSON.stringify(args)) as Record<
         string,
@@ -115,12 +137,20 @@ export function createMcpExecution(config: {
         ...inputStrings(argumentsSnapshot),
       );
       const binding = config.catalog.credentialBinding(selected.definitionId);
-      if (
-        !binding ||
-        binding.revision !== selected.revision ||
-        binding.required
-      )
-        return { ok: false, error: "denied" };
+      if (!binding || binding.revision !== selected.revision)
+        return {
+          ok: false,
+          error: "denied",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
+      if (binding.required) {
+        attempt.fail("credential_required");
+        return {
+          ok: false,
+          error: "unavailable",
+          mcpDiagnostic: attempt.summary,
+        };
+      }
       const local = selected.local;
       const environment =
         local && binding.reference
@@ -139,13 +169,26 @@ export function createMcpExecution(config: {
       secrets.push(credential, ...Object.values(environment ?? {}));
       if (binding.reference && !credential && !environment) {
         attempt.fail("credential_missing");
-        return { ok: false, error: "unavailable" };
+        return {
+          ok: false,
+          error: "unavailable",
+          mcpDiagnostic: attempt.summary,
+        };
       }
-      if (!allowed()) return { ok: false, error: "denied" };
+      if (!allowed())
+        return {
+          ok: false,
+          error: "denied",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
       if (local && !config.localRuntime) {
         attempt.stage = "launch";
         attempt.fail("runtime_unavailable");
-        return { ok: false, error: "unavailable" };
+        return {
+          ok: false,
+          error: "unavailable",
+          mcpDiagnostic: attempt.summary,
+        };
       }
       attempt.stage = local ? "launch" : "initialize";
       connection = local
@@ -190,14 +233,23 @@ export function createMcpExecution(config: {
             selected.revision,
             selected.tool.name,
           );
-          return { ok: false, error: "denied" };
+          return {
+            ok: false,
+            error: "denied",
+            ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+          };
         }
         throw error;
       }
       const matches = listed.tools.filter(
         (tool) => tool.name === selected.tool.name,
       );
-      if (!allowed()) return { ok: false, error: "denied" };
+      if (!allowed())
+        return {
+          ok: false,
+          error: "denied",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
       let sameSchema = false;
       try {
         sameSchema =
@@ -214,7 +266,11 @@ export function createMcpExecution(config: {
           selected.revision,
           selected.tool.name,
         );
-        return { ok: false, error: "denied" };
+        return {
+          ok: false,
+          error: "denied",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
       }
       signal.throwIfAborted();
       // Explicit pinned metadata avoids SDK cache-driven schema/header changes and
@@ -241,7 +297,10 @@ export function createMcpExecution(config: {
         await connection.close();
         attempt.fail(
           "tool_error",
-          undefined,
+          result.content
+            .filter((item) => item.type === "text")
+            .map((item) => item.text)
+            .join("\n"),
           remoteDiagnostic ?? connection.diagnostic,
         );
       }
@@ -259,7 +318,15 @@ export function createMcpExecution(config: {
           ...Object.values(environment ?? {}),
         ].filter((value): value is string => !!value),
       );
-      return { ok: true, result: safe };
+      if (!result.isError) attempt.succeed(connection.diagnostic);
+      return {
+        ok: true,
+        result: {
+          ...(safe as Record<string, unknown>),
+          mcpDiagnostic: attempt.summary,
+        },
+        mcpDiagnostic: attempt.summary,
+      };
     } catch (error) {
       let failure = connection?.failure;
       const timedOut = connection?.timedOut;
@@ -271,16 +338,21 @@ export function createMcpExecution(config: {
       await connection?.close();
       if (connection?.failure === "response_too_large")
         failure = "response_too_large";
-      if (!cancelled)
-        attempt?.fail(
-          failure ?? (timedOut ? "timeout" : "unavailable"),
-          error,
-          remoteDiagnostic ?? connection?.diagnostic,
-        );
+      attempt?.fail(
+        failure ?? (timedOut ? "timeout" : "unavailable"),
+        error,
+        remoteDiagnostic ?? connection?.diagnostic,
+        uncertain ? "interrupted" : cancelled ? "cancelled" : "failed",
+      );
       if (failure === "response_too_large")
-        return { ok: false, error: "response_too_large" };
+        return {
+          ok: false,
+          error: "response_too_large",
+          ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
+        };
       return {
         ok: false,
+        ...(attempt ? { mcpDiagnostic: attempt.summary } : {}),
         error: uncertain
           ? "interrupted"
           : context.signal.aborted
@@ -290,6 +362,13 @@ export function createMcpExecution(config: {
               : "unavailable",
       };
     } finally {
+      if (attempt && !attempt.diagnostic)
+        attempt.fail(
+          "cancelled",
+          undefined,
+          connection?.diagnostic,
+          uncertain ? "interrupted" : "cancelled",
+        );
       await connection?.close();
     }
   };

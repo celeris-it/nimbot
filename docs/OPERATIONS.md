@@ -353,21 +353,41 @@ For a local MCP server, choose **npm (npx)**, **pnpm (dlx)**, or **Python (uvx)*
 
 Local packages run under the installation’s OS account in a dedicated integration directory, with configuration shared by agents that have access. Use **Private environment variables** for package credentials. Nimbot stores these values in private credential files and supplies them only to the selected integration’s process. The npm and uv download caches and uv-managed Python installations live in `mcp-runtime/` under the persistent state directory. pnpm uses shared `mcp-runtime/pnpm-cache` and `mcp-runtime/pnpm-store` directories, so subsequent connections can reuse cached packages and installations. This may reduce installation time, but does not shorten the MCP server’s own initialization or network requests. pnpm uses its default installation-script policy; packages that need dependency build scripts can supply explicit options such as `--allow-build=esbuild` before the package argument. Git packages with a preparation script may also require explicit permission. For `hyper-mcp`, enter `--allow-build=hyper-mcp` and `github:marianocarrazana/hyper-mcp` in separate fields, in that order. Package installation and startup have a separate five-minute deadline; Git packages may need to install build dependencies and run preparation scripts before responding. Failed npm and pnpm connections include bounded, redacted installation progress in the MCP diagnostic. Package installation and startup run when an administrator connects or discovers a configured server.
 
-Failed MCP attempts emit `mcp.failed` with an `attemptId`, integration ID, transport,
-stage, elapsed time, and available exit, network, SDK, or HTTP codes. Execution
-failures also identify the agent and tool. Local process stderr is captured through
-a private Host-to-Server channel; up to 4 KiB of sanitized output accompanies a
-failure in numbered `mcp.diagnostic` log entries sharing the same `attemptId`.
-Successful connections and requested cancellations do not emit error diagnostics.
-`NIMBOT_LOG=silent` suppresses these logs as usual.
+Open an integration's **MCP history** section to inspect connection tests, discovery,
+and external tool execution, including failed credential preparation. Filter by result
+or agent, search an exact **Attempt ID**, and use **Refresh history** to load current
+state. History pages contain up to 50 entries. Open an entry to inspect its revision,
+transport, task and invocation correlation, last stage, duration, available HTTP,
+JSON-RPC, SDK and process codes, request count and valid `Retry-After`. **Copy diagnostic**
+copies only the retained, sanitized record. History does not provide a manual tool
+console or retain invocation arguments or complete responses.
 
-The integration edit page shows the diagnostic from the latest connection test or
-tool setup attempt in the current view, including initial setup. A successful attempt
-or saved settings clears it; reloading does not restore it. Diagnostic output is
-bounded, strips terminal controls, and redacts configured environment values,
-credentials, launcher arguments, and the endpoint URL. HTTP response bodies and MCP
-protocol payloads are not logged. Diagnoses are not added to task events, model
-results, or persistent catalog state.
+History is persisted in `server.sqlite` independently of logging. It retains attempts
+for seven days from their start, with a global maximum of 5,000 newest entries.
+Cleanup runs at startup and when registering an attempt; expired records are excluded
+from queries immediately. Deleting an agent or integration does not cascade to its
+history. Retained history for a deleted integration remains available through the
+authenticated `/api/mcp/:definitionId/attempts` endpoints until expiration. Pending
+attempts left by a restart become **Interrupted**. An interrupted write may have taken
+effect: check the external system before requesting another operation. Nimbot adds
+no automatic retry, and replaying a saved invocation reuses its original reference.
+Catalog searches and reads of saved result pages do not create external attempts.
+
+The model receives a bounded English summary, available codes and the same `attemptId`
+shown in the panel. MCP `isError` results keep their content and gain the reference.
+Use that reference to locate `mcp.started`, `mcp.finished` or `mcp.failed` events and
+numbered `mcp.diagnostic` log parts. Local process stderr stays in the panel and logs;
+it is never included in the model diagnostic. `NIMBOT_LOG=silent` suppresses logs
+without disabling persistent history. Logging and retention have independent lifetimes.
+
+The combined detailed diagnostic is limited to 4 KiB, with truncation indicated.
+Diagnostics strip terminal controls and redact credentials, configured environment
+values, endpoint URLs, launcher arguments and invocation arguments, including escaped
+forms. HTTP bodies and arbitrary error data are excluded. HTTPS failures describe the
+observed MCP endpoint; they do not establish a failure in its internal provider. If an
+MCP only reports `Tool call failed`, Nimbot retains that message and explains that the
+endpoint supplied no further details. Investigating its internal cause may require
+the MCP server's own logs.
 
 
 Use **MCP catalog** to edit the HTTPS endpoint and select the allowed tools, argument schemas, and read/write classifications. Use **Other agents** on an agent’s **Access** page to manage peer grants. Changing the endpoint retires the shared credential and preserves each agent’s switch setting. If the integration used a credential, save a new one for the new endpoint. Removing a credential explicitly returns the integration to anonymous mode. The Server retries failed file cleanup on startup or a later MCP settings change. **Test connection** and **Retry tool setup** connect using the saved settings and automatically save and enable new compatible tools. Previously disabled tools remain disabled, and schema-review blocks remain in place. HTTPS connections automatically use the saved shared credential. The Server rejects redirects and bounds discovery to eight seconds, 256 KiB of response bodies, and four tool pages. The connection test lists discovered tool names and object schemas and updates **Approved tools** immediately. You can disable individual tools afterward and save the integration. Tools with changed schemas require explicit review before they can run again. Schemas use JSON Schema 2020-12 by default, or an explicit draft-07 declaration. Standard formats are validated. Unsupported keywords, unknown formats, unresolved references and asynchronous schemas are rejected without changing the saved definition; external references are never fetched. Schemas and tool arguments are bounded to 16 KiB and 32 nested levels. Argument validation does not convert types, insert defaults or remove extra fields.

@@ -1,3 +1,8 @@
+import {
+  isMcpDiagnostic,
+  McpToolError,
+  type McpToolDiagnostic,
+} from "./mcp-diagnostic.js";
 import type { TaskStore } from "./task-store.js";
 import type { TaskToolAccess } from "./task-identity.js";
 
@@ -6,7 +11,7 @@ export const TOOL_REQUEST_BYTES = 16_384;
 export const TOOL_RESULT_BYTES = 16_384;
 export const isInvocationId = (id: string) =>
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
-export type ToolOutcome =
+export type ToolOutcome = (
   | { ok: true; result: unknown }
   | {
       ok: false;
@@ -19,7 +24,8 @@ export type ToolOutcome =
         | "interrupted"
         | "response_too_large"
         | "result_storage_full";
-    };
+    }
+) & { mcpDiagnostic?: McpToolDiagnostic };
 
 export class ToolResultLimitError extends Error {
   constructor(code: "response_too_large" | "result_storage_full") {
@@ -81,7 +87,11 @@ export function isToolOutcome(value: unknown): value is ToolOutcome {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const outcome = value as Record<string, unknown>;
   return (
-    Object.keys(outcome).length === 2 &&
+    (Object.keys(outcome).length === 2 ||
+      (Object.keys(outcome).length === 3 &&
+        Object.hasOwn(outcome, "mcpDiagnostic"))) &&
+    (outcome.mcpDiagnostic === undefined ||
+      isMcpDiagnostic(outcome.mcpDiagnostic)) &&
     ((outcome.ok === true && Object.hasOwn(outcome, "result")) ||
       (outcome.ok === false &&
         typeof outcome.error === "string" &&
@@ -179,7 +189,13 @@ export function createToolRequests(config: {
             if (settled) return;
             const delivered: ToolOutcome =
               closed || !config.isActive() || signal.aborted
-                ? { ok: false, error: "cancelled" }
+                ? {
+                    ok: false,
+                    error: "cancelled",
+                    ...(outcome.mcpDiagnostic
+                      ? { mcpDiagnostic: outcome.mcpDiagnostic }
+                      : {}),
+                  }
                 : outcome;
             entry.outcomeJson = toolJson(delivered, TOOL_RESULT_BYTES);
             settled = true;
@@ -187,6 +203,8 @@ export function createToolRequests(config: {
             if (timer) clearTimeout(timer);
             signal.removeEventListener("abort", onAbort);
             if (delivered.ok) resolve(delivered.result);
+            else if (delivered.mcpDiagnostic)
+              reject(new McpToolError(delivered.mcpDiagnostic));
             else if (
               delivered.error === "response_too_large" ||
               delivered.error === "result_storage_full"

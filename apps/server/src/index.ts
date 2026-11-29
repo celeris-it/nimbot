@@ -1,3 +1,4 @@
+import { openMcpAttemptStore } from "./mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "./git/git-credentials.js";
 import { fileURLToPath } from "node:url";
 import { readServerMode } from "./server-mode.js";
@@ -114,6 +115,7 @@ async function openRuntime(
   let discordSecrets;
   let gitCredentials;
   let mcpCatalog;
+  let mcpHistory;
   let mcpCredentials;
   let sharedEngine: Awaited<ReturnType<typeof prepareSharedEngine>>;
   try {
@@ -133,6 +135,7 @@ async function openRuntime(
       statePath,
       resolve(stateDir, "git-secrets"),
     );
+    mcpHistory = openMcpAttemptStore(statePath);
     mcpCatalog = openMcpCatalog(statePath, (id) => !!registry.get(id));
     mcpCredentials = await openMcpCredentials(
       mcpCatalog,
@@ -167,6 +170,7 @@ async function openRuntime(
   } catch (error) {
     gitCredentials?.close();
     mcpCatalog?.close();
+    mcpHistory?.close();
     agentNotes?.close();
     agentGrants?.close();
     approvalRules?.close();
@@ -194,6 +198,7 @@ async function openRuntime(
     storesClosed = true;
     gitCredentials.close();
     mcpCatalog.close();
+    mcpHistory.close();
     agentNotes.close();
     agentGrants.close();
     approvalRules.close();
@@ -266,6 +271,7 @@ async function openRuntime(
       ),
     );
     const executeMcp = createMcpExecution({
+      history: mcpHistory,
       localRuntime,
       catalog: mcpCatalog,
       credentials: mcpCredentials,
@@ -597,10 +603,17 @@ async function openRuntime(
           await processAgents![action](id);
         },
         mcp: {
+          history: mcpHistory,
           catalog: mcpCatalog,
           credentials: mcpCredentials,
           agentExists: (id) => !!registry.get(id),
-          discover: createMcpDiscovery(fetch, undefined, localRuntime),
+          discover: createMcpDiscovery(
+            fetch,
+            undefined,
+            localRuntime,
+            undefined,
+            mcpHistory,
+          ),
         },
         schedules: {
           store: scheduleStore,

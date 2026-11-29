@@ -1,3 +1,4 @@
+import { openMcpAttemptStore } from "../../apps/server/dist/mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "../../apps/server/dist/git/git-credentials.js";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
@@ -101,6 +102,7 @@ const gitCredentials = openGitCredentials(
   statePath,
   join(stateDir, "git-secrets"),
 );
+const mcpHistory = openMcpAttemptStore(statePath);
 const mcpCatalog = openMcpCatalog(statePath, (id) => agents.has(id));
 const mcpCredentials = await openMcpCredentials(
   mcpCatalog,
@@ -206,6 +208,7 @@ const panel = createPanel(
     memories,
     gitCredentials,
     mcp: {
+      history: mcpHistory,
       catalog: mcpCatalog,
       credentials: mcpCredentials,
       agentExists: (id) => agents.has(id),
@@ -553,6 +556,7 @@ process.once("SIGTERM", () => {
     schedules.close();
     gitCredentials.close();
     mcpCatalog.close();
+    mcpHistory.close();
     grants.close();
     rules.close();
     history.close();

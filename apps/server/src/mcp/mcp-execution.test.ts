@@ -6,6 +6,7 @@ import { createLogger } from "../logger.js";
 import { openMcpCatalog } from "./mcp-catalog.js";
 import { openMcpCredentials } from "./mcp-credentials.js";
 import { createMcpToolSelection } from "./mcp-tool-selection.js";
+import { openMcpAttemptStore } from "./mcp-attempt-store.js";
 import { createMcpExecution } from "./mcp-execution.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -120,8 +121,11 @@ async function fixture(timeoutMs = 2000) {
       .descriptors(id)
       .find((d) => selection.resolve(id, d.operation)!.tool.name === name)!
       .operation;
+  const history = openMcpAttemptStore(join(directory, "server.sqlite"));
+  cleanups.push(async () => history.close());
   const logs: string[] = [];
   const execute = createMcpExecution({
+    history,
     catalog,
     credentials,
     request,
@@ -145,6 +149,7 @@ async function fixture(timeoutMs = 2000) {
     controller,
     calls,
     logs,
+    history,
   };
 }
 
@@ -158,7 +163,7 @@ it("calls only pinned tools with independent credentials and revokes just the se
   ] as const)
     expect(
       await f.execute(agentId, operation, { query: "hello" }, f.context),
-    ).toEqual({
+    ).toMatchObject({
       ok: true,
       result: {
         content: [{ type: "text", text: "Found" }],
@@ -186,7 +191,7 @@ it("calls only pinned tools with independent credentials and revokes just the se
     f.catalog.get(f.definition.id)!.revision,
     false,
   );
-  expect(await f.execute("a", a, { query: "hello" }, f.context)).toEqual({
+  expect(await f.execute("a", a, { query: "hello" }, f.context)).toMatchObject({
     ok: false,
     error: "denied",
   });
@@ -204,13 +209,13 @@ it("rejects invalid arguments, foreign operations, revoked tasks and missing cre
     { query: 1 },
     { query: "hello", endpoint: "https://foreign.example.test" },
   ])
-    expect(await f.execute("a", operation, input, f.context)).toEqual({
+    expect(await f.execute("a", operation, input, f.context)).toMatchObject({
       ok: false,
       error: "failed",
     });
   expect(
     await f.execute("b", operation, { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "denied" });
+  ).toMatchObject({ ok: false, error: "denied" });
   expect(
     await f.execute(
       "a",
@@ -218,11 +223,11 @@ it("rejects invalid arguments, foreign operations, revoked tasks and missing cre
       { query: "hello" },
       { ...f.context, allowed: () => false },
     ),
-  ).toEqual({ ok: false, error: "denied" });
+  ).toMatchObject({ ok: false, error: "denied" });
   vi.spyOn(f.credentials, "read").mockResolvedValueOnce(undefined);
   expect(
     await f.execute("a", operation, { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "unavailable" });
+  ).toMatchObject({ ok: false, error: "unavailable" });
   expect(f.request).not.toHaveBeenCalled();
   f.catalog.update(f.definition.id, f.definition.revision, {
     ...settings,
@@ -230,7 +235,7 @@ it("rejects invalid arguments, foreign operations, revoked tasks and missing cre
   });
   expect(
     await f.execute("a", operation, { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "denied" });
+  ).toMatchObject({ ok: false, error: "denied" });
   expect(f.request).not.toHaveBeenCalled();
 });
 
@@ -268,7 +273,7 @@ it.each(["missing", "duplicate", "changed", "malformed"])(
     const operation = f.operation();
     expect(
       await f.execute("a", operation, { query: "hello" }, f.context),
-    ).toEqual({ ok: false, error: "denied" });
+    ).toMatchObject({ ok: false, error: "denied" });
     expect(f.calls()).toHaveLength(0);
     expect(f.catalog.get(f.definition.id)).toMatchObject({
       revision: f.definition.revision + 1,
@@ -281,7 +286,7 @@ it.each(["missing", "duplicate", "changed", "malformed"])(
     }));
     expect(
       await f.execute("a", operation, { query: "hello" }, f.context),
-    ).toEqual({ ok: false, error: "denied" });
+    ).toMatchObject({ ok: false, error: "denied" });
     expect(f.request).not.toHaveBeenCalled();
     f.catalog.update(f.definition.id, f.definition.revision + 1, {
       ...settings,
@@ -326,7 +331,7 @@ it("rechecks access after credential reads and immediately before tools/call", a
   });
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "denied" });
+  ).toMatchObject({ ok: false, error: "denied" });
   expect(f.request).not.toHaveBeenCalled();
   f.remote.listed = () => {
     f.catalog.setAccess(
@@ -338,7 +343,7 @@ it("rechecks access after credential reads and immediately before tools/call", a
   };
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "denied" });
+  ).toMatchObject({ ok: false, error: "denied" });
   expect(f.calls()).toHaveLength(0);
 });
 
@@ -358,7 +363,7 @@ it.each([301, 307, 401, 403])(
       { query: "hello" },
       f.context,
     );
-    expect(outcome).toEqual({ ok: false, error: "unavailable" });
+    expect(outcome).toMatchObject({ ok: false, error: "unavailable" });
     expect(f.request).toHaveBeenCalledOnce();
   },
 );
@@ -397,7 +402,7 @@ it.each(["json", "sse"])(
       { query: "hello" },
       f.context,
     );
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       ok: true,
       result: {
         content: [{ type: "text", text: "Bearer [redacted] [redacted]" }],
@@ -428,7 +433,7 @@ it.each(["search", "add"])(
         { query: "hello" },
         f.context,
       ),
-    ).toEqual({ ok: true, result });
+    ).toMatchObject({ ok: true, result });
     expect(f.calls()).toHaveLength(1);
   },
 );
@@ -448,7 +453,7 @@ it("reports when a write response exceeds the download budget", async () => {
       { query: "hello" },
       f.context,
     ),
-  ).toEqual({ ok: false, error: "response_too_large" });
+  ).toMatchObject({ ok: false, error: "response_too_large" });
   expect(f.calls()).toHaveLength(1);
 });
 
@@ -461,7 +466,7 @@ it("bounds aggregate response bodies before decoding them", async () => {
   );
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "unavailable" });
+  ).toMatchObject({ ok: false, error: "unavailable" });
   expect(f.calls()).toHaveLength(0);
 });
 
@@ -477,7 +482,7 @@ it("never retries a write after losing its response or receiving a protocol erro
       { query: "hello" },
       f.context,
     ),
-  ).toEqual({ ok: false, error: "interrupted" });
+  ).toMatchObject({ ok: false, error: "interrupted" });
   expect(f.calls()).toHaveLength(1);
   f.remote.call = async (message) =>
     Response.json({
@@ -492,7 +497,7 @@ it("never retries a write after losing its response or receiving a protocol erro
       { query: "hello" },
       f.context,
     ),
-  ).toEqual({ ok: false, error: "interrupted" });
+  ).toMatchObject({ ok: false, error: "interrupted" });
   expect(f.calls()).toHaveLength(2);
 });
 
@@ -520,7 +525,7 @@ it.each(["search", "add"])(
     );
     await vi.waitFor(() => expect(f.calls()).toHaveLength(1));
     f.controller.abort();
-    expect(await pending).toEqual({
+    expect(await pending).toMatchObject({
       ok: false,
       error: name === "add" ? "interrupted" : "cancelled",
     });
@@ -551,7 +556,7 @@ it("does not compile remote output schemas or use remote read-only hints as auth
       { query: "hello" },
       f.context,
     ),
-  ).toEqual({ ok: false, error: "interrupted" });
+  ).toMatchObject({ ok: false, error: "interrupted" });
   expect(f.calls()).toHaveLength(2);
 });
 
@@ -576,7 +581,10 @@ it.each(["search", "add"])(
         { query: "hello" },
         f.context,
       ),
-    ).toEqual({ ok: false, error: name === "add" ? "interrupted" : "denied" });
+    ).toMatchObject({
+      ok: false,
+      error: name === "add" ? "interrupted" : "denied",
+    });
     expect(f.calls()).toHaveLength(1);
   },
 );
@@ -599,7 +607,7 @@ it("bounds pagination during the execution-time schema check", async () => {
   });
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "unavailable" });
+  ).toMatchObject({ ok: false, error: "unavailable" });
   expect(
     f.recordings.filter(({ method }) => method === "tools/list").length,
   ).toBeLessThanOrEqual(4);
@@ -613,15 +621,15 @@ it("uses a single bounded deadline for negotiation and remote work", async () =>
   );
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "timeout" });
+  ).toMatchObject({ ok: false, error: "timeout" });
   f.remote.call = untilAborted;
   expect(
     await f.execute("a", f.operation(), { query: "hello" }, f.context),
-  ).toEqual({ ok: false, error: "timeout" });
+  ).toMatchObject({ ok: false, error: "timeout" });
   expect(f.calls()).toHaveLength(1);
 });
 
-it("logs correlated execution failures without changing model outcomes or exposing protocol data", async () => {
+it("logs correlated execution failures and delivers their reference without exposing HTTP bodies", async () => {
   const f = await fixture();
   f.remote.call = async () =>
     new Response("private-response-body fixture-shared-credential", {
@@ -633,28 +641,31 @@ it("logs correlated execution failures without changing model outcomes or exposi
     { query: "private-input" },
     f.context,
   );
-  expect(result).toEqual({ ok: false, error: "unavailable" });
-  expect(f.logs.map((line) => JSON.parse(line))).toEqual([
-    expect.objectContaining({
-      event: "mcp.failed",
-      agentId: "a",
-      integrationId: f.definition.id,
-      toolName: "search",
-      stage: "call_tool",
-      httpStatus: 500,
-    }),
-  ]);
+  expect(result).toMatchObject({ ok: false, error: "unavailable" });
+  expect(f.logs.map((line) => JSON.parse(line))).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        event: "mcp.failed",
+        agentId: "a",
+        integrationId: f.definition.id,
+        toolName: "search",
+        stage: "call_tool",
+        httpStatus: 500,
+      }),
+    ]),
+  );
   expect(f.logs.join("")).not.toMatch(
     /private-response-body|fixture-shared-credential|private-input|https:/,
   );
-  expect(JSON.stringify(result)).not.toContain("diagnostic");
+  expect(result.mcpDiagnostic?.attemptId).toEqual(expect.any(String));
+  expect(f.logs.join("")).toContain(result.mcpDiagnostic!.attemptId);
   f.logs.length = 0;
   f.controller.abort();
   await f.execute("a", f.operation(), { query: "private-input" }, f.context);
   expect(f.logs).toEqual([]);
 });
 
-it("logs tool-reported errors while returning the original result without diagnostics", async () => {
+it("preserves tool-reported errors and adds a correlated diagnostic", async () => {
   const f = await fixture();
   f.remote.call = async (message) =>
     Response.json({
@@ -671,21 +682,117 @@ it("logs tool-reported errors while returning the original result without diagno
     { query: "private-input" },
     f.context,
   );
-  expect(result).toEqual({
+  expect(result).toMatchObject({
     ok: true,
     result: {
       isError: true,
       content: [{ type: "text", text: "private tool error result" }],
     },
   });
-  expect(f.logs.map((line) => JSON.parse(line))).toEqual([
-    expect.objectContaining({
-      event: "mcp.failed",
-      stage: "call_tool",
-      status: "tool_error",
-    }),
-  ]);
-  expect(f.logs.join("")).not.toMatch(
-    /private tool error result|private-input/,
+  expect(f.logs.map((line) => JSON.parse(line))).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        event: "mcp.failed",
+        stage: "call_tool",
+        category: "tool",
+      }),
+    ]),
   );
+  expect(f.logs.join("")).toContain("private tool error result");
+  expect(f.logs.join("")).not.toContain("private-input");
+});
+
+it.each([undefined, "30", "Sun, 06 Nov 1994 08:49:37 GMT", "invalid", "-2"])(
+  "records HTTP 429 metadata without retrying (%s)",
+  async (retryAfter) => {
+    const f = await fixture();
+    f.remote.call = async () =>
+      new Response("private HTTP body", {
+        status: 429,
+        headers: retryAfter ? { "Retry-After": retryAfter } : {},
+      });
+    const result = await f.execute(
+      "a",
+      f.operation(),
+      { query: "secret query" },
+      f.context,
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: "unavailable",
+      mcpDiagnostic: {
+        httpStatus: 429,
+        stage: "call_tool",
+        requests: expect.any(Number),
+      },
+    });
+    const diagnostic = result.mcpDiagnostic!;
+    expect(diagnostic.retryAfter).toBe(
+      retryAfter === "invalid" || retryAfter === "-2" ? undefined : retryAfter,
+    );
+    const record = f.history.get(f.definition.id, diagnostic.attemptId)!;
+    expect(record).toMatchObject({
+      result: "failed",
+      diagnostic: { attemptId: diagnostic.attemptId, httpStatus: 429 },
+    });
+    expect(f.calls()).toHaveLength(1);
+    expect(f.logs.join("")).toContain(diagnostic.attemptId);
+    expect(JSON.stringify(record) + f.logs.join("")).not.toMatch(
+      /private HTTP body|secret query/,
+    );
+  },
+);
+it("records JSON-RPC errors separately and redacts echoed invocation arguments", async () => {
+  const f = await fixture();
+  f.remote.call = async (message) =>
+    Response.json({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: {
+        code: -32042,
+        message: "Cannot find private-input using fixture-shared-credential",
+      },
+    });
+  const result = await f.execute(
+    "a",
+    f.operation(),
+    { query: "private-input" },
+    f.context,
+  );
+  expect(result.mcpDiagnostic).toMatchObject({
+    category: "json_rpc",
+    errorCode: -32042,
+  });
+  expect(result.mcpDiagnostic?.message).toContain("[redacted]");
+  expect(
+    JSON.stringify(f.history.list(f.definition.id, {})) +
+      f.logs.join("") +
+      JSON.stringify(result),
+  ).not.toMatch(/private-input|fixture-shared-credential/);
+});
+
+it("does not expose credential parsing errors before the secret values are available", async () => {
+  const f = await fixture();
+  vi.spyOn(f.credentials, "read").mockRejectedValue(
+    new SyntaxError('Unexpected token in "unparsed-private-credential"'),
+  );
+  const result = await f.execute(
+    "a",
+    f.operation(),
+    { query: "hello" },
+    f.context,
+  );
+  expect(result).toMatchObject({
+    ok: false,
+    error: "unavailable",
+    mcpDiagnostic: { stage: "credentials", category: "configuration" },
+  });
+  expect(f.request).not.toHaveBeenCalled();
+  expect(
+    JSON.stringify(result) +
+      JSON.stringify(
+        f.history.get(f.definition.id, result.mcpDiagnostic!.attemptId),
+      ) +
+      f.logs.join(""),
+  ).not.toContain("unparsed-private-credential");
 });

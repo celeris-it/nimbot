@@ -43,6 +43,7 @@ export function createMcpDiscovery(
   timeoutMs = 8000,
   runtime?: McpLocalRuntime,
   logger?: Logger,
+  store?: import("./mcp-attempt-store.js").McpAttemptStore,
 ) {
   return async function discover(
     endpoint: string,
@@ -51,18 +52,28 @@ export function createMcpDiscovery(
     allowed: () => boolean = () => true,
     local?: { target: McpLocalTarget; environment: Record<string, string> },
     integrationId?: string,
+    existingAttempt?: ReturnType<typeof createMcpAttempt>,
   ): Promise<McpDiscoveryResult> {
-    const attempt = createMcpAttempt({
-      integrationId: local?.target.id ?? integrationId,
-      transport: local?.target.launcher ?? "https",
-      secrets: [
-        endpoint,
-        credential,
-        ...Object.values(local?.environment ?? {}),
-        ...(local?.target.args ?? []),
-      ],
-      logger,
-    });
+    const attempt =
+      existingAttempt ??
+      createMcpAttempt({
+        store,
+        integrationId: local?.target.id ?? integrationId,
+        transport: local?.target.launcher ?? "https",
+        secrets: [
+          endpoint,
+          credential,
+          ...Object.values(local?.environment ?? {}),
+          ...(local?.target.args ?? []),
+        ],
+        logger,
+      });
+    attempt.addSecrets([
+      endpoint,
+      credential,
+      ...Object.values(local?.environment ?? {}),
+      ...(local?.target.args ?? []),
+    ]);
     let connection:
       | ReturnType<typeof createMcpConnection>
       | ReturnType<McpLocalRuntime["connect"]>
@@ -141,6 +152,8 @@ export function createMcpDiscovery(
         }
         discovered.push({ name, inputSchema });
       }
+      attempt.observe(connection.diagnostic);
+      if (!existingAttempt) attempt.succeed();
       return {
         status: "connected",
         tools: discovered,
@@ -173,15 +186,14 @@ export function createMcpDiscovery(
         status = "response_too_large";
       return {
         status,
-        ...(!cancelled
-          ? {
-              diagnostic: attempt.fail(
-                status,
-                error,
-                remoteDiagnostic ?? connection?.diagnostic,
-              ),
-            }
-          : {}),
+        ...{
+          diagnostic: attempt.fail(
+            status,
+            error,
+            remoteDiagnostic ?? connection?.diagnostic,
+            cancelled ? "cancelled" : "failed",
+          ),
+        },
       };
     } finally {
       await connection?.close();

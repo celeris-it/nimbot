@@ -1,8 +1,9 @@
+import type { McpToolDiagnostic } from "../mcp/mcp-diagnostics.js";
 import type { RoutedTask } from "./task-queue.js";
 import type { TaskStore } from "./task-queue.js";
 import type { CapabilityCallIdentity } from "./task-capabilities.js";
 
-export type ToolOutcome =
+export type ToolOutcome = (
   | { ok: true; result: unknown }
   | {
       ok: false;
@@ -15,11 +16,15 @@ export type ToolOutcome =
         | "interrupted"
         | "response_too_large"
         | "result_storage_full";
-    };
+    }
+) & { mcpDiagnostic?: McpToolDiagnostic };
 
 /** A trusted handler may report only one of the public, payload-free failure codes. */
 export class ToolExecutionError extends Error {
-  constructor(readonly code: Extract<ToolOutcome, { ok: false }>["error"]) {
+  constructor(
+    readonly code: Extract<ToolOutcome, { ok: false }>["error"],
+    readonly mcpDiagnostic?: McpToolDiagnostic,
+  ) {
     super("Tool execution did not complete");
   }
 }
@@ -43,7 +48,11 @@ export interface ServerToolHandler {
   execute(
     task: RoutedTask,
     args: Record<string, unknown>,
-    context: { invocationId: string; signal: AbortSignal },
+    context: {
+      invocationId: string;
+      signal: AbortSignal;
+      publishMcpDiagnostic?(diagnostic: McpToolDiagnostic): void;
+    },
   ): Promise<unknown>;
 }
 
@@ -90,7 +99,8 @@ function bounded(value: unknown, maxBytes: number): string {
  * Errors never carry handler or storage details back to the Host.
  */
 export function createToolDispatcher(config: {
-  store: Pick<TaskStore, "beginToolInvocation" | "settleToolInvocation">;
+  store: Pick<TaskStore, "beginToolInvocation" | "settleToolInvocation"> &
+    Partial<Pick<TaskStore, "saveMcpInvocationDiagnostic">>;
   authorize(call: CapabilityCallIdentity): RoutedTask | undefined;
   handlers: readonly ServerToolHandler[];
   /** Resolve dynamic Server-owned catalog operations only after capability authorization. */
@@ -143,12 +153,29 @@ export function createToolDispatcher(config: {
         }
       };
       if (!authorized()) return { ok: false, error: "denied" };
+      let mcpDiagnostic: McpToolDiagnostic | undefined;
       const finish = (outcome: ToolOutcome): ToolOutcome => {
+        if (outcome.mcpDiagnostic) mcpDiagnostic = outcome.mcpDiagnostic;
+        if (
+          mcpDiagnostic &&
+          !outcome.ok &&
+          /(?:in progress\.|being prepared\.)$/.test(mcpDiagnostic.message)
+        ) {
+          mcpDiagnostic = {
+            ...mcpDiagnostic,
+            message: `MCP ${mcpDiagnostic.stage} ${outcome.error}; the operation did not complete and its outcome may be uncertain.`,
+          };
+        }
+        if (mcpDiagnostic) outcome = { ...outcome, mcpDiagnostic };
         let json: string;
         try {
           json = bounded(outcome, MAX_RESULT_BYTES);
         } catch {
-          outcome = { ok: false, error: "failed" };
+          outcome = {
+            ok: false,
+            error: "failed",
+            ...(mcpDiagnostic ? { mcpDiagnostic } : {}),
+          };
           json = bounded(outcome, MAX_RESULT_BYTES);
         }
         if (handler.write) {
@@ -180,6 +207,14 @@ export function createToolDispatcher(config: {
           }
           if (begun.state !== "new")
             return {
+              ...(begun.state === "uncertain" && begun.mcpDiagnostic
+                ? {
+                    mcpDiagnostic: {
+                      ...begun.mcpDiagnostic,
+                      message: `MCP ${begun.mcpDiagnostic.stage} was interrupted; its outcome may be uncertain. Do not retry automatically.`,
+                    },
+                  }
+                : {}),
               ok: false,
               error: begun.state === "uncertain" ? "interrupted" : "failed",
             };
@@ -225,6 +260,14 @@ export function createToolDispatcher(config: {
             return handler.execute(task, args, {
               invocationId: request.invocationId,
               signal: controller.signal,
+              publishMcpDiagnostic(diagnostic) {
+                mcpDiagnostic = diagnostic;
+                config.store.saveMcpInvocationDiagnostic?.(
+                  task.id,
+                  request.invocationId,
+                  diagnostic,
+                );
+              },
             });
           }),
           timedOut,
@@ -242,6 +285,8 @@ export function createToolDispatcher(config: {
           return finish({ ok: false, error: "cancelled" });
         return finish({ ok: true, result });
       } catch (error) {
+        if (error instanceof ToolExecutionError && error.mcpDiagnostic)
+          mcpDiagnostic = error.mcpDiagnostic;
         return finish({
           ok: false,
           error:

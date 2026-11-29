@@ -12,9 +12,15 @@ import type {
   createMcpDiscovery,
 } from "./mcp-discovery.js";
 import { createMcpAttempt } from "./mcp-diagnostics.js";
+import {
+  attemptFilters,
+  McpHistoryCursorError,
+  type McpAttemptStore,
+} from "./mcp-attempt-store.js";
 import { mcpExamples } from "./mcp-examples.js";
 
 export interface McpPanelDeps {
+  history?: McpAttemptStore;
   catalog: McpCatalog;
   credentials: McpCredentials;
   agentExists(id: string): boolean;
@@ -76,6 +82,7 @@ export function createMcpPanel({
   credentials,
   agentExists,
   discover,
+  history,
 }: McpPanelDeps) {
   const app = new Hono();
   const changed = (c: Context) =>
@@ -95,22 +102,21 @@ export function createMcpPanel({
     const allowed = () => catalog.credentialBinding(id)?.revision === revision;
     if (!binding || binding.revision !== revision) return;
     if (signal.aborted || !allowed()) return;
+    const attempt = createMcpAttempt({
+      integrationId: id,
+      revision,
+      store: history,
+      transport: local?.launcher ?? "https",
+      operation: "connection_test",
+      secrets: [endpoint, ...(local?.args ?? [])],
+    });
     if (binding.required) {
       const unauthorized = {
         status: "unauthorized" as const,
-        diagnostic: createMcpAttempt({
-          integrationId: id,
-          transport: local?.launcher ?? "https",
-          secrets: [],
-        }).fail("credential_required"),
+        diagnostic: attempt.fail("credential_required"),
       };
       return { discovery: unauthorized, activation: unauthorized };
     }
-    const attempt = createMcpAttempt({
-      integrationId: id,
-      transport: local?.launcher ?? "https",
-      secrets: [endpoint, ...(local?.args ?? [])],
-    });
     let environment: Record<string, string> | undefined;
     let credential: string | undefined;
     try {
@@ -123,14 +129,20 @@ export function createMcpPanel({
           ? await credentials.read(id, revision)
           : undefined;
     } catch {
-      if (!allowed() || signal.aborted) return;
+      if (!allowed() || signal.aborted) {
+        attempt.fail("cancelled", undefined, {}, "cancelled");
+        return;
+      }
       const unavailable = {
         status: "unavailable" as const,
         diagnostic: attempt.fail("credential_unreadable"),
       };
       return { discovery: unavailable, activation: unavailable };
     }
-    if (!allowed()) return;
+    if (!allowed() || signal.aborted) {
+      attempt.fail("cancelled", undefined, {}, "cancelled");
+      return;
+    }
     if (binding.reference && !credential && !environment) {
       const unavailable = {
         status: "unavailable" as const,
@@ -139,17 +151,39 @@ export function createMcpPanel({
       return { discovery: unavailable, activation: unavailable };
     }
     const discovery = local
-      ? await discover(endpoint, undefined, signal, allowed, {
-          target: { ...local, id },
-          environment: environment ?? {},
-        })
-      : await discover(endpoint, credential, signal, allowed, undefined, id);
-    if (!allowed() || signal.aborted) return;
+      ? await discover(
+          endpoint,
+          undefined,
+          signal,
+          allowed,
+          {
+            target: { ...local, id },
+            environment: environment ?? {},
+          },
+          id,
+          attempt,
+        )
+      : await discover(
+          endpoint,
+          credential,
+          signal,
+          allowed,
+          undefined,
+          id,
+          attempt,
+        );
+    if (!allowed() || signal.aborted) {
+      attempt.fail("cancelled", undefined, {}, "cancelled");
+      return;
+    }
     if (discovery.status !== "connected")
       return { discovery, activation: discovery };
     try {
       const update = catalog.activate(definition, discovery.tools);
-      if (!update) return;
+      if (!update) {
+        attempt.fail("settings_changed", undefined, {}, "cancelled");
+        return;
+      }
       const activation: McpActivationResult = {
         status: "connected",
         added: update.added,
@@ -157,6 +191,7 @@ export function createMcpPanel({
           ...new Set([...(discovery.omitted ?? []), ...update.omitted]),
         ],
       };
+      attempt.succeed();
       return { discovery, activation, definition: update.definition };
     } catch (error) {
       if (error instanceof McpCatalogValidationError) {
@@ -169,9 +204,37 @@ export function createMcpPanel({
           },
         };
       }
+      attempt.fail("activation_failed", error);
       throw error;
     }
   }
+
+  app.get("/mcp/:definitionId/attempts", (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!history) return c.json(panelError("mcp_unavailable"), 503);
+    const filters = attemptFilters.safeParse(c.req.query());
+    if (!filters.success)
+      return c.json({ error: "Invalid MCP history filters." }, 400);
+    try {
+      return c.json(history.list(c.req.param("definitionId"), filters.data));
+    } catch (error) {
+      if (!(error instanceof McpHistoryCursorError)) throw error;
+      return c.json({ error: "Invalid MCP history cursor." }, 400);
+    }
+  });
+  app.get("/mcp/:definitionId/attempts/:attemptId", (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!history) return c.json(panelError("mcp_unavailable"), 503);
+    if (!z.uuid().safeParse(c.req.param("attemptId")).success)
+      return c.json({ error: "Invalid MCP attempt ID." }, 400);
+    const entry = history.get(
+      c.req.param("definitionId"),
+      c.req.param("attemptId"),
+    );
+    return entry
+      ? c.json(entry)
+      : c.json({ error: "MCP attempt not found or expired." }, 404);
+  });
 
   app.get("/mcp", (c) =>
     c.json({

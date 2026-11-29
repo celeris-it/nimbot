@@ -1,3 +1,5 @@
+import { openMcpAttemptStore } from "../apps/server/src/mcp/mcp-attempt-store.js";
+import { createLogger } from "../apps/server/src/logger.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -49,6 +51,8 @@ async function fixture(
   const directory = await mkdtemp(join(tmpdir(), "nimbot-mcp-catalog-flow-"));
   const path = join(directory, "server.sqlite");
   const store = openTaskStore(path);
+  const history = openMcpAttemptStore(path);
+  const logs: string[] = [];
   const schedules = openScheduleStore(path);
   const approvals = openApprovalStore(path);
   const rules = openApprovalRules(path, () => false);
@@ -178,6 +182,8 @@ async function fixture(
     return fetch(`http://127.0.0.1:${address.port}/mcp`, init);
   };
   const execute = createMcpExecution({
+    history,
+    logger: createLogger((_level, line) => logs.push(line)),
     catalog,
     credentials,
     request: remoteRequest,
@@ -226,6 +232,7 @@ async function fixture(
     await Promise.all([...hosts.values()].map((host) => host.runner.close()));
     await Promise.all([...services.values()].map((service) => service.idle()));
     for (const host of hosts.values()) host.store.close();
+    history.close();
     catalog.close();
     approvals.close();
     rules.close();
@@ -464,6 +471,8 @@ async function fixture(
   };
   return {
     directory,
+    history,
+    logs,
     store,
     execute,
     approvals,
@@ -529,7 +538,11 @@ it.each(["telegram", "discord"])(
     expect(await f.click("a", true, true)).toBe("expired");
     expect(f.calls()).toHaveLength(0);
     expect(await f.click()).toBe("ok");
-    expect((await pending).result.isError).not.toBe(true);
+    const response = await pending;
+    expect(response.result.isError).not.toBe(true);
+    const attemptId = response.result.structuredContent.mcpDiagnostic.attemptId;
+    expect(f.history.get(f.definition.id, attemptId)?.result).toBe("succeeded");
+    expect(f.logs.join("")).toContain(attemptId);
     expect(await f.click()).toBe("expired");
     const invocation = await f.lastInvocation();
     expect(
@@ -539,6 +552,15 @@ it.each(["telegram", "discord"])(
       ),
     ).toMatchObject({ ok: true });
     expect(f.calls()).toHaveLength(1);
+    expect(f.history.list(f.definition.id, {}).items).toHaveLength(1);
+    expect(
+      (
+        await f.executions.get("a")!.onTool!(
+          invocation,
+          new AbortController().signal,
+        )
+      ).mcpDiagnostic?.attemptId,
+    ).toBe(attemptId);
     expect(f.approvals.listByAgent("a").requests[0]).toMatchObject({
       status: "approved",
       execution: "completed",
@@ -719,7 +741,11 @@ it("persists uncertain write outcomes after a lost response and does not retry t
       await f.lastInvocation(),
       new AbortController().signal,
     ),
-  ).toEqual({ ok: false, error: "interrupted" });
+  ).toMatchObject({
+    ok: false,
+    error: "interrupted",
+    mcpDiagnostic: { attemptId: expect.any(String) },
+  });
   expect(f.calls()).toHaveLength(1);
 });
 
@@ -746,13 +772,14 @@ it.each(["redirect", "large"])(
       isError: true,
       content: [
         {
-          text:
-            mode === "large"
-              ? "The MCP response exceeds Nimbot's size limit."
-              : "Tool call failed",
+          text: expect.stringContaining("Reference:"),
         },
       ],
     });
+    const record = f.history.list(f.definition.id, {}).items[0]!;
+    expect(result.content[0].text).toContain(record.attemptId);
+    expect(JSON.stringify(result)).not.toContain(endpoint);
+    expect(JSON.stringify(result)).not.toContain(credential);
     expect(f.calls()).toHaveLength(1);
   },
 );

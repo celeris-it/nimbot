@@ -1,3 +1,4 @@
+import { McpToolError } from "./mcp-diagnostic.js";
 import { ATTACHMENT_OPERATION } from "./attachments.js";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
@@ -300,6 +301,7 @@ export async function createToolBridge(
       if (text === undefined) throw new Error("Invalid result");
       result(res, id, {
         content: [{ type: "text", text }],
+        ...(object(value) && value.isError === true ? { isError: true } : {}),
         ...(object(value) ? { structuredContent: value } : {}),
       });
     } catch (error) {
@@ -308,11 +310,14 @@ export async function createToolBridge(
         content: [
           {
             type: "text",
-            text: signal.aborted
-              ? "Tool call cancelled or timed out"
-              : error instanceof ToolResultLimitError
+            text:
+              error instanceof McpToolError
                 ? error.message
-                : "Tool call failed",
+                : signal.aborted
+                  ? "Tool call cancelled or timed out"
+                  : error instanceof ToolResultLimitError
+                    ? error.message
+                    : "Tool call failed",
           },
         ],
       });

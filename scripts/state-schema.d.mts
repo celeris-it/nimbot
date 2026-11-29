@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+export const mcpAttemptsSchema: string;
 export const taskExecutionSchema: string;
 
 export function prepareStateSchema(

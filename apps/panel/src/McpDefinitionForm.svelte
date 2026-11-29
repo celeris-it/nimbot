@@ -1,4 +1,5 @@
 <script lang="ts">
+  import McpHistory from "./McpHistory.svelte";
   import { messages } from "./i18n/language.js";
   import {
     ActionButton,
@@ -833,6 +834,8 @@
     </p>
   {/if}
 </form>
+
+{#if definition}<McpHistory definitionId={definition.id} />{/if}
 
 <style>
   fieldset {

@@ -27,6 +27,7 @@ export function createMcpConnection(config: {
   );
   let httpStatus: number | undefined;
   let requests = 0;
+  let retryAfter: string | undefined;
   let remaining = 256 * 1024;
   let failed: McpConnectionFailure | undefined;
   const transport = new StreamableHTTPClientTransport(url, {
@@ -54,11 +55,24 @@ export function createMcpConnection(config: {
           ? AbortSignal.any([lifetime, init.signal])
           : lifetime,
       });
+      const retry = response.headers.get("Retry-After");
+      const validRetry =
+        retry &&
+        (/^\d{1,10}$/.test(retry) ||
+          (/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
+            retry,
+          ) &&
+            Number.isFinite(Date.parse(retry)) &&
+            new Date(retry).toUTCString() === retry))
+          ? retry
+          : undefined;
       if (
         init?.method !== "DELETE" &&
         !(init?.method === "GET" && response.status === 405)
-      )
-        httpStatus = response.status >= 300 ? response.status : undefined;
+      ) {
+        httpStatus = response.status;
+        retryAfter = validRetry;
+      }
       if (
         response.redirected ||
         (response.status >= 300 && response.status < 400)
@@ -102,7 +116,7 @@ export function createMcpConnection(config: {
     transport,
     signal: lifetime,
     get diagnostic() {
-      return { httpStatus };
+      return { httpStatus, requests, retryAfter };
     },
     get timedOut() {
       return deadline.aborted;

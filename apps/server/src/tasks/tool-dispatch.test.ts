@@ -338,3 +338,91 @@ describe("tool dispatcher", () => {
     expect(await f.call()).toEqual({ ok: false, error: "failed" });
   });
 });
+
+it("persists the MCP reference through failures, cancellation races and replay", async () => {
+  const diagnostic = {
+    attemptId: "a0000000-0000-4000-8000-000000000099",
+    stage: "call_tool" as const,
+    message: "MCP endpoint returned HTTP 429.",
+    httpStatus: 429,
+  };
+  const execute = vi.fn<ServerToolHandler["execute"]>(
+    async (_task, _args, context) => {
+      context.publishMcpDiagnostic?.(diagnostic);
+      throw new ToolExecutionError("unavailable", diagnostic);
+    },
+  );
+  const f = setup({ execute });
+  const first = await f.call();
+  expect(first).toEqual({
+    ok: false,
+    error: "unavailable",
+    mcpDiagnostic: diagnostic,
+  });
+  expect(await f.call()).toEqual(first);
+  expect(execute).toHaveBeenCalledTimes(1);
+
+  const controller = new AbortController();
+  const cancelled = setup({
+    execute: async (_task, _args, context) => {
+      context.publishMcpDiagnostic?.(diagnostic);
+      controller.abort();
+      await new Promise(() => {});
+    },
+  });
+  const outcome = await cancelled.call({ n: 1 }, controller.signal);
+  expect(outcome).toMatchObject({
+    ok: false,
+    error: "cancelled",
+    mcpDiagnostic: diagnostic,
+  });
+  expect(await cancelled.call()).toEqual(outcome);
+});
+
+it("recovers an uncertain invocation's original MCP reference after restart without a history record", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mcp-invocation-recovery-"));
+  const path = join(dir, "server.sqlite");
+  let store = openTaskStore(path);
+  const diagnostic = {
+    attemptId: "a0000000-0000-4000-8000-000000000099",
+    stage: "call_tool" as const,
+    message: "MCP call_tool in progress.",
+  };
+  store.beginToolInvocation(task.id, invocationId, "mcp.recovery", "{}");
+  store.saveMcpInvocationDiagnostic(task.id, invocationId, diagnostic);
+  store.close();
+  store = openTaskStore(path);
+  try {
+    const execute = vi.fn(async () => ({}));
+    const dispatcher = createToolDispatcher({
+      store,
+      authorize: () => task,
+      handlers: [
+        {
+          operation: "mcp.recovery",
+          write: true,
+          validate: () => ({}),
+          execute,
+        },
+      ],
+    });
+    const outcome = await dispatcher.dispatch(
+      identity,
+      { hostTaskId, invocationId, operation: "mcp.recovery", arguments: {} },
+      new AbortController().signal,
+    );
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: "interrupted",
+      mcpDiagnostic: {
+        attemptId: diagnostic.attemptId,
+        stage: diagnostic.stage,
+      },
+    });
+    expect(outcome.mcpDiagnostic?.message).toContain("uncertain");
+    expect(execute).not.toHaveBeenCalled();
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

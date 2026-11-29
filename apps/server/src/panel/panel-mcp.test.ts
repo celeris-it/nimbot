@@ -209,6 +209,7 @@ it("authenticates catalog management and keeps bearer credentials out of all pan
       expect.any(Function),
       undefined,
       id,
+      expect.objectContaining({ attemptId: expect.any(String) }),
     );
     for (const url of [
       "/api/mcp",
@@ -721,3 +722,81 @@ it.each(["https", "uvx"] as const)(
     }
   },
 );
+
+it("authenticates retained MCP history, scopes detail reads, and validates filters and cursors", async () => {
+  const { openMcpAttemptStore } = await import("../mcp/mcp-attempt-store.js");
+  const { createMcpAttempt } = await import("../mcp/mcp-diagnostics.js");
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-panel-history-"));
+  const path = join(dir, "server.sqlite");
+  const history = openMcpAttemptStore(path);
+  const catalog = openMcpCatalog(path, () => true);
+  try {
+    const credentials = await openMcpCredentials(catalog, join(dir, "secrets"));
+    const definition = catalog.create(draft);
+    const foreign = catalog.create({ ...draft, label: "Foreign" });
+    const config = readPanelConfig({
+      PANEL_PASSWORD_HASH: await hashPassword("test-password"),
+    });
+    const app = createPanel(config, {
+      mcp: {
+        catalog,
+        credentials,
+        history,
+        agentExists: () => true,
+        discover: async () => ({ status: "connected", tools: [] }),
+      },
+    });
+    const attempt = createMcpAttempt({
+      store: history,
+      integrationId: definition.id,
+      revision: definition.revision,
+      agentId: "deleted-agent",
+      transport: "https",
+      secrets: ["private-key"],
+    });
+    attempt.stage = "initialize";
+    attempt.fail("unavailable", new Error("private-key failed"));
+    const base = `/api/mcp/${definition.id}/attempts`;
+    expect((await app.request(base)).status).toBe(401);
+    expect((await app.request(`${base}/${attempt.attemptId}`)).status).toBe(
+      401,
+    );
+    const login = await app.request("/api/login", {
+      method: "POST",
+      headers: { Origin: config.origin },
+      body: new URLSearchParams({ password: "test-password" }),
+    });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+    const get = (url: string) =>
+      app.request(url, { headers: { Cookie: cookie } });
+    expect((await get(`${base}?result=unknown`)).status).toBe(400);
+    expect((await get(`${base}?cursor=invalid`)).status).toBe(400);
+    expect((await get(`${base}?attemptId=invalid`)).status).toBe(400);
+    expect((await get(`${base}?extra=invalid`)).status).toBe(400);
+    const listed = await get(
+      `${base}?result=failed&agentId=deleted-agent&attemptId=${attempt.attemptId}`,
+    );
+    expect(listed.headers.get("cache-control")).toBe("no-store");
+    expect(await listed.json()).toMatchObject({
+      items: [{ attemptId: attempt.attemptId, result: "failed" }],
+      agents: ["deleted-agent"],
+    });
+    expect(
+      await (await get(`${base}/${attempt.attemptId}`)).json(),
+    ).toMatchObject({ diagnostic: { message: "[redacted] failed" } });
+    expect(
+      (await get(`/api/mcp/${foreign.id}/attempts/${attempt.attemptId}`))
+        .status,
+    ).toBe(404);
+    expect(await (await get(`${base}?result=succeeded`)).json()).toMatchObject({
+      items: [],
+    });
+    catalog.remove(definition.id, definition.revision);
+    expect((await get(`${base}/${attempt.attemptId}`)).status).toBe(200);
+    expect((await get(base)).status).toBe(200);
+  } finally {
+    history.close();
+    catalog.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

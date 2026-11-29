@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { SdkError } from "@modelcontextprotocol/client";
+import {
+  SdkError,
+  SdkHttpError,
+  ProtocolError,
+} from "@modelcontextprotocol/client";
+import type { McpAttemptStore, McpAttemptResult } from "./mcp-attempt-store.js";
 import { log, redact, type Logger } from "../logger.js";
 
 export type McpStage =
@@ -12,18 +17,23 @@ export interface McpProcessDiagnostic {
   signal?: string;
   code?: string;
   httpStatus?: number;
+  requests?: number;
+  retryAfter?: string;
 }
 export interface McpDiagnostic {
   attemptId: string;
   stage: McpStage;
   elapsedMs: number;
   message: string;
+  category?: "transport" | "json_rpc" | "tool" | "local" | "configuration";
   detail?: string;
   truncated?: boolean;
   exitCode?: number;
   signal?: string;
   errorCode?: string | number;
   httpStatus?: number;
+  requests?: number;
+  retryAfter?: string;
 }
 
 const MAX_DETAIL_BYTES = 4096;
@@ -71,28 +81,206 @@ export function mcpDiagnosticSanitizer(values: (string | undefined)[]) {
   };
 }
 
-/** One diagnostic per failed attempt. Raw protocol messages and HTTP bodies are never inspected. */
+/** A small, stderr-free diagnostic that can cross the Host boundary. */
+export type McpToolDiagnostic = Pick<
+  McpDiagnostic,
+  | "attemptId"
+  | "stage"
+  | "message"
+  | "errorCode"
+  | "httpStatus"
+  | "exitCode"
+  | "signal"
+  | "category"
+  | "requests"
+  | "retryAfter"
+>;
+export function modelDiagnostic(value: McpDiagnostic): McpToolDiagnostic {
+  const {
+    attemptId,
+    stage,
+    message,
+    errorCode,
+    httpStatus,
+    exitCode,
+    signal,
+    category,
+    requests,
+    retryAfter,
+  } = value;
+  const summary: McpToolDiagnostic = {
+    attemptId,
+    stage,
+    message: byteText(message, 512),
+    ...(errorCode === undefined ? {} : { errorCode }),
+    ...(httpStatus === undefined ? {} : { httpStatus }),
+    ...(exitCode === undefined ? {} : { exitCode }),
+    ...(signal ? { signal } : {}),
+    ...(category ? { category } : {}),
+    ...(requests === undefined ? {} : { requests }),
+    ...(retryAfter ? { retryAfter } : {}),
+  };
+  while (Buffer.byteLength(JSON.stringify(summary)) > 1024)
+    summary.message = byteText(
+      summary.message,
+      Math.floor(Buffer.byteLength(summary.message) * 0.9),
+    );
+  return summary;
+}
+function byteText(text: string, limit: number) {
+  return Buffer.from(text)
+    .subarray(0, limit)
+    .toString("utf8")
+    .replace(/\uFFFD+$/, "");
+}
+
+/** One lifecycle for preparation, connection and execution. Never retain raw errors. */
 export function createMcpAttempt(options: {
   integrationId?: string;
+  revision?: number;
+  operation?: string;
   transport: "https" | "npx" | "pnpm" | "uvx";
   secrets: (string | undefined)[];
   agentId?: string;
   toolName?: string;
+  taskId?: string;
+  invocationId?: string;
+  store?: McpAttemptStore;
+  publish?(diagnostic: McpToolDiagnostic): void;
   logger?: Logger;
 }) {
   const started = Date.now();
   const attemptId = randomUUID();
   const logger = options.logger ?? log;
+  let stage: McpStage = "credentials";
+  let final: McpDiagnostic | undefined;
+  let observed: McpProcessDiagnostic = {};
+  const fields = {
+    attemptId,
+    integrationId: options.integrationId,
+    revision: options.revision,
+    transport: options.transport,
+    operation: options.operation ?? "discover",
+    toolName: options.toolName
+      ? mcpDiagnosticSanitizer(options.secrets)(options.toolName)
+      : undefined,
+    agentId: options.agentId,
+    taskId: options.taskId,
+    invocationId: options.invocationId,
+  };
+  options.store?.begin({
+    ...fields,
+    startedAt: started,
+    stage,
+    result: "pending",
+  });
+  const publish = (value: McpDiagnostic) =>
+    options.publish?.(modelDiagnostic(value));
+  publish({
+    attemptId,
+    stage,
+    elapsedMs: 0,
+    message: "MCP connection is being prepared.",
+  });
+  logger.info("mcp.started", fields);
+  function finish(
+    result: Exclude<McpAttemptResult, "pending">,
+    diagnostic: McpDiagnostic,
+  ) {
+    if (final) return final;
+    final = diagnostic;
+    try {
+      options.store?.finish(attemptId, result, diagnostic);
+    } catch {
+      logger.warn("mcp.history_update_failed", fields);
+    }
+    publish(diagnostic);
+    const summary = {
+      ...fields,
+      toolName: options.toolName
+        ? mcpDiagnosticSanitizer(options.secrets)(options.toolName)
+        : undefined,
+      result,
+      stage,
+      elapsedMs: diagnostic.elapsedMs,
+      errorCode: diagnostic.errorCode,
+      httpStatus: diagnostic.httpStatus,
+      requests: diagnostic.requests,
+      retryAfter: diagnostic.retryAfter,
+      exitCode: diagnostic.exitCode,
+      signal: diagnostic.signal,
+      truncated: diagnostic.truncated,
+      category: diagnostic.category,
+    };
+    if (result === "failed" || result === "interrupted")
+      logger.warn("mcp.failed", summary);
+    else logger.info("mcp.finished", summary);
+    // Use numbered parts so the logger's per-field bound does not lose detail.
+    for (const [index, detail] of (
+      JSON.stringify(diagnostic).match(/[\s\S]{1,500}/g) ?? []
+    ).entries()) {
+      if (result !== "succeeded" && result !== "cancelled")
+        logger.warn("mcp.diagnostic", { attemptId, part: index + 1, detail });
+    }
+    return diagnostic;
+  }
   return {
-    stage: "credentials" as McpStage,
+    attemptId,
+    get stage() {
+      return stage;
+    },
+    set stage(value: McpStage) {
+      if (final) return;
+      stage = value;
+      options.store?.stage(attemptId, value);
+      publish({
+        attemptId,
+        stage,
+        elapsedMs: Date.now() - started,
+        message: `MCP ${stage} in progress.`,
+      });
+    },
+    get diagnostic() {
+      return final;
+    },
+    get summary() {
+      return modelDiagnostic(
+        final ?? {
+          attemptId,
+          stage,
+          elapsedMs: Date.now() - started,
+          message: `MCP ${stage} did not complete; the outcome may be uncertain.`,
+        },
+      );
+    },
+    addSecrets(values: (string | undefined)[]) {
+      options.secrets.push(...values);
+    },
+    observe(process: McpProcessDiagnostic) {
+      observed = { ...process };
+    },
+    succeed(process: McpProcessDiagnostic = observed) {
+      return finish("succeeded", {
+        attemptId,
+        stage,
+        elapsedMs: Date.now() - started,
+        message: "MCP operation completed.",
+        ...(process.httpStatus === undefined
+          ? {}
+          : { httpStatus: process.httpStatus }),
+        ...(process.requests === undefined
+          ? {}
+          : { requests: process.requests }),
+      });
+    },
     fail(
       status: string,
       error?: unknown,
       process: McpProcessDiagnostic = {},
+      result: Exclude<McpAttemptResult, "pending" | "succeeded"> = "failed",
     ): McpDiagnostic {
+      if (final) return final;
       const sanitize = mcpDiagnosticSanitizer(options.secrets);
-      // A retained raw tail may begin midway through a secret. Drop a full
-      // overlap before sanitizing, including escaped forms and tool inputs.
       const overlap = Math.max(
         8192,
         ...options.secrets.map((value) =>
@@ -108,34 +296,55 @@ export function createMcpAttempt(options: {
       const raw = process.stderrTruncated
         ? process.stderr?.slice(overlap)
         : process.stderr;
-      const safe = sanitize(raw ?? "");
-      const bytes = Buffer.from(safe);
-      const tail = bytes
-        .subarray(-MAX_DETAIL_BYTES)
-        .toString("utf8")
-        .replace(/^\uFFFD+/, "");
       const code =
         process.code ??
-        (error instanceof SdkError
+        (error instanceof SdkError || error instanceof ProtocolError
           ? error.code
           : error instanceof Error
             ? ((error as NodeJS.ErrnoException).code ??
               (error.cause as NodeJS.ErrnoException | undefined)?.code)
             : undefined);
+      let message = sanitize(
+        stage === "credentials"
+          ? `MCP credentials ${result} (${status}).`
+          : error instanceof SdkHttpError
+            ? `MCP endpoint returned HTTP ${error.data.status}.`
+            : error instanceof Error
+              ? error.message
+              : typeof error === "string"
+                ? error
+                : `MCP ${stage} ${result} (${status}).`,
+      );
+      if (status === "response_too_large")
+        message = "The MCP response exceeds Nimbot's size limit. " + message;
+      if (/(?:^|: )Tool call failed[.]?$/.test(message.trim()))
+        message += ". The MCP endpoint provided no further details.";
+      if (result === "interrupted")
+        message =
+          byteText(message, 384) +
+          " The operation outcome is uncertain; do not retry automatically.";
       const diagnostic: McpDiagnostic = {
         attemptId,
-        stage: this.stage,
+        stage,
         elapsedMs: Date.now() - started,
-        message: `MCP ${this.stage} failed (${status}).`,
-        ...(tail ? { detail: tail } : {}),
-        ...(process.stderrTruncated || bytes.length > MAX_DETAIL_BYTES
-          ? { truncated: true }
-          : {}),
+        message: byteText(message, 512),
+        category:
+          status === "tool_error"
+            ? "tool"
+            : error instanceof ProtocolError
+              ? "json_rpc"
+              : stage === "credentials"
+                ? "configuration"
+                : process.exitCode !== undefined || stage === "launch"
+                  ? "local"
+                  : "transport",
         ...(process.exitCode === undefined
           ? {}
           : { exitCode: process.exitCode }),
-        ...(process.signal ? { signal: sanitize(process.signal) } : {}),
-        ...(typeof code === "number"
+        ...(process.signal
+          ? { signal: byteText(sanitize(process.signal), 64) }
+          : {}),
+        ...(typeof code === "number" && Number.isFinite(code)
           ? { errorCode: code }
           : typeof code === "string" && /^[A-Z_0-9]{1,64}$/.test(code)
             ? { errorCode: sanitize(code) }
@@ -143,36 +352,36 @@ export function createMcpAttempt(options: {
         ...(process.httpStatus === undefined
           ? {}
           : { httpStatus: process.httpStatus }),
+        ...(process.requests === undefined
+          ? {}
+          : { requests: process.requests }),
+        ...(process.retryAfter ? { retryAfter: process.retryAfter } : {}),
       };
-      const fields = {
-        attemptId,
-        integrationId: options.integrationId,
-        transport: options.transport,
-        agentId: options.agentId,
-        toolName: options.toolName ? sanitize(options.toolName) : undefined,
-        stage: diagnostic.stage,
-        elapsedMs: diagnostic.elapsedMs,
-        status,
-        exitCode: diagnostic.exitCode,
-        signal: diagnostic.signal,
-        errorCode: diagnostic.errorCode,
-        httpStatus: diagnostic.httpStatus,
-        truncated: diagnostic.truncated,
-      };
-      logger.warn("mcp.failed", fields);
-      if (diagnostic.detail) {
-        const parts = diagnostic.detail.match(/[\s\S]{1,500}/gu) ?? [];
-        parts.forEach((detail, index) =>
-          logger.warn("mcp.diagnostic", {
-            attemptId,
-            integrationId: options.integrationId,
-            part: index + 1,
-            parts: parts.length,
-            detail,
-          }),
-        );
+      const safe = sanitize(raw ?? "");
+      let detail = Buffer.from(safe)
+        .subarray(-MAX_DETAIL_BYTES)
+        .toString("utf8")
+        .replace(/^\uFFFD+/, "");
+      if (detail) diagnostic.detail = detail;
+      if (
+        process.stderrTruncated ||
+        Buffer.byteLength(safe) > MAX_DETAIL_BYTES ||
+        Buffer.byteLength(message) > 512
+      )
+        diagnostic.truncated = true;
+      // Measure JSON, including escaping and metadata, rather than only stderr.
+      while (
+        Buffer.byteLength(JSON.stringify(diagnostic)) > MAX_DETAIL_BYTES &&
+        detail
+      ) {
+        diagnostic.truncated = true;
+        detail = [...detail]
+          .slice(Math.max(1, Math.ceil(detail.length / 10)))
+          .join("");
+        if (detail) diagnostic.detail = detail;
+        else delete diagnostic.detail;
       }
-      return diagnostic;
+      return finish(result, diagnostic);
     },
   };
 }

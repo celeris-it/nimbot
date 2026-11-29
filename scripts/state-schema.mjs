@@ -42,6 +42,10 @@ const mcpLocal = readFileSync(
   new URL("./state-schema/mcp-local.sql", import.meta.url),
   "utf8",
 );
+export const mcpAttemptsSchema = readFileSync(
+  new URL("./state-schema/mcp-attempts.sql", import.meta.url),
+  "utf8",
+);
 function migrateReferencedTable(db, sql) {
   db.exec(sql);
   if (db.prepare("PRAGMA foreign_key_check").get())
@@ -49,7 +53,7 @@ function migrateReferencedTable(db, sql) {
 }
 const definitions = {
   "server-process": {
-    version: 10,
+    version: 11,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -63,6 +67,8 @@ const definitions = {
         mcpSharedCredentials,
         mcpLocal,
         gitCredentials,
+        mcpAttemptsSchema,
+        "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
       ].join("\n");
     },
     migrations: {
@@ -92,6 +98,12 @@ const definitions = {
       },
       10(db) {
         db.exec(gitCredentials);
+      },
+      11(db) {
+        db.exec(mcpAttemptsSchema);
+        db.exec(
+          "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
+        );
       },
     },
   },

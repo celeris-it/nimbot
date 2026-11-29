@@ -203,11 +203,11 @@ it("reports network codes and keeps cancelled attempts out of error logs", async
   expect(await discover(endpoint, token)).toMatchObject({
     diagnostic: { errorCode: "ENOTFOUND" },
   });
-  expect(lines.join("")).not.toContain("private exception content");
+  expect(lines.join("")).toContain("private exception content");
   lines.length = 0;
   const controller = new AbortController();
   controller.abort();
   const result = await discover(endpoint, token, controller.signal);
-  expect(result).not.toHaveProperty("diagnostic");
-  expect(lines).toEqual([]);
+  expect(result).toHaveProperty("diagnostic.attemptId");
+  expect(lines.join("")).not.toContain("mcp.failed");
 });

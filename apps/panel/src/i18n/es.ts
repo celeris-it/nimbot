@@ -1,4 +1,28 @@
 export const spanish = {
+  Result: "Resultado",
+  Agent: "Agente",
+  Succeeded: "Exitoso",
+  "In progress": "En curso",
+  "MCP history pages": "Páginas del historial MCP",
+  "Could not copy the diagnostic. Select and copy the text above.":
+    "No se pudo copiar el diagnóstico. Seleccioná y copiá el texto de arriba.",
+  "Diagnostic copied.": "Diagnóstico copiado.",
+  "Copy diagnostic": "Copiar diagnóstico",
+  "Loading diagnostic…": "Cargando diagnóstico…",
+  "MCP attempt is unavailable or has expired.":
+    "El intento MCP no está disponible o venció.",
+  Administration: "Administración",
+  Discovery: "Descubrimiento",
+  "No MCP attempts match these filters.":
+    "No hay intentos MCP que coincidan con estos filtros.",
+  "Could not load MCP history. Check the attempt ID and try refreshing.":
+    "No se pudo cargar el historial MCP. Revisá el ID del intento y volvé a actualizar.",
+  "Loading history…": "Cargando historial…",
+  "Refresh history": "Actualizar historial",
+  "All results": "Todos los resultados",
+  "Attempts are retained for seven days, up to 5,000 across all integrations.":
+    "Los intentos se conservan durante siete días, hasta un máximo de 5.000 entre todas las integraciones.",
+  "MCP history": "Historial MCP",
   "Saved credentials": "Credenciales guardadas",
   "Git credentials deleted.": "Credenciales Git eliminadas.",
   "Token (optional)": "Token (opcional)",
