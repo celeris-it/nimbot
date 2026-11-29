@@ -1,3 +1,4 @@
+import { mergeMcpEnvironment } from "./mcp-environment.js";
 import { createMcpAttempt, type McpDiagnostic } from "./mcp-diagnostics.js";
 import type { Logger } from "../logger.js";
 import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
@@ -50,7 +51,11 @@ export function createMcpDiscovery(
     credential?: string,
     signal?: AbortSignal,
     allowed: () => boolean = () => true,
-    local?: { target: McpLocalTarget; environment: Record<string, string> },
+    local?: {
+      target: McpLocalTarget;
+      environment: Record<string, string>;
+      publicEnvironment?: Record<string, string> | null;
+    },
     integrationId?: string,
     existingAttempt?: ReturnType<typeof createMcpAttempt>,
   ): Promise<McpDiscoveryResult> {
@@ -82,11 +87,15 @@ export function createMcpDiscovery(
       attempt.stage = local ? "launch" : "initialize";
       if (local && !runtime) throw new Error("Local MCP runtime unavailable");
       connection = local
-        ? runtime!.connect(local.target, local.environment, {
-            signal,
-            allowed,
-            timeoutMs,
-          })
+        ? runtime!.connect(
+            local.target,
+            mergeMcpEnvironment(local.publicEnvironment, local.environment),
+            {
+              signal,
+              allowed,
+              timeoutMs,
+            },
+          )
         : createMcpConnection({
             endpoint,
             credential,

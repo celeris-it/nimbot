@@ -62,6 +62,16 @@
   let argumentsList = $state(
     untrack(() => (definition?.local?.args ?? [""]).map(argumentRow)),
   );
+  const savedPublicEnvironment = untrack(
+    () => definition?.publicEnvironment ?? {},
+  );
+  let publicVariables = $state(
+    untrack(() =>
+      Object.entries(savedPublicEnvironment).map(([name, value]) =>
+        variableRow(name, value),
+      ),
+    ),
+  );
   const savedEnvironment = untrack(() => definition?.environment ?? {});
   const environmentEntries = (environment: Record<string, string>) =>
     Object.entries(environment).sort(([a], [b]) => a.localeCompare(b));
@@ -83,10 +93,11 @@
     document.getElementById(`mcp-argument-${row.id}`)?.focus();
   }
 
-  async function addVariable() {
+  async function addVariable(isPublic = false) {
     localError = undefined;
     const row = variableRow();
-    variables.push(row);
+    if (isPublic) publicVariables.push(row);
+    else variables.push(row);
     await tick();
     document.getElementById(`mcp-variable-name-${row.id}`)?.focus();
   }
@@ -122,6 +133,7 @@
       variables = Object.entries(draft.environment ?? {}).map(([name, value]) =>
         variableRow(name, value),
       );
+      publicVariables = [];
       localError = undefined;
       jsonc = "";
       imported = [];
@@ -154,11 +166,16 @@
   let credential = $state("");
   const environmentChanged = $derived(
     launcher !== "https" &&
-      JSON.stringify(
+      (JSON.stringify(
         variables
           .map(({ name, value }): [string, string] => [name, value])
           .sort(([a], [b]) => a.localeCompare(b)),
-      ) !== JSON.stringify(environmentEntries(savedEnvironment)),
+      ) !== JSON.stringify(environmentEntries(savedEnvironment)) ||
+        JSON.stringify(
+          publicVariables
+            .map(({ name, value }): [string, string] => [name, value])
+            .sort(([a], [b]) => a.localeCompare(b)),
+        ) !== JSON.stringify(environmentEntries(savedPublicEnvironment))),
   );
   let endpointChanged = $derived(
     launcher === "https"
@@ -278,6 +295,7 @@
     }
     let local: McpDefinitionSettings["local"];
     let environment: McpDefinitionSettings["environment"];
+    let publicEnvironment: McpDefinitionSettings["publicEnvironment"];
     if (launcher !== "https") {
       const args = argumentsList.map(({ value }) => value);
       if (!args.some((value) => value.trim())) {
@@ -290,10 +308,12 @@
       }
       local = { launcher, args };
       if (environmentChanged) {
-        const invalid = variables.find(
+        const allVariables = [...publicVariables, ...variables];
+        const invalid = allVariables.find(
           ({ name }, index) =>
             !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) ||
-            variables.findIndex((variable) => variable.name === name) !== index,
+            allVariables.findIndex((variable) => variable.name === name) !==
+              index,
         );
         if (invalid) {
           localError = "environment";
@@ -301,6 +321,9 @@
           document.getElementById(`mcp-variable-name-${invalid.id}`)?.focus();
           return;
         }
+        publicEnvironment = Object.fromEntries(
+          publicVariables.map(({ name, value }) => [name, value]),
+        );
         environment = variables.length
           ? Object.fromEntries(
               variables.map(({ name, value }) => [name, value]),
@@ -314,7 +337,9 @@
         label,
         endpoint: local ? "" : endpoint,
         ...(local ? { local } : {}),
-        ...(environment === undefined ? {} : { environment }),
+        ...(environment === undefined
+          ? {}
+          : { environment, publicEnvironment }),
         enabled,
         tools: parsed,
         reviewedTools: tools
@@ -496,61 +521,101 @@
         onclick={addArgument}>{$messages("Add argument")}</ActionButton
       >
     </fieldset>
-    <fieldset class="setup-fields">
-      <legend>{$messages("Private environment variables (optional)")}</legend>
-      {#each variables as variable, index (variable.id)}
-        <fieldset class="variable-row">
-          <div>
-            <label for={`mcp-variable-name-${variable.id}`}
-              >{$messages("Variable name")}</label
+    {#each [{ isPublic: true, rows: publicVariables }, { isPublic: false, rows: variables }] as group (group.isPublic)}
+      <fieldset class="fieldset setup-fields">
+        <legend class="fieldset-legend"
+          >{group.isPublic
+            ? $messages("Public environment variables (optional)")
+            : $messages("Private environment variables (optional)")}</legend
+        >
+        <p>
+          {group.isPublic
+            ? $messages(
+                "Use for non-secret settings such as network names. Values are visible and may appear in tool schemas and results. Keep keys and tokens private.",
+              )
+            : $messages(
+                "Use for keys, tokens, and other secrets. Values are hidden and filtered from tool schemas and results.",
+              )}
+        </p>
+        {#each group.rows as variable, index (variable.id)}
+          <fieldset class="variable-row">
+            <div>
+              <label for={`mcp-variable-name-${variable.id}`}
+                >{$messages("Variable name")}</label
+              >
+              <TextField
+                id={`mcp-variable-name-${variable.id}`}
+                bind:value={variable.name}
+                maxlength={128}
+                spellcheck={false}
+                aria-invalid={localError === "environment" ? "true" : undefined}
+                aria-describedby={localError === "environment"
+                  ? "mcp-variable-error"
+                  : undefined}
+                oninput={() => {
+                  if (localError === "environment") localError = undefined;
+                }}
+              />
+            </div>
+            <div>
+              <label for={`mcp-variable-value-${variable.id}`}
+                >{$messages("Variable value")}</label
+              >
+              {#if group.isPublic}
+                <TextField
+                  id={`mcp-variable-value-${variable.id}`}
+                  bind:value={variable.value}
+                  autocomplete="off"
+                  spellcheck={false}
+                />
+              {:else}
+                <PasswordField
+                  id={`mcp-variable-value-${variable.id}`}
+                  bind:value={variable.value}
+                  autocomplete="new-password"
+                />
+              {/if}
+            </div>
+            <ActionButton
+              type="button"
+              aria-label={group.isPublic
+                ? $messages("Remove public variable {0}", index + 1)
+                : $messages("Remove variable {0}", index + 1)}
+              onclick={async () => {
+                if (group.isPublic)
+                  publicVariables = publicVariables.filter(
+                    ({ id }) => id !== variable.id,
+                  );
+                else
+                  variables = variables.filter(({ id }) => id !== variable.id);
+                await tick();
+                document
+                  .getElementById(
+                    group.isPublic
+                      ? "mcp-add-public-variable"
+                      : "mcp-add-variable",
+                  )
+                  ?.focus();
+              }}>{$messages("Remove")}</ActionButton
             >
-            <TextField
-              id={`mcp-variable-name-${variable.id}`}
-              bind:value={variable.name}
-              maxlength={128}
-              spellcheck={false}
-              aria-invalid={localError === "environment" ? "true" : undefined}
-              aria-describedby={localError === "environment"
-                ? "mcp-variable-error"
-                : undefined}
-              oninput={() => {
-                if (localError === "environment") localError = undefined;
-              }}
-            />
-          </div>
-          <div>
-            <label for={`mcp-variable-value-${variable.id}`}
-              >{$messages("Variable value")}</label
-            >
-            <PasswordField
-              id={`mcp-variable-value-${variable.id}`}
-              bind:value={variable.value}
-              autocomplete="new-password"
-            />
-          </div>
-          <ActionButton
-            type="button"
-            aria-label={$messages("Remove variable {0}", index + 1)}
-            onclick={async () => {
-              variables = variables.filter(({ id }) => id !== variable.id);
-              await tick();
-              document.getElementById("mcp-add-variable")?.focus();
-            }}>{$messages("Remove")}</ActionButton
-          >
-        </fieldset>
-      {/each}
-      {#if localError === "environment"}<p id="mcp-variable-error" role="alert">
-          {$messages(
-            "Use a unique variable name with letters, numbers, and underscores. Start with a letter or underscore.",
-          )}
-        </p>{/if}
-      <ActionButton
-        id="mcp-add-variable"
-        type="button"
-        disabled={variables.length >= 32 || busy}
-        onclick={addVariable}>{$messages("Add variable")}</ActionButton
-      >
-    </fieldset>
+          </fieldset>
+        {/each}
+        <ActionButton
+          id={group.isPublic ? "mcp-add-public-variable" : "mcp-add-variable"}
+          type="button"
+          disabled={publicVariables.length + variables.length >= 32 || busy}
+          onclick={() => addVariable(group.isPublic)}
+          >{group.isPublic
+            ? $messages("Add public variable")
+            : $messages("Add variable")}</ActionButton
+        >
+      </fieldset>
+    {/each}
+    {#if localError === "environment"}<p id="mcp-variable-error" role="alert">
+        {$messages(
+          "Use a unique variable name with letters, numbers, and underscores. Start with a letter or underscore.",
+        )}
+      </p>{/if}
   {/if}
   {#if !example}<Switch bind:checked={enabled}
       >{$messages("Enable integration")}</Switch

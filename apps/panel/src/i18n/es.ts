@@ -194,6 +194,14 @@ export const spanish = {
   "Remove variable {0}": "Eliminar variable {0}",
   "Variable value": "Valor de la variable",
   "Variable name": "Nombre de la variable",
+  "Add public variable": "Agregar variable pública",
+  "Remove public variable {0}": "Eliminar variable pública {0}",
+  "Public environment variables (optional)":
+    "Variables de entorno públicas (opcional)",
+  "Use for non-secret settings such as network names. Values are visible and may appear in tool schemas and results. Keep keys and tokens private.":
+    "Úsalas para configuraciones sin secretos, como el nombre de la red. Los valores son visibles y pueden aparecer en los esquemas y resultados de las herramientas. Mantén las claves y los tokens en privadas.",
+  "Use for keys, tokens, and other secrets. Values are hidden and filtered from tool schemas and results.":
+    "Úsalas para claves, tokens y otros secretos. Los valores se ocultan y se filtran de los esquemas y resultados de las herramientas.",
   "Private environment variables (optional)":
     "Variables de entorno privadas (opcional)",
   "Add argument": "Agregar argumento",

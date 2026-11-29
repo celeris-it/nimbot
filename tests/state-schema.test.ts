@@ -106,7 +106,7 @@ it("migrates subprocess state with saved Telegram and Discord connections to opt
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(
     read(path, "SELECT owner_id, bot_id, credential_ref FROM agents"),
@@ -232,7 +232,7 @@ it("upgrades subprocess v2 schedules and run history to the fresh v3 schema", ()
   const run = read(migrated, "SELECT * FROM schedule_runs");
   for (const path of [migrated, fresh]) {
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
     expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   }
   expect(read(migrated, "SELECT * FROM schedules")).toEqual({
@@ -269,7 +269,7 @@ it("migrates version 3 task history without changing execution identity or infer
   );
   const previous = read(path, "SELECT * FROM tasks");
   prepareStateSchema(path, kind);
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
   expect(read(path, "SELECT * FROM tasks")).toEqual(previous);
   expect(read(path, "SELECT * FROM task_execution_details")).toBeUndefined();
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
@@ -312,7 +312,7 @@ it("retires the memory switch in fresh and upgraded Server state while preservin
   for (const path of [existing, fixture(kind)]) {
     prepareStateSchema(path, kind);
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
     expect(
       read(
         path,
@@ -364,7 +364,7 @@ it("adds an empty rule list to fresh and upgraded Server state while preserving 
           name: "Agent A",
           instructions: "Be brief",
         });
-      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
       expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
       expect(registry.get("a")?.instructions).toBe("Be brief");
       expect(registry.rules.list(null)).toEqual([]);
@@ -471,7 +471,7 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   `,
   );
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
   expect(
     read(
       path,
@@ -498,11 +498,11 @@ it("migrates the previous subprocess schema while retaining existing installatio
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
   db.exec(
-    "DROP TABLE mcp_attempts; ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json; DROP TABLE git_credentials; PRAGMA user_version = 9;",
+    "ALTER TABLE mcp_definitions DROP COLUMN public_environment_json; DROP TABLE mcp_attempts; ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json; DROP TABLE git_credentials; PRAGMA user_version = 9;",
   );
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
   expect(read(path, "SELECT count(*) AS count FROM git_credentials")).toEqual({
     count: 0,
   });
@@ -512,14 +512,14 @@ it("migrates version 10 to MCP history while preserving Git credentials and invo
   const path = fixture("server-process");
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
-  db.exec(`DROP TABLE mcp_attempts;
+  db.exec(`ALTER TABLE mcp_definitions DROP COLUMN public_environment_json; DROP TABLE mcp_attempts;
     ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json;
     INSERT INTO git_credentials (id, host, username, secret_ref) VALUES ('git', 'example.test', 'user', 'saved-ref');
     INSERT INTO tool_invocations (task_id, invocation_id, operation, arguments_json, result_json, created_at) VALUES ('task', 'invocation', 'write', '{}', '{"ok":true,"result":"saved"}', 1);
     PRAGMA user_version = 10;`);
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 11 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
   expect(read(path, "SELECT secret_ref FROM git_credentials")).toEqual({
     secret_ref: "saved-ref",
   });
@@ -532,4 +532,32 @@ it("migrates version 10 to MCP history while preserving Git credentials and invo
   expect(read(path, "SELECT count(*) AS count FROM mcp_attempts")).toEqual({
     count: 0,
   });
+});
+
+it("migrates version 11 preserving MCP tools, access and private bindings", () => {
+  const path = fixture("server-process");
+  prepareStateSchema(path, "server-process");
+  const db = new DatabaseSync(path);
+  db.exec(`ALTER TABLE mcp_definitions DROP COLUMN public_environment_json;
+    INSERT INTO mcp_definitions (id,label,endpoint,local_json,enabled,tools_json,secret_ref) VALUES ('mcp','Saved','','{"launcher":"pnpm","args":["example"]}',1,'[]','private-ref');
+    INSERT INTO mcp_agent_access (agent_id,definition_id,enabled,scope) VALUES ('agent','mcp',0,'saved-scope');
+    PRAGMA user_version = 11;`);
+  db.close();
+  prepareStateSchema(path, "server-process");
+  prepareStateSchema(path, "server-process");
+  expect(
+    read(
+      path,
+      "SELECT public_environment_json, secret_ref, tools_json FROM mcp_definitions",
+    ),
+  ).toEqual({
+    public_environment_json: "{}",
+    secret_ref: "private-ref",
+    tools_json: "[]",
+  });
+  expect(read(path, "SELECT enabled,scope FROM mcp_agent_access")).toEqual({
+    enabled: 0,
+    scope: "saved-scope",
+  });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 12 });
 });

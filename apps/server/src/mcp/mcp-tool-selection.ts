@@ -14,6 +14,7 @@ interface SelectedTool {
   revision: number;
   endpoint: string;
   local?: McpLocalCommand;
+  publicEnvironment?: Record<string, string> | null;
   tool: McpCatalogTool;
 }
 
@@ -72,6 +73,7 @@ export function createMcpToolSelection(catalog: McpCatalog) {
           revision: definition.revision,
           endpoint: definition.endpoint,
           local: definition.local,
+          publicEnvironment: definition.publicEnvironment,
           tool,
         });
         if (individual && selected.length === MAX_TOOLS) return selected;

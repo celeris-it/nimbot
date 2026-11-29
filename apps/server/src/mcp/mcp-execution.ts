@@ -1,3 +1,4 @@
+import { mergeMcpEnvironment } from "./mcp-environment.js";
 import { createMcpAttempt } from "./mcp-diagnostics.js";
 import type { Logger } from "../logger.js";
 import type { McpLocalRuntime } from "./mcp-local.js";
@@ -194,7 +195,7 @@ export function createMcpExecution(config: {
       connection = local
         ? config.localRuntime!.connect(
             { ...local, id: selected.definitionId },
-            environment ?? {},
+            mergeMcpEnvironment(selected.publicEnvironment, environment),
             { signal: context.signal, allowed, timeoutMs },
           )
         : createMcpConnection({

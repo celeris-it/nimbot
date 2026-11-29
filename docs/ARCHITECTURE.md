@@ -210,3 +210,5 @@ credentials for the requested HTTPS authority. Replacements and disabling take
 effect on the next credential request. The Server executes no agent Git commands.
 This follows the installation's shared trust model and preserves other Git
 configuration, including existing credential helpers.
+
+Local MCP integrations separate public configuration (`publicEnvironment`) from private variables (`environment`). Public values are stored in SQLite and can appear in tool schemas, results, and diagnostics. Private values remain in credential files and are filtered from discovered schemas and tool results and redacted from diagnostics. Both groups are passed to the MCP process; names must be unique across groups and their combined size and count obey the environment limits. Existing installations retain all saved variables as private. To expose a schema containing a configured public value (for example, a network enum), move that variable to the public group and test the connection again to discover compatible tools. JSONC imports continue to treat environment values as private.

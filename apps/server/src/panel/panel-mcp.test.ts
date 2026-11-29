@@ -452,15 +452,16 @@ it("loads private local variables only in authenticated edit details and fails c
     const config = readPanelConfig({
       PANEL_PASSWORD_HASH: await hashPassword("test-password"),
     });
+    const discover = vi.fn<ReturnType<typeof createMcpDiscovery>>(async () => ({
+      status: "connected",
+      tools: [],
+    }));
     const panel = createPanel(config, {
       mcp: {
         catalog,
         credentials,
         agentExists: () => true,
-        discover: vi.fn(async () => ({
-          status: "connected" as const,
-          tools: [],
-        })),
+        discover,
       },
     });
     const login = await panel.request("/api/login", {
@@ -510,6 +511,71 @@ it("loads private local variables only in authenticated edit details and fails c
     expect(rename.status).toBe(200);
     expect(await rename.text()).not.toContain(environment.MCP_KEY);
     expect(await (await get(path)).json()).toMatchObject({ environment });
+    const publicEnvironment = { HYPERLIQUID_NETWORK: "testnet" };
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          publicEnvironment,
+          revision: catalog.get(definition.id)!.revision,
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({
+      environment,
+      publicEnvironment,
+    });
+    expect(
+      (
+        await post(`${path}/discover`, {
+          revision: catalog.get(definition.id)!.revision,
+        })
+      ).status,
+    ).toBe(200);
+    expect(discover.mock.lastCall?.[4]).toMatchObject({
+      environment,
+      publicEnvironment,
+    });
+    // Omitted private variables must still participate in duplicate validation.
+    const beforeInvalid = catalog.get(definition.id)!;
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          publicEnvironment: { MCP_KEY: "public" },
+          revision: beforeInvalid.revision,
+        })
+      ).status,
+    ).toBe(400);
+    expect(catalog.get(definition.id)!.revision).toBe(beforeInvalid.revision);
+    // Likewise when only the private group changes.
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          environment: publicEnvironment,
+          revision: beforeInvalid.revision,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await post("/api/mcp", { ...draft, publicEnvironment })).status,
+    ).toBe(400);
+    const movedPrivate = { ...environment, ...publicEnvironment };
+    expect(
+      (
+        await post(path, {
+          ...settings,
+          publicEnvironment: null,
+          environment: movedPrivate,
+          revision: beforeInvalid.revision,
+        })
+      ).status,
+    ).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({
+      environment: movedPrivate,
+      publicEnvironment: {},
+    });
     const replacement = {
       RENAMED_KEY: "replacement",
       EMPTY: "",

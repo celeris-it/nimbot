@@ -1,34 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { McpCatalogValidationError, type McpCatalog } from "./mcp-catalog.js";
+import type { McpCatalog } from "./mcp-catalog.js";
+import { mcpEnvironment } from "./mcp-environment.js";
 
 const MAX_TOKEN_LENGTH = 4096;
 export const isMcpBearer = (token: string) =>
   token.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(token);
-export function mcpEnvironment(value: unknown): Record<string, string> | null {
-  if (value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new McpCatalogValidationError(
-      "Enter a JSON object of environment variables.",
-    );
-  const entries = Object.entries(value);
-  if (
-    entries.length > 32 ||
-    entries.some(
-      ([name, entry]) =>
-        !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) ||
-        /^(?:PATH|HOME|TMPDIR|XDG_(?:CONFIG|DATA)_HOME|NPM_CONFIG_(?:CACHE|YES)|UV_(?:CACHE_DIR|PYTHON_INSTALL_DIR))$/i.test(
-          name,
-        ) ||
-        typeof entry !== "string" ||
-        entry.includes("\0"),
-    ) ||
-    Buffer.byteLength(JSON.stringify(value)) > MAX_TOKEN_LENGTH
-  )
-    throw new McpCatalogValidationError("Invalid MCP environment variables.");
-  return entries.length ? Object.fromEntries(entries) : null;
-}
+export { mcpEnvironment };
 
 const missing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";

@@ -1,3 +1,4 @@
+import { mcpEnvironment, mergeMcpEnvironment } from "./mcp-environment.js";
 import { describePanelError, panelError } from "../panel/panel-errors.js";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -159,6 +160,7 @@ export function createMcpPanel({
           {
             target: { ...local, id },
             environment: environment ?? {},
+            publicEnvironment: definition.publicEnvironment,
           },
           id,
           attempt,
@@ -253,8 +255,42 @@ export function createMcpPanel({
       await discover(example.endpoint, undefined, c.req.raw.signal),
     );
   });
+  async function validateEnvironment(
+    fields: Record<string, unknown>,
+    previous?: McpDefinition,
+  ) {
+    if (
+      !fields.local &&
+      (fields.environment !== undefined ||
+        fields.publicEnvironment !== undefined)
+    )
+      throw new McpCatalogValidationError(
+        "Environment variables require a local MCP integration.",
+      );
+    if (!fields.local) return;
+    const privateValues =
+      fields.environment === undefined
+        ? previous
+          ? await credentials.readEnvironment(previous.id, previous.revision)
+          : undefined
+        : mcpEnvironment(fields.environment);
+    if (
+      previous &&
+      fields.environment === undefined &&
+      previous.credentialStatus === "saved" &&
+      !privateValues
+    )
+      throw new Error("MCP credentials unavailable");
+    const publicValues =
+      fields.publicEnvironment === undefined
+        ? previous?.publicEnvironment
+        : mcpEnvironment(fields.publicEnvironment);
+    mergeMcpEnvironment(publicValues, privateValues);
+  }
+
   app.post("/mcp", async (c) => {
     const fields = await jsonFields(c);
+    await validateEnvironment(fields);
     const pending = Array.isArray(fields.tools) && fields.tools.length === 0;
     const endpoint =
       typeof fields.endpoint === "string"
@@ -312,6 +348,9 @@ export function createMcpPanel({
       );
     const id = c.req.param("definitionId");
     const revision = revisionOf(fields);
+    const previous = catalog.get(id);
+    if (!previous || previous.revision !== revision) return changed(c);
+    await validateEnvironment(fields, previous);
     const updated =
       fields.environment === undefined
         ? catalog.update(id, revision, fields)

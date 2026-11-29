@@ -35,15 +35,19 @@ for await (const line of createInterface({ input: process.stdin })) {
   const result = method === "initialize"
     ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: {name:"fixture",version:"1"} }
     : method === "tools/list"
-      ? { tools: [{ name: "check", inputSchema: { type: "object" } }] }
-      : { content: [{ type:"text", text: JSON.stringify({args, key: process.env.MCP_KEY, hasServerSecret: Boolean(process.env.NIMBOT_TEST_SECRET), ...(process.env.npm_config_store_dir ? {cache: process.env.npm_config_cache_dir, store: process.env.npm_config_store_dir} : {})}) }] };
+      ? { tools: [{ name: "check", inputSchema: { type: "object", properties: { expectedNetwork: {type:"string", enum:["mainnet", "testnet"]} } } }]  }
+      : { content: [{ type:"text", text: JSON.stringify({args, key: process.env.MCP_KEY, network: process.env.HYPERLIQUID_NETWORK, hasServerSecret: Boolean(process.env.NIMBOT_TEST_SECRET), ...(process.env.npm_config_store_dir ? {cache: process.env.npm_config_cache_dir, store: process.env.npm_config_store_dir} : {})}) }] };
   process.stdout.write(JSON.stringify({ jsonrpc:"2.0", id, result }) + "\\n");
 }
 `;
 
-it.each(["npx", "pnpm", "uvx"] as const)(
-  "discovers and executes %s catalog tools through the local Host process",
-  async (launcher) => {
+it.each(
+  (["npx", "pnpm", "uvx"] as const).flatMap((launcher) =>
+    ["mainnet", "testnet"].map((network) => ({ launcher, network })),
+  ),
+)(
+  "discovers and executes $launcher catalog tools with public $network configuration through the local Host process",
+  async ({ launcher, network }) => {
     const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-local-"));
     const bin = join(dir, "bin");
     await mkdir(bin);
@@ -62,9 +66,11 @@ it.each(["npx", "pnpm", "uvx"] as const)(
     );
     const args = ["--from", "git+https://example.test/package", "with spaces"];
     const environment = { MCP_KEY: "fixture-private-value" };
+    const publicEnvironment = { HYPERLIQUID_NETWORK: network };
     const local = { launcher, args };
     const settings = {
       local,
+      publicEnvironment,
       endpoint: "",
       label: "Fixture",
       enabled: true,
@@ -80,12 +86,30 @@ it.each(["npx", "pnpm", "uvx"] as const)(
       expect(
         await credentials.readEnvironment(definition.id, definition.revision),
       ).toEqual(environment);
+      // Private network values collide with enum literals; explicitly public values must not.
+      const privateDiscovery = await createMcpDiscovery(
+        fetch,
+        undefined,
+        runtime,
+      )("", undefined, undefined, undefined, {
+        target: { ...local, id: definition.id },
+        environment: { ...environment, ...publicEnvironment },
+      });
+      expect(privateDiscovery).toEqual({
+        status: "connected",
+        tools: [],
+        omitted: ["check"],
+      });
       const discovery = await createMcpDiscovery(fetch, undefined, runtime)(
         "",
         undefined,
         undefined,
         undefined,
-        { target: { ...local, id: definition.id }, environment },
+        {
+          target: { ...local, id: definition.id },
+          environment,
+          publicEnvironment,
+        },
       );
       expect(discovery.status, JSON.stringify(discovery)).toBe("connected");
       if (discovery.status !== "connected") throw new Error(discovery.status);
@@ -112,6 +136,7 @@ it.each(["npx", "pnpm", "uvx"] as const)(
             text: JSON.stringify({
               args: launcher === "pnpm" ? ["dlx", ...args] : args,
               key: "[redacted]",
+              network,
               hasServerSecret: false,
               ...(launcher === "pnpm"
                 ? {

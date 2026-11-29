@@ -38,10 +38,32 @@ it.each(["npx", "pnpm", "uvx"] as const)(
     let catalog = openMcpCatalog(path, () => true);
     const local = { launcher, args: ["example@1", "with spaces"] };
     try {
-      const saved = catalog.create({ ...settings, endpoint: "", local });
+      const publicEnvironment = { HYPERLIQUID_NETWORK: "testnet" };
+      const saved = catalog.create({
+        ...settings,
+        endpoint: "",
+        local,
+        publicEnvironment,
+      });
       catalog.close();
       catalog = openMcpCatalog(path, () => true);
       expect(catalog.get(saved.id)?.local).toEqual(local);
+      expect(catalog.get(saved.id)?.publicEnvironment).toEqual(
+        publicEnvironment,
+      );
+      const renamed = catalog.update(saved.id, saved.revision, {
+        ...settings,
+        endpoint: "",
+        local,
+      })!;
+      expect(renamed.publicEnvironment).toEqual(publicEnvironment);
+      const cleared = catalog.update(saved.id, renamed.revision, {
+        ...settings,
+        endpoint: "",
+        local,
+        publicEnvironment: null,
+      })!;
+      expect(cleared.publicEnvironment).toEqual({});
       expect(() =>
         catalog.create({
           ...settings,

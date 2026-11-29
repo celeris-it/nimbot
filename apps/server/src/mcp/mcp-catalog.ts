@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { McpDiscoveredTool } from "./mcp-discovery.js";
+import { mcpEnvironment, mergeMcpEnvironment } from "./mcp-environment.js";
 import { compileMcpArguments } from "./mcp-arguments.js";
 
 export interface McpCatalogTool {
@@ -19,6 +20,7 @@ export interface McpLocalCommand {
 export interface McpDefinitionSettings {
   local?: McpLocalCommand;
   environment?: Record<string, string> | null;
+  publicEnvironment?: Record<string, string> | null;
   label: string;
   endpoint: string;
   enabled: boolean;
@@ -103,6 +105,18 @@ function settings(input: unknown) {
     endpoint = url.href;
   }
 
+  if (input.publicEnvironment !== undefined && !localJson)
+    throw new McpCatalogValidationError(
+      "Environment variables require a local MCP integration.",
+    );
+  const publicEnvironment =
+    input.publicEnvironment === undefined
+      ? undefined
+      : mcpEnvironment(input.publicEnvironment);
+  mergeMcpEnvironment(
+    publicEnvironment,
+    input.environment as Record<string, string> | null | undefined,
+  );
   const names = new Set<string>();
   const tools = Array.from(input.tools as unknown[], (tool): McpCatalogTool => {
     if (
@@ -147,6 +161,10 @@ function settings(input: unknown) {
     label: input.label.trim(),
     endpoint,
     localJson,
+    publicEnvironmentJson:
+      publicEnvironment === undefined
+        ? undefined
+        : JSON.stringify(publicEnvironment ?? {}),
     enabled: Number(input.enabled),
     toolsJson,
     reviewedToolsJson: JSON.stringify(reviewedTools),
@@ -160,6 +178,13 @@ function definition(row: Record<string, unknown>): McpDefinition {
     endpoint: String(row.endpoint),
     ...(row.local_json
       ? { local: JSON.parse(String(row.local_json)) as McpLocalCommand }
+      : {}),
+    ...(row.local_json
+      ? {
+          publicEnvironment: JSON.parse(
+            String(row.public_environment_json),
+          ) as Record<string, string>,
+        }
       : {}),
     enabled: row.enabled === 1,
     tools: JSON.parse(String(row.tools_json)) as McpCatalogTool[],
@@ -189,6 +214,7 @@ export function openMcpCatalog(
         label TEXT NOT NULL,
         endpoint TEXT NOT NULL,
         local_json TEXT CHECK(local_json IS NULL OR json_valid(local_json)),
+        public_environment_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(public_environment_json) AND json_type(public_environment_json) = 'object'),
         enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
         tools_json TEXT NOT NULL CHECK(json_valid(tools_json) AND json_type(tools_json) = 'array'),
         revision INTEGER NOT NULL DEFAULT 1,
@@ -244,12 +270,18 @@ export function openMcpCatalog(
       credentialRequired = false,
       secretRef: string | null = null,
     ): McpDefinition {
-      const { label, endpoint, localJson, enabled, toolsJson } =
-        settings(input);
+      const {
+        label,
+        endpoint,
+        localJson,
+        publicEnvironmentJson,
+        enabled,
+        toolsJson,
+      } = settings(input);
       const row = db
         .prepare(
-          `INSERT INTO mcp_definitions (id, label, endpoint, enabled, tools_json, tool_setup, credential_required, local_json, secret_ref)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM mcp_definitions) < ?
+          `INSERT INTO mcp_definitions (id, label, endpoint, enabled, tools_json, tool_setup, credential_required, local_json, secret_ref, public_environment_json)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM mcp_definitions) < ?
          RETURNING *`,
         )
         .get(
@@ -262,6 +294,7 @@ export function openMcpCatalog(
           Number(credentialRequired),
           localJson,
           secretRef,
+          publicEnvironmentJson ?? "{}",
           MAX_DEFINITIONS,
         );
       if (!row) throw new McpCatalogValidationError("MCP catalog is full.");
@@ -280,6 +313,7 @@ export function openMcpCatalog(
         enabled,
         toolsJson,
         reviewedToolsJson,
+        publicEnvironmentJson,
       } = settings(input);
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -300,7 +334,7 @@ export function openMcpCatalog(
         const row = db
           .prepare(
             `UPDATE mcp_definitions
-         SET label = ?, endpoint = ?, enabled = ?, tools_json = ?, local_json = ?, revision = revision + 1,
+         SET label = ?, endpoint = ?, enabled = ?, tools_json = ?, local_json = ?, public_environment_json = COALESCE(?, public_environment_json), revision = revision + 1,
            tool_setup = CASE WHEN ? THEN 'pending' ELSE tool_setup END,
            credential_required = CASE WHEN endpoint <> ? AND secret_ref IS NOT NULL THEN 1 ELSE credential_required END,
            secret_ref = CASE WHEN ? THEN ? WHEN endpoint <> ? THEN NULL ELSE secret_ref END
@@ -312,6 +346,7 @@ export function openMcpCatalog(
             enabled,
             commandChanged ? "[]" : toolsJson,
             localJson,
+            publicEnvironmentJson ?? null,
             Number(commandChanged),
             endpoint,
             Number(secretRef !== undefined),

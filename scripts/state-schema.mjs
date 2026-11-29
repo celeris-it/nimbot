@@ -51,9 +51,13 @@ function migrateReferencedTable(db, sql) {
   if (db.prepare("PRAGMA foreign_key_check").get())
     throw new Error("Server schema migration produced invalid references.");
 }
+const mcpPublicEnvironment = readFileSync(
+  new URL("./state-schema/mcp-public-environment.sql", import.meta.url),
+  "utf8",
+);
 const definitions = {
   "server-process": {
-    version: 11,
+    version: 12,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -69,6 +73,7 @@ const definitions = {
         gitCredentials,
         mcpAttemptsSchema,
         "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
+        mcpPublicEnvironment,
       ].join("\n");
     },
     migrations: {
@@ -104,6 +109,9 @@ const definitions = {
         db.exec(
           "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
         );
+      },
+      12(db) {
+        db.exec(mcpPublicEnvironment);
       },
     },
   },
