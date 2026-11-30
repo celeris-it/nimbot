@@ -1,3 +1,4 @@
+import { createMcpSessions } from "./mcp/mcp-sessions.js";
 import { openMcpAttemptStore } from "./mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "./git/git-credentials.js";
 import { fileURLToPath } from "node:url";
@@ -263,12 +264,17 @@ async function openRuntime(
       );
     }
     const executablePath = process.env.PATH || "/usr/local/bin:/usr/bin:/bin";
-    const localRuntime = createMcpLocalRuntime(
-      stateDir,
-      executablePath,
-      fileURLToPath(
-        new URL("../../agent-host/dist/mcp-stdio.js", import.meta.url),
+    const localRuntime = createMcpSessions(
+      createMcpLocalRuntime(
+        stateDir,
+        executablePath,
+        fileURLToPath(
+          new URL("../../agent-host/dist/mcp-stdio.js", import.meta.url),
+        ),
       ),
+      mcpCatalog,
+      mcpCredentials,
+      mcpHistory,
     );
     const executeMcp = createMcpExecution({
       history: mcpHistory,
@@ -603,6 +609,7 @@ async function openRuntime(
           await processAgents![action](id);
         },
         mcp: {
+          sessions: localRuntime,
           history: mcpHistory,
           catalog: mcpCatalog,
           credentials: mcpCredentials,
@@ -786,6 +793,7 @@ async function openRuntime(
     const start = () =>
       (started ??= (async () => {
         if (stopping) throw new Error("Runtime is closing.");
+        await localRuntime.reconcile();
         const restored = await processAgents.restore();
         for (const result of restored)
           if (result.status === "rejected")

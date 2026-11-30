@@ -29,13 +29,14 @@ export type { McpDefinition } from "../mcp/mcp-catalog.js";
 export type McpDefinitionDetail =
   import("../mcp/mcp-catalog.js").McpDefinition & {
     environment?: Record<string, string>;
+    runtime?: import("../mcp/mcp-sessions.js").McpRuntimeStatus;
   };
 export type {
   McpActivationResult,
   McpDiscoveryResult,
 } from "../mcp/mcp-discovery.js";
 export interface McpConnectionTestResult {
-  definition: import("../mcp/mcp-catalog.js").McpDefinition;
+  definition: McpDefinitionDetail;
   discovery: import("../mcp/mcp-discovery.js").McpDiscoveryResult;
   activation: import("../mcp/mcp-discovery.js").McpActivationResult;
 }
@@ -49,7 +50,7 @@ export type McpDefinitionSummary = Pick<
   | "blockedTools"
   | "toolSetup"
   | "credentialStatus"
->;
+> & { runtime?: import("../mcp/mcp-sessions.js").McpRuntimeStatus };
 export interface McpCatalogList {
   definitions: McpDefinitionSummary[];
   examples: readonly import("../mcp/mcp-examples.js").McpExample[];

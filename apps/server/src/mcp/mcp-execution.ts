@@ -196,7 +196,7 @@ export function createMcpExecution(config: {
         ? config.localRuntime!.connect(
             { ...local, id: selected.definitionId },
             mergeMcpEnvironment(selected.publicEnvironment, environment),
-            { signal: context.signal, allowed, timeoutMs },
+            { signal: context.signal, allowed, timeoutMs, readyOnly: true },
           )
         : createMcpConnection({
             endpoint: selected.endpoint,
@@ -342,7 +342,12 @@ export function createMcpExecution(config: {
       attempt?.fail(
         failure ?? (timedOut ? "timeout" : "unavailable"),
         error,
-        remoteDiagnostic ?? connection?.diagnostic,
+        {
+          ...(remoteDiagnostic ?? connection?.diagnostic),
+          ...(context.signal.reason?.code === "TOOL_DISPATCH_TIMEOUT"
+            ? { code: "TOOL_DISPATCH_TIMEOUT" }
+            : {}),
+        },
         uncertain ? "interrupted" : cancelled ? "cancelled" : "failed",
       );
       if (failure === "response_too_large")

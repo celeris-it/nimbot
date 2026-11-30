@@ -1291,6 +1291,36 @@
       navigate(next);
     }
   }
+  let mcpRuntimePoll: AbortController | undefined;
+  async function refreshMcpRuntime() {
+    if (mcpRuntimePoll || (!mcpDefinition?.runtime && path !== "/mcp")) return;
+    const requestedPath = path;
+    const current = new AbortController();
+    mcpRuntimePoll = current;
+    try {
+      const data = await request<McpCatalogList>("/api/mcp", {
+        signal: current.signal,
+      });
+      if (current.signal.aborted || path !== requestedPath) return;
+      if (path === "/mcp") mcpDefinitions = data.definitions;
+      else if (mcpDefinition) {
+        // Refresh only process state; do not replace the form or its history props.
+        mcpDefinition.runtime = data.definitions.find(
+          (d) => d.id === mcpDefinition?.id,
+        )?.runtime;
+      }
+    } catch (cause) {
+      if (
+        !current.signal.aborted &&
+        cause instanceof ApiError &&
+        cause.status === 401
+      )
+        expired();
+    } finally {
+      if (mcpRuntimePoll === current) mcpRuntimePoll = undefined;
+    }
+  }
+
   onMount(() => {
     const compactWidth = window.matchMedia("(width < 600px)");
     const railWidth = window.matchMedia("(width >= 840px)");
@@ -1325,6 +1355,8 @@
     window.addEventListener("popstate", pop);
     document.addEventListener("visibilitychange", visible);
     const timer = setInterval(() => {
+      if (!document.hidden && !busy && mcpRoute && mcpRoute[1] !== "new")
+        void refreshMcpRuntime();
       if (
         !document.hidden &&
         !busy &&
@@ -1340,6 +1372,7 @@
     void load();
     return () => {
       clearInterval(timer);
+      mcpRuntimePoll?.abort();
       compactWidth.removeEventListener("change", syncNavigation);
       railWidth.removeEventListener("change", syncNavigation);
       systemAppearance.removeEventListener("change", syncAppearance);

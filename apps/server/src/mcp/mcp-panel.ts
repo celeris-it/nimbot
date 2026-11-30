@@ -1,3 +1,4 @@
+import type { McpSessions } from "./mcp-sessions.js";
 import { mcpEnvironment, mergeMcpEnvironment } from "./mcp-environment.js";
 import { describePanelError, panelError } from "../panel/panel-errors.js";
 import { Hono, type Context } from "hono";
@@ -21,6 +22,7 @@ import {
 import { mcpExamples } from "./mcp-examples.js";
 
 export interface McpPanelDeps {
+  sessions?: McpSessions;
   history?: McpAttemptStore;
   catalog: McpCatalog;
   credentials: McpCredentials;
@@ -84,8 +86,15 @@ export function createMcpPanel({
   agentExists,
   discover,
   history,
+  sessions,
 }: McpPanelDeps) {
   const app = new Hono();
+  const withRuntime = <T extends { id: string }>(definition: T) => ({
+    ...definition,
+    ...(sessions && catalog.get(definition.id)?.local
+      ? { runtime: sessions.status(definition.id) }
+      : {}),
+  });
   const changed = (c: Context) =>
     c.json(panelError("mcp_settings_changed"), 409);
   app.onError((error, c) =>
@@ -151,6 +160,7 @@ export function createMcpPanel({
       };
       return { discovery: unavailable, activation: unavailable };
     }
+    if (local) await sessions?.retry(id);
     const discovery = local
       ? await discover(
           endpoint,
@@ -193,6 +203,7 @@ export function createMcpPanel({
           ...new Set([...(discovery.omitted ?? []), ...update.omitted]),
         ],
       };
+      await sessions?.reconcile();
       attempt.succeed();
       return { discovery, activation, definition: update.definition };
     } catch (error) {
@@ -240,7 +251,7 @@ export function createMcpPanel({
 
   app.get("/mcp", (c) =>
     c.json({
-      definitions: catalog.list().map(summarize),
+      definitions: catalog.list().map((d) => withRuntime(summarize(d))),
       examples: mcpExamples,
     }),
   );
@@ -310,16 +321,19 @@ export function createMcpPanel({
         : await credentials.withEnvironment(fields.environment, (reference) =>
             catalog.create(fields, pending, credentialRequired, reference),
           );
+    await sessions?.reconcile();
     if (
       !pending ||
       credentialRequired ||
       (definition.local && !definition.enabled)
     )
-      return c.json(definition, 201);
+      return c.json(withRuntime(definition), 201);
     const outcome = await checkConnection(definition, c.req.raw.signal);
     return c.json(
       {
-        ...(outcome?.definition ?? catalog.get(definition.id) ?? definition),
+        ...withRuntime(
+          outcome?.definition ?? catalog.get(definition.id) ?? definition,
+        ),
         ...(outcome?.activation ? { activation: outcome.activation } : {}),
       },
       201,
@@ -338,7 +352,10 @@ export function createMcpPanel({
     if (!binding || binding.revision !== definition.revision) return changed(c);
     if (binding.reference && !environment)
       return c.json(panelError("mcp_unavailable"), 503);
-    return c.json({ ...definition, environment: environment ?? {} });
+    return c.json({
+      ...withRuntime(definition),
+      environment: environment ?? {},
+    });
   });
   app.post("/mcp/:definitionId", async (c) => {
     const fields = await jsonFields(c);
@@ -358,12 +375,17 @@ export function createMcpPanel({
             catalog.update(id, revision, fields, reference),
           );
     if (!updated) return changed(c);
-    return c.json({ definition: updated, ...(await credentials.cleanup()) });
+    await sessions?.reconcile();
+    return c.json({
+      definition: withRuntime(updated),
+      ...(await credentials.cleanup()),
+    });
   });
   app.post("/mcp/:definitionId/delete", async (c) => {
     const revision = revisionOf(await jsonFields(c));
     if (!catalog.remove(c.req.param("definitionId"), revision))
       return changed(c);
+    await sessions?.reconcile();
     return c.json(await credentials.cleanup());
   });
   app.post("/mcp/:definitionId/discover", async (c) => {
@@ -375,7 +397,7 @@ export function createMcpPanel({
     const result = await checkConnection(definition, c.req.raw.signal);
     return result
       ? c.json({
-          definition: result.definition ?? definition,
+          definition: withRuntime(result.definition ?? definition),
           discovery: result.discovery,
           activation: result.activation,
         })
@@ -389,7 +411,7 @@ export function createMcpPanel({
     const result = await checkConnection(definition, c.req.raw.signal);
     return result
       ? c.json({
-          definition: result.definition ?? definition,
+          definition: withRuntime(result.definition ?? definition),
           activation: result.activation,
         })
       : changed(c);

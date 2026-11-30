@@ -1,4 +1,5 @@
 <script lang="ts">
+  import McpRuntime from "./McpRuntime.svelte";
   import McpHistory from "./McpHistory.svelte";
   import { messages } from "./i18n/language.js";
   import {
@@ -674,6 +675,9 @@
         </p>{/if}
     {/if}
     <h2>{$messages("Connection test")}</h2>
+    {#if definition.runtime}
+      <McpRuntime status={definition.runtime} detail />
+    {/if}
     {#if definition.toolSetup === "pending"}
       <p>
         {$messages(

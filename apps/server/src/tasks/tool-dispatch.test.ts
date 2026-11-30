@@ -264,8 +264,15 @@ describe("tool dispatcher", () => {
   });
 
   it("reports a timeout and does not leak handler errors", async () => {
-    const f = setup({ execute: () => new Promise(() => {}) });
+    let workSignal: AbortSignal | undefined;
+    const f = setup({
+      execute: (_task, _args, context) => {
+        workSignal = context.signal;
+        return new Promise(() => {});
+      },
+    });
     expect(await f.call()).toEqual({ ok: false, error: "timeout" });
+    expect(workSignal?.reason.code).toBe("TOOL_DISPATCH_TIMEOUT");
   });
 
   it("returns cancelled when the task ends during the work", async () => {

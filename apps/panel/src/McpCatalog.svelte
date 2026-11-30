@@ -1,4 +1,5 @@
 <script lang="ts">
+  import McpRuntime from "./McpRuntime.svelte";
   import type {
     McpDefinitionSummary,
     McpExample,
@@ -78,6 +79,9 @@
                   : $messages("Disabled")}
                 tone={definition.enabled ? "good" : "neutral"}
               />
+              {#if definition.runtime}
+                <McpRuntime status={definition.runtime} />
+              {/if}
               {#if definition.blockedTools?.length}
                 <StatusBadge
                   label={$messages("Review needed")}

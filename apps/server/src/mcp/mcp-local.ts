@@ -4,6 +4,7 @@ import { StringDecoder } from "node:string_decoder";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { McpProcessDiagnostic } from "./mcp-diagnostics.js";
+import { log } from "../logger.js";
 import type { McpLocalCommand } from "./mcp-catalog.js";
 
 export interface McpLocalTarget extends McpLocalCommand {
@@ -35,6 +36,9 @@ export function createMcpLocalRuntime(
       environment: Record<string, string>,
       options: {
         timeoutMs: number;
+        persistent?: boolean;
+        readyOnly?: boolean;
+        onClose?(): void;
         signal?: AbortSignal;
         allowed(): boolean;
       },
@@ -111,6 +115,12 @@ export function createMcpLocalRuntime(
           try {
             const value = JSON.parse(line) as Record<string, unknown>;
             if (value.type !== "mcp_diagnostic") continue;
+            if (value.event === "spawn")
+              log.info("mcp.process_spawned", {
+                integrationId: target.id,
+                pid: typeof value.pid === "number" ? value.pid : undefined,
+                wrapperPid: transport.pid ?? undefined,
+              });
             processDiagnostic = {
               stderr:
                 typeof value.stderr === "string"
@@ -143,6 +153,10 @@ export function createMcpLocalRuntime(
           versionNegotiation: { mode: "legacy" },
         },
       );
+      client.onclose = () => {
+        if (options.persistent) lifetime.abort(new Error("MCP process exited"));
+        options.onClose?.();
+      };
       let timer: ReturnType<typeof setTimeout> | undefined;
       let timedOut = false;
       let ready = false;
@@ -190,12 +204,19 @@ export function createMcpLocalRuntime(
           // before the MCP server can respond to initialization.
           const startupMs = 300_000;
           timer = setTimeout(expire, startupMs);
+          const startedAt = Date.now();
+          log.info("mcp.handshake_started", { integrationId: target.id });
           await client.connect(transport, { signal, timeout: startupMs });
+          log.info("mcp.handshake_finished", {
+            integrationId: target.id,
+            durationMs: Date.now() - startedAt,
+          });
           ready = true;
           clearTimeout(timer);
           signal.throwIfAborted();
           if (!options.allowed()) throw new Error("MCP connection is stale");
-          timer = setTimeout(expire, options.timeoutMs);
+          if (!options.persistent)
+            timer = setTimeout(expire, options.timeoutMs);
         },
         close,
       };

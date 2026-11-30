@@ -231,7 +231,7 @@ export function createToolDispatcher(config: {
         // Reject before notifying the handler: a handler may ignore abort or
         // resolve from its abort listener, but neither should delay cancellation.
         rejectCancellation();
-        controller.abort();
+        controller.abort(signal.reason);
       };
       signal.addEventListener("abort", onAbort, { once: true });
       if (signal.aborted) onAbort();
@@ -241,7 +241,11 @@ export function createToolDispatcher(config: {
         const timedOut = new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             reject(new Error("timeout"));
-            controller.abort();
+            controller.abort(
+              Object.assign(new Error("Tool dispatch deadline exceeded"), {
+                code: "TOOL_DISPATCH_TIMEOUT",
+              }),
+            );
           }, timeoutMs);
         });
         const result = await Promise.race([

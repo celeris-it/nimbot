@@ -1,4 +1,14 @@
 export const spanish = {
+  "MCP startup": "Inicio del MCP",
+  "MCP process exit": "Salida del proceso MCP",
+  "MCP starting": "MCP iniciando",
+  "MCP ready": "MCP listo",
+  "MCP retrying": "MCP reintentando",
+  "MCP failed": "MCP con error",
+  "MCP stopped": "MCP detenido",
+  "Next MCP retry: {0}": "Próximo reintento del MCP: {0}",
+  "Test the connection to retry startup.":
+    "Probá la conexión para reintentar el inicio.",
   Result: "Resultado",
   Agent: "Agente",
   Succeeded: "Exitoso",

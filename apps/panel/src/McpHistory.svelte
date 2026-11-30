@@ -162,7 +162,11 @@
               >{item.toolName ??
                 (item.operation === "connection_test"
                   ? $messages("Connection test")
-                  : $messages("Discovery"))}</span
+                  : item.operation === "startup"
+                    ? $messages("MCP startup")
+                    : item.operation === "process_exit"
+                      ? $messages("MCP process exit")
+                      : $messages("Discovery"))}</span
             >
             <span class="[overflow-wrap:anywhere]"
               >{item.agentId ?? $messages("Administration")}</span

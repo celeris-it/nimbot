@@ -28,11 +28,21 @@ function capture(text: string) {
     stderrTruncated = true;
   }
 }
-child.stderr.on("data", (chunk: Buffer) => capture(decoder.write(chunk)));
-function diagnostic() {
+let diagnosticTimer: ReturnType<typeof setTimeout> | undefined;
+child.stderr.on("data", (chunk: Buffer) => {
+  capture(decoder.write(chunk));
+  diagnosticTimer ??= setTimeout(() => {
+    diagnosticTimer = undefined;
+    diagnostic();
+  }, 100).unref();
+});
+child.once("spawn", () => diagnostic("spawn"));
+function diagnostic(event?: string) {
   process.stderr.write(
     JSON.stringify({
       type: "mcp_diagnostic",
+      event,
+      pid: child.pid,
       stderr,
       stderrTruncated,
       oversized,
@@ -55,6 +65,7 @@ function signalGroup(signal: NodeJS.Signals) {
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
+  clearTimeout(diagnosticTimer);
   diagnostic();
   process.stdin.unpipe(child.stdin);
   process.stdin.pause();
@@ -65,15 +76,23 @@ function stop(code = 0) {
   }, 250);
 }
 
-let remaining = 256 * 1024;
+// Bound each JSON-RPC frame, not the lifetime of a persistent connection.
+let frameBytes = 0;
 const bounded = new Transform({
   transform(chunk: Buffer, _encoding, done) {
-    remaining -= chunk.length;
-    if (remaining < 0) {
-      oversized = true;
-      stop(2);
-      done();
-      return;
+    let offset = 0;
+    while (offset < chunk.length) {
+      const newline = chunk.indexOf(10, offset);
+      const end = newline < 0 ? chunk.length : newline + 1;
+      frameBytes += end - offset;
+      if (frameBytes > 256 * 1024) {
+        oversized = true;
+        stop(2);
+        done();
+        return;
+      }
+      if (newline >= 0) frameBytes = 0;
+      offset = end;
     }
     done(null, chunk);
   },
