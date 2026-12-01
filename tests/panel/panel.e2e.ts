@@ -23,7 +23,7 @@ test.beforeEach(async ({ request }) => {
   await request.post("/__test/reset");
 });
 
-test("renders the Nimbot logo on sign-in and in the desktop sidebar", async ({
+test("renders the Nimbot logo on sign-in and in the top bar", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -41,15 +41,21 @@ test("renders the Nimbot logo on sign-in and in the desktop sidebar", async ({
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page);
-  const sidebarLogo = page
-    .getByRole("navigation", { name: "Main navigation" })
+  const barLogo = page
+    .getByRole("banner")
+    .getByRole("link", { name: "Nimbot home" })
     .locator("img");
-  await expect(sidebarLogo).toBeVisible();
+  await expect(barLogo).toBeVisible();
   await expect
     .poll(() =>
-      sidebarLogo.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      barLogo.evaluate((image: HTMLImageElement) => image.naturalWidth),
     )
     .toBeGreaterThan(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Nimbot home" }),
+  ).toHaveCount(0);
 });
 
 test("shows bot avatars in the dashboard and agent directory with initials as a fallback", async ({
@@ -728,12 +734,12 @@ test("enables discovered MCP tools with one save", async ({ page }) => {
   await expect(cards).toHaveCount(24);
   for (const card of await cards.all())
     await expect(card).toHaveCSS("background-image", "none");
-  const pageCard = page.locator("[data-page-card]");
+  const pageCard = page.locator('[data-ui="page-layout"]');
   await expect(
     pageCard.getByRole("heading", { name: "MCP catalog" }),
   ).toBeVisible();
   await expect(
-    pageCard.getByRole("searchbox", { name: "Search options" }),
+    page.getByRole("banner").getByRole("searchbox", { name: "Search options" }),
   ).toBeVisible();
   await page.reload();
   await expect(cards).toHaveCount(24);
@@ -1664,17 +1670,18 @@ test("reflows the schedule list and form at desktop and narrow mobile widths", a
   }
 });
 
-test("groups the provider settings and agent directory inside the page card", async ({
+test("groups the provider settings inside the page card below the top bar", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openProviders(page);
-  const card = page.locator("[data-page-card]");
-  const switcher = card.getByLabel("Switch agent", { exact: true });
-  const search = card.getByRole("searchbox", { name: "Search options" });
+  const card = page.locator('[data-ui="page-layout"]');
+  const banner = page.getByRole("banner");
+  const switcher = banner.getByLabel("Switch agent", { exact: true });
+  const search = banner.getByRole("searchbox", { name: "Search options" });
   const title = card.getByRole("heading", { name: "AI providers" });
-  await expect(page.getByRole("banner")).toHaveCount(0);
-  await expect(card).toHaveCSS("background-image", /^radial-gradient\(circle/);
+  await expect(banner).toBeVisible();
+  await expect(card).toHaveCSS("background-image", "none");
   const sidebar = page.getByRole("navigation", { name: "Main navigation" });
   expect((await card.boundingBox())?.y).toBe((await sidebar.boundingBox())?.y);
   const forms = card.locator(".card");
@@ -2321,10 +2328,10 @@ test("uses Material screen gutters and navigation modes at the width boundaries"
     const contentStart = width < 840 ? gutter : gutter + 184 + paneGap;
     await expect(shell).toHaveCSS("margin-inline-start", `${contentStart}px`);
     await expect(shell).toHaveCSS("margin-inline-end", `${gutter}px`);
-    if (width < 840) {
-      await expect(banner).toHaveCSS("width", `${width}px`);
-      await expect(banner).toHaveCSS("padding-inline-start", `${gutter}px`);
-    } else await expect(banner).toHaveCount(0);
+    await expect(banner).toHaveCSS("width", `${width - 2 * gutter}px`);
+    await expect(banner).toHaveCSS("margin-inline-start", `${gutter}px`);
+    await expect(banner).toHaveCSS("border-radius", "24px");
+    await expect(banner).toHaveCSS("background-image", /^radial-gradient/);
 
     if (width < 600) {
       await expect(mainNav).toHaveCount(0);
@@ -2334,30 +2341,20 @@ test("uses Material screen gutters and navigation modes at the width boundaries"
       await expect(menu).toHaveCount(0);
     }
 
-    const card = page.locator("[data-page-card]");
-    const directory = card.locator('[data-ui="agent-header"]');
-    const [navBox, shellBox, cardBox, directoryBox, agentBox, mainBox] =
+    const card = page.locator('[data-ui="page-layout"]');
+    const [bannerBox, navBox, shellBox, cardBox, agentBox, mainBox] =
       await Promise.all(
-        [mainNav, shell, card, directory, agentNav, main].map((element) =>
+        [banner, mainNav, shell, card, agentNav, main].map((element) =>
           element.boundingBox(),
         ),
       );
-    if (
-      !navBox ||
-      !shellBox ||
-      !cardBox ||
-      !directoryBox ||
-      !agentBox ||
-      !mainBox
-    )
+    if (!bannerBox || !navBox || !shellBox || !cardBox || !agentBox || !mainBox)
       throw new Error("Expected visible panel panes");
+    expect(navBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height);
     expect(shellBox.x).toBeCloseTo(contentStart);
     expect(shellBox.x + shellBox.width).toBeCloseTo(width - gutter);
     if (width < 840) {
       expect(cardBox.y - (navBox.y + navBox.height)).toBeCloseTo(paneGap);
-      expect(agentBox.y - (directoryBox.y + directoryBox.height)).toBeCloseTo(
-        paneGap,
-      );
       expect(mainBox.y - (agentBox.y + agentBox.height)).toBeCloseTo(paneGap);
       await expect(agentNav.locator("summary")).toBeVisible();
     } else {
@@ -2375,14 +2372,15 @@ test("uses Material screen gutters and navigation modes at the width boundaries"
 test("keeps the floating desktop sidebar fixed with Sign out below Settings", async ({
   page,
 }, info) => {
-  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await login(page);
   await page.goto("/agents/dev/channels");
   await expect(
     page.getByRole("region", { name: "Discord connection" }),
   ).toBeVisible();
   const sidebar = page.getByRole("navigation", { name: "Main navigation" });
-  const home = sidebar.getByRole("link", { name: "Nimbot home" });
+  const banner = page.getByRole("banner");
+  const home = banner.getByRole("link", { name: "Nimbot home" });
   const settings = sidebar.getByRole("link", { name: "Settings", exact: true });
   const signOut = sidebar.getByRole("button", { name: "Sign out" });
   await expect(home).toBeVisible();
@@ -2393,13 +2391,16 @@ test("keeps the floating desktop sidebar fixed with Sign out below Settings", as
   await expect(sidebar).toHaveCSS("background-image", multicolorGlow);
   await sidebar.screenshot({ path: info.outputPath("sidebar-expanded.png") });
   const initial = (await sidebar.boundingBox())!;
+  const bannerBox = (await banner.boundingBox())!;
   expect(initial.x).toBe(24);
-  expect(initial.y).toBe(16);
-  expect(initial.height).toBe(608);
+  expect(initial.y).toBe(bannerBox.y + bannerBox.height + 16);
+  expect(initial.height).toBe(720 - initial.y - 16);
   const settingsBox = (await settings.boundingBox())!;
   const signOutBox = (await signOut.boundingBox())!;
   expect(signOutBox.y - settingsBox.y - settingsBox.height).toBe(8);
-  expect(signOutBox.y + signOutBox.height).toBe(607);
+  expect(signOutBox.y + signOutBox.height).toBe(
+    initial.y + initial.height - 17,
+  );
 
   await page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),
@@ -2408,6 +2409,7 @@ test("keeps the floating desktop sidebar fixed with Sign out below Settings", as
     .poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(0);
   expect(await sidebar.boundingBox()).toEqual(initial);
+  await expect(home).toBeInViewport();
   expect(await settings.boundingBox()).toEqual(settingsBox);
   expect(await signOut.boundingBox()).toEqual(signOutBox);
 
@@ -2437,7 +2439,10 @@ test("keeps the floating desktop sidebar fixed with Sign out below Settings", as
 test("caps the dashboard width on a wide screen", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 920 });
   await login(page);
-  await expect(page.locator("[data-page-card]")).toHaveCSS("width", "1200px");
+  await expect(page.locator('[data-ui="page-layout"]')).toHaveCSS(
+    "width",
+    "1200px",
+  );
 });
 
 test("mirrors panel rails, popovers, and the switch in RTL", async ({
@@ -2465,7 +2470,7 @@ test("mirrors panel rails, popovers, and the switch in RTL", async ({
   const switcher = page.getByLabel("Switch agent, Developer");
   await switcher.press("Enter");
   const popover = page.locator(
-    '[data-ui="agent-switcher"] [data-ui="agent-header-popover"]',
+    '[data-ui="agent-switcher"] [data-ui="top-bar-popover"]',
   );
   await expect(popover).toBeVisible();
   const [switcherBox, popoverBox] = await Promise.all([
@@ -2601,41 +2606,30 @@ test("moves between agent pages with an expandable main navigation", async ({
   }
 });
 
-test("aligns the agent directory and sections inside the desktop page card", async ({
+test("places the options search and agent switcher in the desktop top bar", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
   await login(page);
   await page.goto("/agents/dev/setup");
-  await expect(page.getByRole("banner")).toHaveCount(0);
-  const layout = page.locator("[data-page-card]");
-  const directory = layout.locator('[data-ui="agent-header"]');
+  const banner = page.getByRole("banner");
+  const layout = page.locator('[data-ui="page-layout"]');
   await expect(
     layout.getByRole("navigation", { name: "Agent navigation" }),
   ).toBeVisible();
-  await expect(layout.getByRole("main")).toBeVisible();
-  const sidebar = page.getByRole("navigation", { name: "Main navigation" });
-
-  for (const [direction, expanded] of [
-    ["ltr", true],
-    ["ltr", false],
-    ["rtl", false],
-  ] as const) {
-    if (!expanded && direction === "ltr")
-      await sidebar.getByRole("button", { name: "Hide labels" }).click();
-    await page.evaluate(
-      (dir) => (document.documentElement.dir = dir),
-      direction,
-    );
-    const [directoryBox, layoutBox] = await Promise.all(
-      [directory, layout].map((element) => element.boundingBox()),
-    );
-    if (!directoryBox || !layoutBox)
-      throw new Error("Expected visible header and page content");
-    expect(layoutBox.width).toBe(1200);
-    expect(directoryBox.width).toBeCloseTo(layoutBox.width - 50);
-    expect(directoryBox.x).toBeCloseTo(layoutBox.x + 25);
-  }
+  await expect(
+    layout.getByRole("searchbox", { name: "Search options" }),
+  ).toHaveCount(0);
+  const search = banner.getByRole("searchbox", { name: "Search options" });
+  await expect(banner.getByLabel("Switch agent, Developer")).toBeVisible();
+  await search.fill("rules");
+  const result = banner
+    .getByRole("region", { name: "Matching options" })
+    .getByRole("link", { name: /^Rules/ })
+    .first();
+  await expect(result).toBeVisible();
+  await result.click();
+  await expect(page).toHaveURL(/\/rules/);
 });
 
 test("switches agents from a deep link", async ({ page, request }) => {
@@ -2653,7 +2647,7 @@ test("switches agents from a deep link", async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await login(page);
   await page.goto("/agents/dev/access");
-  const header = page.locator('[data-ui="agent-header"]');
+  const header = page.getByRole("banner");
   const switcher = header.getByLabel("Switch agent, Developer");
   const research = header.getByRole("link", { name: /^Researcher/ });
   await switcher.focus();
@@ -3123,20 +3117,19 @@ test("organizes agent overview sections in rows and stacks their contents on pho
   await expect(
     overview.getByRole("region", { name: /connection/i }),
   ).toHaveCount(0);
-  await expect(panel).toHaveCSS("background-image", /^radial-gradient\(circle/);
-  await expect(panel).toHaveCSS("border-width", "1px");
+  await expect(panel).toHaveCSS("background-image", "none");
+  await expect(panel).toHaveCSS("border-width", "0px");
   await expect(host).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(host.locator(".card")).toHaveCSS("background-image", "none");
   await expect(danger.locator(".card")).toHaveCSS("background-image", "none");
 
   for (const width of [1280, 1920, 840, 320, 375]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(page.getByRole("banner")).toBeVisible();
     if (width < 840) {
       await expect(
         page.getByRole("button", { name: "Menu", exact: true }),
       ).toBeVisible();
-    } else {
-      await expect(page.getByRole("banner")).toHaveCount(0);
     }
     if (width === 1920) await expect(panel).toHaveCSS("width", "1200px");
     const [agentBox, mainBox] = await Promise.all([
@@ -3173,8 +3166,8 @@ test("organizes agent overview sections in rows and stacks their contents on pho
       if (!globalBox) throw new Error("Expected global navigation");
       expect(globalBox.x + globalBox.width).toBeLessThan(mainBox.x);
       expect(agentBox.x - (mainBox.x + mainBox.width)).toBeCloseTo(24);
-      await expect(main).toHaveCSS("border-inline-end-width", "1px");
-      await expect(agentNav.getByRole("link")).toHaveCount(11);
+      await expect(main).toHaveCSS("border-inline-end-width", "0px");
+      await expect(agentNav.getByRole("link")).toHaveCount(12);
       await expect(
         agentNav.getByRole("link", { name: "Rules", exact: true }),
       ).toBeVisible();
@@ -3327,8 +3320,7 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/login");
   await expect(page.getByLabel("Administrator password")).toBeVisible();
-  const card = page.locator("[data-page-card]");
-  await expect(card).toHaveCount(0);
+  const card = page.locator('[data-ui="page-layout"]');
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(root).toHaveCSS("color-scheme", "light");
   await expect(page.locator("body")).toHaveCSS(
@@ -3344,7 +3336,7 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await page.goto("/settings");
   await expect(card.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(
-    card.getByRole("searchbox", { name: "Search options" }),
+    page.getByRole("banner").getByRole("searchbox", { name: "Search options" }),
   ).toBeVisible();
   const appearance = card.getByRole("combobox", { name: "Appearance" });
   const timeZone = card.getByRole("textbox", { name: "Schedule time zone" });
@@ -3830,7 +3822,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
     }),
   );
   await login(page);
-  const dashboard = page.locator("[data-page-card]");
+  const dashboard = page.locator('[data-ui="page-layout"]');
   const sidebar = page.getByRole("navigation", { name: "Main navigation" });
   expect((await dashboard.boundingBox())?.y).toBe(
     (await sidebar.boundingBox())?.y,
@@ -3854,11 +3846,12 @@ test("renders the reference-inspired dashboard across screen sizes without exter
   ).toBe(true);
   const models = page.getByRole("region", { name: "Models" });
   await expect(models.getByText("fixture", { exact: true })).toBeVisible();
-  const switcher = dashboard.getByLabel(/^Switch agent/);
-  const search = dashboard.getByRole("searchbox", { name: "Search options" });
+  const switcher = page.getByLabel(/^Switch agent/);
+  const search = page
+    .getByRole("banner")
+    .getByRole("searchbox", { name: "Search options" });
   await expect(switcher).toHaveCount(0);
   await expect(search).toBeVisible();
-  await expect(page.getByRole("banner")).toHaveCount(0);
 
   const fleetSearch = page.getByRole("searchbox", {
     name: "Search agents",
@@ -3931,10 +3924,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
     for (const theme of ["dark", "light"] as const) {
       await page.emulateMedia({ colorScheme: theme });
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(dashboard).toHaveCSS(
-        "background-image",
-        /^radial-gradient\(circle.*radial-gradient\(45% 55% at 0% 30%,.*radial-gradient\(45% 55% at 100% 25%,.*radial-gradient\(50% 50% at 65% 75%,/,
-      );
+      await expect(dashboard).toHaveCSS("background-image", "none");
       for (const surface of plainSurfaces) {
         await expect(surface).toHaveCSS("background-image", "none");
         await expect(surface).toHaveCSS("box-shadow", "none");
@@ -3942,15 +3932,12 @@ test("renders the reference-inspired dashboard across screen sizes without exter
       for (const width of [1440, 768, 375, 320]) {
         await page.setViewportSize({ width, height: 1000 });
         const banner = page.getByRole("banner");
-        if (width < 840) {
-          await expect(banner).toBeVisible();
-          await expect(
-            banner.getByRole("button", { name: "Menu", exact: true }),
-          ).toHaveCount(width < 600 ? 1 : 0);
-        } else {
-          await expect(banner).toHaveCount(0);
-        }
+        await expect(banner).toBeVisible();
+        await expect(
+          banner.getByRole("button", { name: "Menu", exact: true }),
+        ).toHaveCount(width < 600 ? 1 : 0);
         const title = dashboard.getByRole("heading", { name: "Your agents." });
+        await page.evaluate(() => window.scrollTo(0, 0));
         const [titleBox, fleetBox, usageBox, searchBox] = await Promise.all(
           [title, fleet, usage, search].map((element) =>
             element.evaluate((node) => {

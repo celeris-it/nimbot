@@ -54,7 +54,8 @@
   import AgentForm from "./AgentForm.svelte";
   import AgentChannels from "./AgentChannels.svelte";
   import AgentStatus from "./AgentStatus.svelte";
-  import AgentHeader from "./AgentHeader.svelte";
+  import OptionSearch from "./top-bar/OptionSearch.svelte";
+  import AgentSwitcher from "./top-bar/AgentSwitcher.svelte";
   import { configurationOptions } from "./option-search.js";
   import AgentNavigation from "./AgentNavigation.svelte";
   import Rules from "./Rules.svelte";
@@ -227,6 +228,10 @@
   const authenticationPage = $derived(path === "/login" || path === "/setup");
   let desktopSidebar = $derived(rail && session && !authenticationPage);
   let pageCard = $derived(!!session && !authenticationPage);
+  let agentListLoading = $derived(path === "/" ? !loaded : directoryLoading);
+  let agentListUnavailable = $derived(
+    path === "/" ? !!updateError : directoryUnavailable,
+  );
   let agentLinks = $derived(
     (
       [
@@ -1448,46 +1453,51 @@
     </span>
   </ActionButton>
 {/snippet}
-{#snippet agentDirectory()}
-  {#key path}
-    <AgentHeader
-      agents={status.agents}
-      {options}
-      current={currentAgent}
-      showSwitcher={path !== "/"}
-      section={switchSection}
-      loading={path === "/" ? !loaded : directoryLoading}
-      unavailable={path === "/" ? !!updateError : directoryUnavailable}
-      refresh={refreshAgentDirectory}
-      bind:query={optionQuery}
-    />
-  {/key}
-{/snippet}
-{#if !desktopSidebar}
-  <header>
-    {@render wordmark()}
-    {#if pageCard}
-      <div data-ui="header-actions">
-        {#if compact}<ActionButton
-            variant="ghost"
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="main-navigation-links"
-            onclick={() => (menuOpen = !menuOpen)}
-            ><Icon
-              name={menuOpen ? "collapsePanel" : "expandPanel"}
-              size={16}
-            />
-            {$messages("Menu")}</ActionButton
-          >{/if}
-        {@render signOut(false)}
-      </div>
-    {:else}<span data-ui="installation"
+<header class="navbar" data-ui="top-bar">
+  <div class="navbar-start">{@render wordmark()}</div>
+  {#if pageCard}
+    <div class="navbar-center">
+      <OptionSearch
+        {options}
+        loading={agentListLoading}
+        unavailable={agentListUnavailable}
+        refresh={refreshAgentDirectory}
+        bind:query={optionQuery}
+      />
+    </div>
+    <div class="navbar-end" data-ui="header-actions">
+      {#if path !== "/"}
+        {#key path}
+          <AgentSwitcher
+            agents={status.agents}
+            current={currentAgent}
+            section={switchSection}
+            loading={agentListLoading}
+            unavailable={agentListUnavailable}
+            refresh={refreshAgentDirectory}
+          />
+        {/key}
+      {/if}
+      {#if compact}<ActionButton
+          variant="ghost"
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="main-navigation-links"
+          onclick={() => (menuOpen = !menuOpen)}
+          ><Icon name={menuOpen ? "collapsePanel" : "expandPanel"} size={16} />
+          {$messages("Menu")}</ActionButton
+        >{/if}
+      {#if !desktopSidebar}{@render signOut(false)}{/if}
+    </div>
+  {:else}
+    <div class="navbar-end">
+      <span data-ui="installation"
         ><Icon name="shield" size={15} />
         {$messages("SELF-HOSTED & PRIVATE")}</span
-      >{/if}
-  </header>
-{/if}
+      >
+    </div>
+  {/if}
+</header>
 <div data-ui="panel-shell">
   {#if session && !authenticationPage && (!compact || menuOpen)}
     <nav
@@ -1496,7 +1506,6 @@
       data-expanded={!rail || navigationExpanded}
     >
       {#if desktopSidebar}
-        {@render wordmark()}
         <ActionButton
           variant="ghost"
           type="button"
@@ -1534,8 +1543,7 @@
       </div>
     </nav>
   {/if}
-  <div data-ui="page-layout" data-page-card={pageCard ? "" : undefined}>
-    {#if pageCard}{@render agentDirectory()}{/if}
+  <div data-ui="page-layout">
     {#if !missing && agent && route}
       {#key path}<AgentNavigation
           links={agentLinks}
