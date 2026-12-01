@@ -7,12 +7,21 @@ schedules in the owner's Telegram chat or Discord DM even if the Host is
 stopped. Edit **Delivery channel** to route future runs to a different linked
 owner chat. Existing schedules and new panel schedules default to Telegram.
 
-To create a timed schedule in Telegram or Discord, message your agent as usual, for example
-“Remind me every Monday at 9 AM to review invoices.” The agent asks for any
-missing details. Review the task, cadence, time zone, and first run, then choose
-**Confirm** to save it or **Cancel** to discard it. A newer preview replaces the
-previous one, and previews expire after ten minutes or on server restart.
-The schedule delivers to the channel where you confirmed it.
+Agents can list, read, create, edit, pause, resume, and delete their own schedules
+without owner confirmation, from Telegram, Discord, or scheduled and webhook
+runs. For example, ask “Review Company X's earnings once at 10:30” or “Run this
+check in 20 minutes.” The agent uses the current schedule context to resolve the
+local date and time, then saves the schedule immediately. New schedules default
+to the task's delivery channel; edits preserve the existing channel unless changed.
+
+The tools are `schedule_context`, `schedule_list`, `schedule_get`,
+`schedule_create`, `schedule_update`, `schedule_set_enabled`, and `schedule_delete`.
+Create and update take full name, prompt, time zone and cadence settings; update
+also takes the schedule ID. Delivery channel is optional. List returns summaries;
+get returns full settings and recent runs. Webhook secrets remain panel-only.
+Agents should use persistent once schedules instead of keeping a process asleep
+for future work. Schedule administration does not require approval; this is part
+of the installation's shared trust domain, not an isolation boundary.
 
 Set the installation's **Schedule time zone** in the panel under **Settings**.
 It starts at `UTC`, applies to new schedules created in chat, and prefills
@@ -23,7 +32,7 @@ their own time zone.
 
 | Cadence | Timing |
 |---|---|
-| Once | One local date and time; disabled after its due occurrence is handled, including a skipped or missed run |
+| Once | One local date and time; disabled after its task is durably enqueued; the agent deletes it after verifying success |
 | Daily | The same local time each day |
 | Weekly | The same local time on one or more selected weekdays |
 | Interval | Every N minutes, anchored to creation time across pauses, edits, and restarts |
@@ -65,13 +74,23 @@ The POST accepts the `timeZone` form field.
 The scheduler runs inside the Nimbot Server, once at startup and every 30 seconds.
 It records each occurrence, enqueues its task, and advances the next run in one
 SQLite transaction. A repeated tick or server restart cannot enqueue the same
-timed occurrence twice. A saved due occurrence up to 10 minutes late is considered
+timed occurrence twice. For recurring schedules, a saved due occurrence up to 10 minutes late is considered
 once; older occurrences are recorded as `missed`. The next run advances past the
 current server time, without replaying a backlog. A previous task from the same
 schedule still queued or running produces `skipped_overlap`. A stopped or
 unavailable Host, incomplete setup, or unlinked owner chat produces
 `skipped_not_ready`. Schedules never start stopped Hosts automatically. The server attempts a
 durable notification only for the first not-ready skip of a consecutive streak.
+
+Once schedules remain pending, without a lateness limit, until their task can be
+enqueued. If the Host or delivery channel is unavailable, or another run of that
+schedule is unfinished, each later tick checks again without recording repeated
+skips. Stopped Hosts still require a manual start. Enqueueing and disabling the
+schedule happen in one transaction. The task receives the schedule ID and an
+instruction to delete the schedule only after checking the requested action
+succeeded. Failure or cancellation leaves it disabled for inspection; there is
+no automatic task retry or guaranteed cleanup. This prevents duplicate enqueueing
+of an occurrence; it does not guarantee exactly-once external side effects.
 
 Each executed run uses the agent's AI provider credits and shares its existing conversation
 context and FIFO queue with chat messages. Only the final result or failure is

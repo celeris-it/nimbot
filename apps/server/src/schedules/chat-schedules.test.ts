@@ -1,130 +1,126 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openTaskStore } from "../tasks/task-queue.js";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createChatSchedules } from "./chat-schedules.js";
-import { openScheduleStore, type ScheduleOrigin } from "./schedule-store.js";
+import { openScheduleStore } from "./schedule-store.js";
 import type { ChatTask } from "../tasks/task-queue.js";
 
-const origin = { platform: "telegram", botId: 123, chatId: 42 } as const;
 const task: ChatTask = {
   id: "task",
   agentId: "dev",
   botId: 123,
   chatId: 42,
   prompt: "Schedule a review",
-  origin,
+  origin: { platform: "telegram", botId: 123, chatId: 42 },
 };
-const MINUTE = 60_000;
-let now: number;
+const now = Date.parse("2027-01-01T08:00:00Z");
 let store: ReturnType<typeof openScheduleStore>;
 let service: ReturnType<typeof createChatSchedules>;
-const send = vi.fn<
-  (origin: ScheduleOrigin, text: string, key: string) => Promise<string | void>
->(async () => {});
 let reachable: boolean;
+let dir: string;
+let tasks: ReturnType<typeof openTaskStore>;
+const input = {
+  name: "Review",
+  prompt: "Review the results and report.",
+  timeZone: "UTC",
+  cadence: { kind: "once" as const, date: "2027-01-01", time: "08:20" },
+};
 beforeEach(() => {
-  send.mockReset();
-  now = Date.parse("2027-01-01T08:00:00Z");
   reachable = true;
-  store = openScheduleStore(":memory:", { now: () => now });
+  dir = mkdtempSync(join(tmpdir(), "nimbot-chat-schedules-"));
+  const path = join(dir, "server.sqlite");
+  tasks = openTaskStore(path);
+  store = openScheduleStore(path, { now: () => now });
   service = createChatSchedules({
     agentId: "dev",
     store,
-    send,
     canReach: () => reachable,
     now: () => now,
   });
 });
-afterEach(() => store.close());
-
-function propose(
-  cadence: Record<string, unknown>,
-  timeZone = store.getDefaultTimeZone(),
-  source: ChatTask = task,
+afterEach(() => {
+  store.close();
+  tasks.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+async function call(
+  action: string,
+  args: Record<string, unknown> = {},
+  source = task,
 ) {
   const handler = service.handlers.find(
-    ({ operation }) => operation === "schedule.propose",
+    ({ operation }) => operation === `schedule.${action}`,
   )!;
-  const args = handler.validate({
-    name: "Review",
-    prompt: "Send a reminder.",
-    timeZone,
-    cadence,
-  });
-  expect(args).toBeDefined();
-  return handler.execute(source, args!, {
+  const data = handler.validate(args);
+  expect(data).toBeDefined();
+  return handler.execute(source, data!, {
     invocationId: "test",
     signal: new AbortController().signal,
   });
 }
-function key() {
-  return send.mock.lastCall![2];
-}
-
 it.each([
-  [{ kind: "once", date: "2027-01-02", time: "09:00" }, "2027-01-02T09:00:00Z"],
-  [{ kind: "daily", time: "09:00" }, "2027-01-01T09:00:00Z"],
-  [{ kind: "weekly", weekdays: [1, 5], time: "09:00" }, "2027-01-01T09:00:00Z"],
-  [{ kind: "interval", minutes: 15 }, "2027-01-01T08:16:00Z"],
-])("has the correct first run for %j", async (cadence, firstRun) => {
-  expect(await propose(cadence)).toMatchObject({
-    status: "awaiting_confirmation",
+  { kind: "once", date: "2027-01-01", time: "08:20" },
+  { kind: "daily", time: "09:00" },
+  { kind: "weekly", time: "09:00", weekdays: [1] },
+  { kind: "interval", minutes: 20 },
+  { kind: "cron", expression: "0 9 * * *" },
+  { kind: "webhook" },
+])("creates %j immediately without confirmation", async (cadence) => {
+  const result = await call("create", { ...input, cadence });
+  expect(result).toMatchObject({ schedule: { enabled: true } });
+  expect(store.listByAgent("dev")).toHaveLength(1);
+});
+it("resolves a 20-minute delay and provides local context", async () => {
+  expect(await call("context")).toEqual({
+    timeZone: "UTC",
+    localDate: "2027-01-01",
+    localTime: "08:00",
   });
-  expect(store.listByAgent("dev")).toEqual([]);
-  now += MINUTE;
-  expect(service.answer(key(), true, origin)).toContain(
-    'Schedule "Review" created.',
+  expect(await call("create", input)).toMatchObject({
+    schedule: { nextRunAt: now + 20 * 60_000 },
+  });
+});
+it("lists, reads, edits, pauses, resumes and deletes persisted schedules", async () => {
+  await call("create", input);
+  const id = store.listByAgent("dev")[0]!.id;
+  expect(await call("list")).toMatchObject({
+    schedules: [{ id, name: "Review" }],
+  });
+  expect(JSON.stringify(await call("list"))).not.toContain(input.prompt);
+  expect(await call("get", { id })).toMatchObject({
+    schedule: { id, prompt: input.prompt },
+    runs: [],
+  });
+  expect(
+    await call("update", {
+      ...input,
+      id,
+      name: "New",
+      deliveryChannel: "discord",
+    }),
+  ).toMatchObject({ schedule: { name: "New", deliveryChannel: "discord" } });
+  expect(await call("update", { ...input, id })).toMatchObject({
+    schedule: { deliveryChannel: "discord" },
+  });
+  expect(await call("set_enabled", { id, enabled: false })).toMatchObject({
+    schedule: { enabled: false },
+  });
+  expect(await call("set_enabled", { id, enabled: true })).toMatchObject({
+    schedule: { enabled: true },
+  });
+  expect(await call("delete", { id })).toEqual({ status: "deleted" });
+  expect(await call("delete", { id })).toEqual({ status: "not_found" });
+});
+it("supports scheduled Telegram and Discord tasks, rejecting other agents and delegated tasks", async () => {
+  expect(service.operations({ ...task, scheduleId: "s" })).toContain(
+    "schedule.delete",
   );
-  expect(store.listByAgent("dev")).toMatchObject([
-    { nextRunAt: Date.parse(firstRun) },
-  ]);
-});
-
-it("previews the first valid local instant across a daylight saving gap", async () => {
-  now = Date.parse("2027-03-14T06:00:00Z");
-  store.setDefaultTimeZone("America/New_York");
-  await propose({ kind: "daily", time: "02:30" });
-  expect(send.mock.lastCall?.[1]).toContain("3:00 AM (America/New_York)");
-  service.answer(key(), true, origin);
-  expect(store.listByAgent("dev")[0]?.nextRunAt).toBe(
-    Date.parse("2027-03-14T07:00:00Z"),
-  );
-});
-
-it("rejects incomplete proposals, unsupported cadences and invalid intervals", async () => {
-  const handler = service.handlers.find(
-    ({ operation }) => operation === "schedule.propose",
-  )!;
-  const input = { name: "Review", prompt: "Send a reminder.", timeZone: "UTC" };
-  expect(
-    handler.validate({ ...input, cadence: { kind: "daily" } }),
-  ).toBeUndefined();
-  expect(
-    handler.validate({ ...input, cadence: { kind: "webhook" } }),
-  ).toBeUndefined();
-  expect(await propose({ kind: "interval", minutes: 14 })).toMatchObject({
-    status: "invalid",
-    message: expect.stringContaining("at least 15 minutes"),
-  });
-  expect(
-    await propose({ kind: "interval", minutes: 15 }, "Europe/Madrid"),
-  ).toMatchObject({
-    status: "invalid",
-    message: expect.stringContaining("current schedule time zone"),
-  });
-  expect(send).not.toHaveBeenCalled();
-});
-
-it("only grants schedule tools to reachable interactive chat tasks", () => {
-  expect(service.operations(task)).toEqual([
-    "schedule.context",
-    "schedule.propose",
-  ]);
   expect(service.operations({ ...task, agentId: "other" })).toEqual([]);
-  expect(service.operations({ ...task, scheduleId: "schedule" })).toEqual([]);
   expect(
     service.operations({
-      id: "delegated",
-      agentId: "dev",
-      prompt: "Schedule",
+      ...task,
       origin: {
         platform: "delegated",
         delegationId: "d",
@@ -133,128 +129,59 @@ it("only grants schedule tools to reachable interactive chat tasks", () => {
       },
     }),
   ).toEqual([]);
-  expect(
-    service.operations({
-      id: "discord",
-      agentId: "dev",
-      prompt: "Schedule",
-      origin: {
-        platform: "discord",
-        botId: "1",
-        ownerId: "2",
-        channelId: "3",
-        messageId: "4",
-      },
-    }),
-  ).toEqual(["schedule.context", "schedule.propose"]);
+  await call("create", input, {
+    ...task,
+    origin: {
+      platform: "discord",
+      botId: "11",
+      ownerId: "22",
+      channelId: "33",
+    },
+  });
+  expect(store.listByAgent("dev")[0]?.deliveryChannel).toBe("discord");
   reachable = false;
   expect(service.operations(task)).toEqual([]);
+  await expect(call("create", input)).rejects.toThrow("unavailable");
 });
-
-it("checks the chat and bot and ignores replaced, cancelled and expired drafts", async () => {
-  const cadence = { kind: "daily", time: "09:00" };
-  await propose(cadence);
-  const replaced = key();
-  await propose(cadence);
-  const current = key();
-  expect(service.answer(replaced, true, origin)).toContain("expired");
-  expect(service.answer(current, true, { ...origin, botId: 999 })).toContain(
-    "expired",
-  );
-  expect(service.answer(current, true, { ...origin, chatId: 999 })).toContain(
-    "expired",
-  );
-  reachable = false;
-  expect(service.answer(current, true, origin)).toContain("expired");
-  reachable = true;
-  expect(service.answer(current, false, origin)).toContain("cancelled");
-  expect(service.answer(current, true, origin)).toContain("expired");
-  await propose(cadence);
-  now += 10 * MINUTE;
-  expect(service.answer(key(), true, origin)).toContain("expired");
-  expect(store.listByAgent("dev")).toEqual([]);
+it("never reads or modifies another agent's schedules", async () => {
+  const foreign = store.create({ ...input, agentId: "other" });
+  for (const action of ["get", "delete", "set_enabled", "update"]) {
+    const args =
+      action === "update"
+        ? { ...input, id: foreign.id }
+        : {
+            id: foreign.id,
+            ...(action === "set_enabled" ? { enabled: false } : {}),
+          };
+    expect(await call(action, args)).toEqual({ status: "not_found" });
+  }
+  expect(store.get(foreign.id)).toEqual(foreign);
+  expect(await call("list")).toEqual({ schedules: [] });
 });
-
-it("requires a fresh confirmation after the time zone changes or first occurrence passes", async () => {
-  await propose({ kind: "daily", time: "08:01" });
-  now += MINUTE;
-  expect(service.answer(key(), true, origin)).toContain(
-    "first run time has passed",
-  );
-  await propose({ kind: "daily", time: "09:00" });
-  store.setDefaultTimeZone("Europe/Madrid");
-  expect(service.answer(key(), true, origin)).toContain("time zone changed");
-  expect(store.listByAgent("dev")).toEqual([]);
-});
-
-it("expires a draft whose Telegram preview could not be sent", async () => {
-  send.mockRejectedValueOnce(new Error("Telegram unavailable"));
-  await expect(propose({ kind: "daily", time: "09:00" })).rejects.toThrow(
-    "Telegram unavailable",
-  );
-  expect(service.answer(key(), true, origin)).toContain("expired");
-  expect(store.listByAgent("dev")).toEqual([]);
-});
-
-it("confirms a Discord proposal once from the same owner, DM and message", async () => {
-  const discord = {
-    platform: "discord",
-    botId: "11",
-    ownerId: "22",
-    channelId: "33",
-  } as const;
-  send.mockResolvedValue("44");
-  const source = {
-    id: "d",
-    agentId: "dev",
-    prompt: "Schedule a review",
-    origin: discord,
-  };
-  const cadence = { kind: "daily", time: "09:00" };
-  await propose(cadence, "UTC", source);
+it("validates settings and limits without writing invalid schedules", async () => {
   expect(
-    service.answer(key(), true, { ...discord, ownerId: "55" }, "44"),
-  ).toContain("expired");
-  expect(service.answer(key(), true, discord, "55")).toContain("expired");
-  expect(store.listByAgent("dev")).toEqual([]);
-  expect(service.answer(key(), true, discord, "44")).toContain(
-    'Schedule "Review" created.',
-  );
-  expect(service.answer(key(), true, discord, "44")).toContain(
-    "already answered",
-  );
-  expect(store.listByAgent("dev")).toMatchObject([
-    { deliveryChannel: "discord" },
-  ]);
-  await propose(cadence, "UTC", source);
-  now += 10 * MINUTE;
-  expect(service.answer(key(), true, discord, "44")).toContain("expired");
-  expect(store.listByAgent("dev")).toHaveLength(1);
-});
-
-it("validates cron, previews four local runs and saves only on confirmation", async () => {
+    await call("create", {
+      ...input,
+      cadence: { kind: "interval", minutes: 1 },
+    }),
+  ).toMatchObject({ status: "invalid" });
   expect(
-    await propose({ kind: "cron", expression: "*/5 * * * *" }),
-  ).toMatchObject({
-    status: "invalid",
-    message: "Cron minutes must be at least 15 minutes apart.",
-  });
-  expect(send).not.toHaveBeenCalled();
-  const cadence = { kind: "cron", expression: "0 9 * * mon-fri" };
-  expect(await propose(cadence)).toMatchObject({
-    status: "awaiting_confirmation",
-  });
-  const preview = send.mock.lastCall![1];
-  expect(preview).toContain("Cron 0 9 * * MON-FRI (UTC)");
-  expect(preview.match(/9:00 AM \(UTC\)/g)).toHaveLength(4);
-  expect(store.listByAgent("dev")).toEqual([]);
-  expect(service.answer(key(), true, origin)).toContain(
-    'Schedule "Review" created.',
-  );
-  expect(store.listByAgent("dev")).toMatchObject([
-    {
-      cadence: { ...cadence, expression: "0 9 * * MON-FRI" },
-      nextRunAt: now + 60 * MINUTE,
-    },
-  ]);
+    await call("create", { ...input, timeZone: "Europe/Madrid" }),
+  ).toMatchObject({ status: "invalid" });
+  for (let i = 0; i < 20; i++) await call("create", input);
+  expect(await call("create", input)).toMatchObject({ status: "invalid" });
+  const handler = service.handlers.find(
+    ({ operation }) => operation === "schedule.create",
+  )!;
+  expect(handler.validate({ ...input, unexpected: true })).toBeUndefined();
+  expect(
+    handler.validate({ ...input, cadence: { kind: "daily" } }),
+  ).toBeUndefined();
+});
+it("never exposes webhook tokens", async () => {
+  await call("create", { ...input, cadence: { kind: "webhook" } });
+  const id = store.listByAgent("dev")[0]!.id;
+  const token = store.webhookToken(id)!;
+  expect(token).toBeTruthy();
+  expect(JSON.stringify(await call("get", { id }))).not.toContain(token);
 });

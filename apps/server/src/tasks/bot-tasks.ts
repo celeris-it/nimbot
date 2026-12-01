@@ -58,7 +58,6 @@ import type {
 } from "../providers/usage-contracts.js";
 import type { createDiscordAttachments } from "../discord/discord-attachments.js";
 import { createChatSchedules } from "../schedules/chat-schedules.js";
-import { splitTelegramText } from "../telegram/telegram-text.js";
 
 /** One persistent queue and Host runner per agent; callbacks return to the saved origin. */
 export function createBotTasks(config: {
@@ -127,12 +126,6 @@ export function createBotTasks(config: {
       file: WorkspaceFile,
       canSend: () => boolean,
     ): Promise<NotificationResult>;
-    sendScheduleProposal?(
-      task: DiscordDestination,
-      text: string,
-      key: string,
-      canSend: () => boolean,
-    ): Promise<string>;
     sendText?(
       task: DiscordDestination,
       text: string,
@@ -185,7 +178,7 @@ export function createBotTasks(config: {
       canReach: (origin) =>
         !closed &&
         (origin.platform === "discord"
-          ? !!config.discord?.sendScheduleProposal &&
+          ? !!config.discord?.sendText &&
             config.discord.admit(discordDestination(origin))
           : bot?.botInfo.id === origin.botId &&
             config.access?.canExecute(
@@ -193,52 +186,6 @@ export function createBotTasks(config: {
               config.ownerId(),
               origin.chatId,
             ) === true),
-      async send(origin, text, key, signal) {
-        if (origin.platform === "discord") {
-          const task = discordDestination(origin);
-          return config.discord!.sendScheduleProposal!(
-            task,
-            text,
-            key,
-            () => !closed && !signal.aborted && !!config.discord?.admit(task),
-          );
-        }
-        const target = bot;
-        const parts = splitTelegramText(text);
-        const sendSignal = AbortSignal.any([
-          signal,
-          AbortSignal.timeout(10_000),
-        ]);
-        for (const [index, part] of parts.entries()) {
-          sendSignal.throwIfAborted();
-          if (
-            !target ||
-            bot !== target ||
-            target.botInfo.id !== origin.botId ||
-            closed ||
-            !config.access?.canExecute(
-              origin.botId,
-              config.ownerId(),
-              origin.chatId,
-            )
-          )
-            throw new Error("Schedule conversation is unavailable");
-          await target.api.sendMessage(
-            origin.chatId,
-            part,
-            index === parts.length - 1
-              ? {
-                  reply_markup: new InlineKeyboard()
-                    .text("Confirm", `sc:${key}:y`)
-                    .text("Cancel", `sc:${key}:n`),
-                }
-              : {},
-            sendSignal as unknown as Parameters<
-              typeof target.api.sendMessage
-            >[3],
-          );
-        }
-      },
     });
   const capabilities = createTaskCapabilities({
     store: config.store,
@@ -251,7 +198,9 @@ export function createBotTasks(config: {
             canExecute: (task) =>
               admit(task) && (config.toolPolicy?.canExecute(task) ?? true),
             allowedOperations: (task) => [
-              ...(config.toolPolicy?.allowedOperations(task) ?? []),
+              ...(task.scheduleId === undefined
+                ? (config.toolPolicy?.allowedOperations(task) ?? [])
+                : []),
               ...(schedules?.operations(task) ?? []),
               ...(task.scheduleId === undefined &&
               (task.origin.platform === "telegram"
@@ -262,7 +211,10 @@ export function createBotTasks(config: {
                 ? [ATTACHMENT_OPERATION]
                 : []),
             ],
-            remoteTools: config.toolPolicy?.remoteTools,
+            remoteTools: (task) =>
+              task.scheduleId === undefined
+                ? (config.toolPolicy?.remoteTools?.(task) ?? [])
+                : [],
             onIssue: config.toolPolicy?.onIssue,
           },
         }
@@ -976,12 +928,8 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
         });
         const canSend = () => !closed && !!config.discord?.admit(task);
         if (!canSend()) return "expired" as const;
-        const text = schedules.answer(
-          schedule[1]!,
-          schedule[2] === "y",
-          task.origin,
-          interaction.messageId,
-        );
+        const text =
+          "This schedule proposal has expired or was already answered.";
         await config.discord.sendText(task, text, canSend);
         return "ok" as const;
       }
@@ -1019,7 +967,6 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
     close() {
       closed = true;
       stopTyping?.();
-      schedules?.clear();
       capabilities.close();
       relay.close();
       delegationDelivery?.close();
@@ -1061,9 +1008,9 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
           : "expired";
       },
     },
-    answerSchedule: schedules?.answer,
+    answerSchedule: () =>
+      "This schedule proposal has expired or was already answered.",
     attach(target: Bot) {
-      if (bot !== target) schedules?.clear();
       bot = target;
       queue.resume();
       // A startup scan may already have passed this origin before its bot attached.

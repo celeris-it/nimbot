@@ -142,7 +142,7 @@ it("registers scheduling and attachment tools together for owner chat tasks", as
       tools: [
         { name: "schedule_context" },
         {
-          name: "schedule_propose",
+          name: "schedule_create",
           inputSchema: {
             properties: {
               cadence: {
@@ -160,6 +160,9 @@ it("registers scheduling and attachment tools together for owner chat tasks", as
             },
           },
         },
+        ...["list", "get", "update", "delete", "set_enabled"].map((action) => ({
+          name: `schedule_${action}`,
+        })),
         { name: "attach_file" },
       ],
     },

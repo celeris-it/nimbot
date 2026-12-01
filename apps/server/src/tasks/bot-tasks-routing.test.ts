@@ -518,3 +518,78 @@ it.each([
     }
   },
 );
+
+it("lets a scheduled task delete itself through the tool dispatcher and deliver its result", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { openScheduleStore } = await import("../schedules/schedule-store.js");
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-self-delete-"));
+  const path = join(dir, "server.sqlite");
+  const store = openTaskStore(path);
+  let now = Date.parse("2027-01-01T08:00:00Z");
+  const schedules = openScheduleStore(path, { now: () => now });
+  const origin = {
+    platform: "discord",
+    botId: "123",
+    ownerId: "456",
+    channelId: "789",
+  } as const;
+  const schedule = schedules.create({
+    agentId: "a",
+    name: "Review",
+    prompt: "Check results",
+    timeZone: "UTC",
+    deliveryChannel: "discord",
+    cadence: { kind: "once", date: "2027-01-01", time: "08:20" },
+  });
+  now = schedule.nextRunAt!;
+  const fired = schedules.fire(schedule, now, "enqueued", origin);
+  expect(fired.recorded).toBe(true);
+  if (!fired.recorded) throw new Error("Expected queued task");
+  const deliver = vi.fn(async () => {});
+  const hostTaskId = "a0000000-0000-4000-8000-000000000001";
+  const tasks = createBotTasks({
+    agentId: "a",
+    store,
+    ownerId: () => 42,
+    schedules: { store: schedules },
+    run: async (_prompt, _report, signal, _approval, execution) => {
+      expect(execution?.tools?.operations).toContain("schedule.delete");
+      expect(execution?.onAccepted(hostTaskId)).toBe(true);
+      const request = {
+        hostTaskId,
+        invocationId: "cleanup",
+        operation: "schedule.delete",
+        arguments: { id: schedule.id },
+      };
+      const result = await execution!.onTool!(request, signal!);
+      expect(result).toMatchObject({ ok: true, result: { status: "deleted" } });
+      // Replaying the same write returns its saved result after deletion.
+      expect(await execution!.onTool!(request, signal!)).toEqual(result);
+      return "Results checked successfully";
+    },
+    discord: {
+      admit: () => true,
+      sendText: async () => ({ status: "delivered", sentParts: 1 }),
+      sendTyping: async () => {},
+      sendApproval: async () => "1",
+      deliver,
+    },
+  });
+  try {
+    tasks.resume();
+    await tasks.idle();
+    expect(schedules.get(schedule.id)).toBeUndefined();
+    expect(store.getTask(fired.run.taskId!)?.status).toBe("completed");
+    expect(deliver).toHaveBeenCalledOnce();
+    expect(store.listExecutions("a").history).toMatchObject([
+      { scheduleName: "Review", status: "completed" },
+    ]);
+  } finally {
+    tasks.close();
+    schedules.close();
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

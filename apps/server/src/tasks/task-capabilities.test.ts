@@ -253,7 +253,7 @@ it("never persists a token and rejects a pre-restart token even when task state 
 });
 
 it.each(["scheduled", "webhook"])(
-  "never issues capabilities to %s tasks, regardless of prompt claims",
+  "only grants schedules to %s tasks, regardless of prompt claims",
   async (kind) => {
     const f = await fixture();
     const db = new DatabaseSync(f.path);
@@ -265,7 +265,21 @@ it.each(["scheduled", "webhook"])(
       db.close();
     }
     expect(f.issue()).toBeUndefined();
-    expect(f.policy.allowedOperations).not.toHaveBeenCalled();
+    expect(f.policy.allowedOperations).toHaveBeenCalled();
+    f.grants.set("a", ["memory.search", "schedule.create", "schedule.delete"]);
+    const capability = f.issue();
+    expect(capability.operations).toEqual([
+      "schedule.create",
+      "schedule.delete",
+    ]);
+    f.store.bindHostTask("a", f.taskId, hostId);
+    expect(
+      f.capabilities.verify({
+        ...f.call(capability.token),
+        operation: "schedule.delete",
+      }),
+    ).toBeDefined();
+    expect(f.capabilities.verify(f.call(capability.token))).toBeUndefined();
   },
 );
 

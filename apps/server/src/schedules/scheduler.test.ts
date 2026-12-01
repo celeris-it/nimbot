@@ -473,3 +473,55 @@ it("admits each cron occurrence within the lateness window and skips its downtim
   ]);
   expect(f.store.get(schedule.id)?.nextRunAt).toBe(due + DAY + 30 * MINUTE);
 });
+
+it("recovers an overdue once schedule after restart and enqueues it only once", async () => {
+  const schedule = f.store.create({
+    ...input,
+    cadence: { kind: "once", date: "2027-01-01", time: "10:30" },
+  });
+  vi.setSystemTime(schedule.nextRunAt! + DAY);
+  const scheduler = await f.restart();
+  await scheduler.tick();
+  await scheduler.tick();
+  const runs = f.store.recentRuns(schedule.id, 10);
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({
+    outcome: "enqueued",
+    scheduledFor: schedule.nextRunAt,
+  });
+  const task = f.tasks.getTask(runs[0]!.taskId!)!;
+  expect(task.prompt).toContain(`One-time schedule ID: ${schedule.id}`);
+  expect(task.prompt).toContain("After verifying");
+  expect(f.store.get(schedule.id)?.enabled).toBe(false);
+  f.store.remove(schedule.id);
+  expect(f.tasks.getTask(task.id)).toEqual(task);
+  expect(f.kick).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a once occurrence pending while unavailable or overlapping without recording skips", async () => {
+  const schedule = f.store.create({
+    ...input,
+    cadence: { kind: "once", date: "2027-01-01", time: "08:20" },
+  });
+  vi.setSystemTime(schedule.nextRunAt!);
+  f.admit.mockResolvedValue(undefined);
+  let overlapping = true;
+  const scheduler = f.scheduler({ isOverlapping: () => overlapping });
+  await scheduler.tick();
+  vi.setSystemTime(schedule.nextRunAt! + DAY);
+  await scheduler.tick();
+  f.admit.mockResolvedValue(origin);
+  await scheduler.tick();
+  expect(f.store.get(schedule.id)).toMatchObject({
+    enabled: true,
+    nextRunAt: schedule.nextRunAt,
+  });
+  expect(f.store.recentRuns(schedule.id, 10)).toEqual([]);
+  expect(f.notifySkip).not.toHaveBeenCalled();
+  overlapping = false;
+  await scheduler.tick();
+  expect(f.store.recentRuns(schedule.id, 10)).toMatchObject([
+    { outcome: "enqueued" },
+  ]);
+  expect(f.store.get(schedule.id)?.enabled).toBe(false);
+});

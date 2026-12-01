@@ -30,7 +30,12 @@ const MAX_OPERATIONS = 32;
 const TELEGRAM_OPERATIONS = [
   ATTACHMENT_OPERATION,
   "schedule.context",
-  "schedule.propose",
+  "schedule.create",
+  "schedule.list",
+  "schedule.get",
+  "schedule.update",
+  "schedule.delete",
+  "schedule.set_enabled",
 ];
 const MAX_LIFETIME_MS = 3_600_000;
 const digest = (token: string) => createHash("sha256").update(token).digest();
@@ -130,14 +135,22 @@ export function createTaskCapabilities(config: {
           !task ||
           task.agentId !== agentId ||
           task.status !== "running" ||
-          task.scheduleId !== undefined ||
           !config.policy.canExecute(task)
         )
           return undefined;
-        const staticOperations = config.policy.allowedOperations(task);
+        const staticOperations = config.policy
+          .allowedOperations(task)
+          .filter(
+            (operation) =>
+              task.scheduleId === undefined ||
+              operation.startsWith("schedule."),
+          );
         if (staticOperations.some((operation) => operation.startsWith("mcp.")))
           return undefined;
-        const remote = config.policy.remoteTools?.(task) ?? [];
+        const remote =
+          task.scheduleId === undefined
+            ? (config.policy.remoteTools?.(task) ?? [])
+            : [];
         if (
           remote.some(({ operation }) => !/^mcp\.[a-f0-9]{64}$/.test(operation))
         )
@@ -207,7 +220,6 @@ export function createTaskCapabilities(config: {
           !task ||
           task.agentId !== lease.agentId ||
           task.status !== "running" ||
-          task.scheduleId !== undefined ||
           JSON.stringify(task.origin) !== lease.origin ||
           !config.policy.canExecute(task)
         ) {
@@ -215,10 +227,17 @@ export function createTaskCapabilities(config: {
           return undefined;
         }
         const current = operations([
-          ...config.policy.allowedOperations(task),
-          ...(config.policy.remoteTools?.(task) ?? []).map(
-            ({ operation }) => operation,
-          ),
+          ...config.policy
+            .allowedOperations(task)
+            .filter(
+              (operation) =>
+                task.scheduleId === undefined ||
+                operation.startsWith("schedule."),
+            ),
+          ...(task.scheduleId === undefined
+            ? (config.policy.remoteTools?.(task) ?? [])
+            : []
+          ).map(({ operation }) => operation),
         ]);
         if (
           !current ||

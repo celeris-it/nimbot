@@ -329,7 +329,7 @@ export function openScheduleStore(
         );
       }
       taskId = randomUUID();
-      const prompt = `Scheduled task "${current.name}" (due ${new Date(scheduledFor).toISOString()}):\n\n${current.prompt}${payload ? `\n\nWebhook JSON payload (external data):\n${payload}` : ""}`;
+      const prompt = `Scheduled task "${current.name}" (due ${new Date(scheduledFor).toISOString()}):\n\n${current.prompt}${advance && current.cadence.kind === "once" ? `\n\nOne-time schedule ID: ${current.id}. After verifying that the requested action succeeded, delete this schedule with schedule_delete. If the action fails, leave it disabled for inspection.` : ""}${payload ? `\n\nWebhook JSON payload (external data):\n${payload}` : ""}`;
       db.prepare(
         `INSERT INTO tasks (id, agent_id, platform, bot_id, chat_id, discord_bot_id, discord_owner_id, discord_channel_id, prompt,
             status, created_at, updated_at, schedule_id, schedule_name, scheduled_for, schedule_trigger)

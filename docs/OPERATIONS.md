@@ -545,7 +545,7 @@ Open **Schedules** on the agent page for the last run outcome, execution
 status, and recent history. The owner can use `/schedules` to check next run times
 enabled state, and delivery channels in Telegram or Discord without contacting the
 Host. Choose **Delivery channel** when creating or editing a schedule in the panel.
-A schedule confirmed in chat delivers to that chat. The server checks schedules at
+A schedule created by the agent defaults to the current task’s delivery channel, without confirmation. The server checks schedules at
 startup and every 30 seconds, so admission is not guaranteed at the exact second
 shown in the panel. Once enqueued, a task can also wait behind earlier work in the
 agent's FIFO queue.
@@ -582,10 +582,14 @@ a slow agent accumulates a backlog; check the schedule's recent runs for queued
 entries. The token is stored in `server.sqlite` and is part of every backup.
 
 **Missed: more than 10 minutes late.** Check server downtime and clock accuracy.
-Missed occurrences are not replayed. When the agent is ready, **Run now** can
+This applies to recurring schedules; missed occurrences are not replayed. When the agent is ready, **Run now** can
 request a manual run without changing the next scheduled time and uses AI
-provider credits as usual. A once schedule is disabled after handling its due
-occurrence even if it was skipped or missed; edit its date before resuming it.
+provider credits as usual. A once schedule stays pending until it can be enqueued,
+even after a long outage or unavailable Host, without repeated skip records. It
+is disabled when enqueued. The agent deletes it after verifying success; failure,
+cancellation, or omitted cleanup leaves it disabled. Inspect its task before
+retrying, and edit its date before resuming it. Deleting the schedule preserves
+queued tasks and their execution results.
 
 **Enqueued but no result.** Check the associated task's status and Telegram polling
 before submitting again. Scheduled runs send only a named final result or failure,

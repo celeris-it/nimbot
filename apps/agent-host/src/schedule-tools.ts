@@ -3,7 +3,7 @@ import { createServerTool } from "./server-tool.js";
 const time = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" };
 
 export function createScheduleToolDefinitions() {
-  return [
+  const definitions = [
     createServerTool({
       operation: "schedule.context",
       name: "schedule_context",
@@ -16,19 +16,25 @@ export function createScheduleToolDefinitions() {
       },
     }),
     createServerTool({
-      operation: "schedule.propose",
-      name: "schedule_propose",
+      operation: "schedule.create",
+      name: "schedule_create",
       description:
-        "Propose one schedule for future or recurring work the owner requests. Read schedule_context first and use its timeZone. Ask the owner to change zones in the panel. Clarify timing and task details. Prefer once, daily, weekly, or interval before cron. Use a short name and standalone prompt. For reminders, tell the agent to notify the owner at run time. On awaiting_confirmation, tell the owner to use Confirm or Cancel in this chat. Confirm saves delivery to this chat.",
+        "Create a durable schedule immediately without confirmation. Read schedule_context first and use its timeZone. Use once for a single future action instead of sleep. Prefer once, daily, weekly or interval before cron. Provide a standalone prompt. Delivery defaults to this task's channel.",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 60 },
           prompt: { type: "string", minLength: 1, maxLength: 4000 },
           timeZone: { type: "string" },
+          deliveryChannel: { type: "string", enum: ["telegram", "discord"] },
           cadence: {
             type: "object",
             oneOf: [
+              {
+                properties: { kind: { const: "webhook" } },
+                required: ["kind"],
+                additionalProperties: false,
+              },
               {
                 properties: {
                   kind: { const: "once" },
@@ -81,5 +87,45 @@ export function createScheduleToolDefinitions() {
         additionalProperties: false,
       },
     }),
+  ];
+  const settings = definitions[1]!.inputSchema as {
+    properties: Record<string, unknown>;
+    required: string[];
+  };
+  const id = { type: "string", format: "uuid" };
+  return [
+    ...definitions,
+    ...["list", "get", "update", "delete", "set_enabled"].map((action) =>
+      createServerTool({
+        operation: `schedule.${action}`,
+        name: `schedule_${action}`,
+        description:
+          action === "delete"
+            ? "Delete one of your schedules without confirmation. For a once task, delete its schedule only after checking the action succeeded. Queued tasks and their results are preserved."
+            : `${action} your own schedules without confirmation. Get returns full settings and recent runs; list returns summaries. Update requires full settings and preserves the delivery channel when omitted.`,
+        inputSchema: {
+          type: "object",
+          properties:
+            action === "list"
+              ? {}
+              : {
+                  ...(action === "update" ? settings.properties : {}),
+                  id,
+                  ...(action === "set_enabled"
+                    ? { enabled: { type: "boolean" } }
+                    : {}),
+                },
+          required:
+            action === "list"
+              ? []
+              : [
+                  "id",
+                  ...(action === "update" ? settings.required : []),
+                  ...(action === "set_enabled" ? ["enabled"] : []),
+                ],
+          additionalProperties: false,
+        },
+      }),
+    ),
   ];
 }

@@ -400,7 +400,6 @@ async function openRuntime(
             attachments: createDiscordAttachments(host, discord.resolve),
             sendFile: discordDelivery.sendFile,
             sendText: discordDelivery.sendTask,
-            sendScheduleProposal: discordDelivery.sendScheduleProposal,
             sendTyping: discordDelivery.sendTyping,
             deliver: (task, outcome) =>
               sendDiscordTask(

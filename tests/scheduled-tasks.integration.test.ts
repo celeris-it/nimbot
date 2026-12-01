@@ -71,7 +71,7 @@ async function fixture(
           localTime: "05:00",
         });
         const response = await execution!.requestTool!(
-          "schedule.propose",
+          "schedule.create",
           {
             name: "Review invoices",
             prompt: "Remind the owner to review invoices.",
@@ -81,7 +81,9 @@ async function fixture(
           randomUUID(),
           signal,
         );
-        expect(response).toMatchObject({ status: "awaiting_confirmation" });
+        expect(response).toMatchObject({
+          schedule: { name: "Review invoices", enabled: true },
+        });
       }
       progress?.("Checking workspace");
       if (scheduled && mode === "slow")
@@ -346,7 +348,7 @@ it("fires through the Host API without tool access, sends only the named final r
   }
 });
 
-it("proposes a Telegram cron schedule, creates it once on owner confirmation, lists it, and delivers the due result", async () => {
+it("creates a Telegram cron schedule without confirmation, lists it, and delivers the due result", async () => {
   const f = await fixture("create-from-chat");
   try {
     f.schedules.setDefaultTimeZone("America/Argentina/Catamarca");
@@ -363,34 +365,18 @@ it("proposes a Telegram cron schedule, creates it once on owner confirmation, li
       },
     });
     await f.tasks.idle();
-    const preview = f.sent.find(({ markup }) => markup);
-    expect(preview?.text).toContain("Cron 0 9 * * MON");
-    expect(preview?.text).toContain("Next runs:");
-    expect(preview?.text).toContain("America/Argentina/Catamarca");
-    expect(preview?.text).toContain("Remind the owner to review invoices.");
-    const keyboard = preview?.markup as {
-      inline_keyboard: { text: string; callback_data: string }[][];
-    };
-    expect(keyboard.inline_keyboard[0]?.map(({ text }) => text)).toEqual([
-      "Confirm",
-      "Cancel",
-    ]);
-    const data = keyboard.inline_keyboard[0]![0]!.callback_data;
-    const confirm = (updateId: number, ownerId: number) =>
-      f.bot.handleUpdate({
-        update_id: updateId,
-        callback_query: {
-          id: String(updateId),
-          chat_instance: "owner-chat",
-          data,
-          from: { ...owner, id: ownerId },
-          message: { message_id: 2, date: 1, chat, text: preview!.text },
-        },
-      });
-    await confirm(2, 73);
-    expect(f.schedules.listByAgent("dev")).toHaveLength(0);
-    await confirm(3, 42);
-    await confirm(4, 42);
+    expect(f.sent.some(({ markup }) => markup)).toBe(false);
+    // Buttons left in chat from a previous release cannot create another schedule.
+    await f.bot.handleUpdate({
+      update_id: 2,
+      callback_query: {
+        id: "old-confirmation",
+        chat_instance: "owner-chat",
+        data: "sc:abcdefghijklmnop:y",
+        from: owner,
+        message: { message_id: 2, date: 1, chat, text: "Old proposal" },
+      },
+    });
     const [schedule] = f.schedules.listByAgent("dev");
     expect(f.schedules.listByAgent("dev")).toHaveLength(1);
     expect(schedule?.nextRunAt).toBe(Date.parse("2027-01-04T12:00:00Z"));
@@ -412,7 +398,12 @@ it("proposes a Telegram cron schedule, creates it once on owner confirmation, li
     expect(f.sent.at(-1)?.text).toBe(
       'Scheduled task "Review invoices":\n\nScheduled result',
     );
-    expect(f.submissions.at(-1)?.tools).toBeUndefined();
+    expect(f.submissions.at(-1)?.tools).toMatchObject({
+      operations: expect.arrayContaining([
+        "schedule.create",
+        "schedule.delete",
+      ]),
+    });
     await f.restart();
     expect(f.schedules.getDefaultTimeZone()).toBe(
       "America/Argentina/Catamarca",

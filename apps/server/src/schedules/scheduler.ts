@@ -174,16 +174,17 @@ export function createScheduler(deps: SchedulerDeps) {
       if (closed) return;
       const scheduledFor = schedule.nextRunAt!;
       try {
+        const once = schedule.cadence.kind === "once";
         let outcome: ScheduleRunOutcome;
         let origin: ScheduleOrigin | undefined;
-        if (now() - scheduledFor > MAX_LATENESS_MS) {
+        if (!once && now() - scheduledFor > MAX_LATENESS_MS) {
           outcome = "missed";
         } else {
           origin = await deps.admit(schedule);
           if (closed) return;
           // Slow admission must not turn an expired occurrence into a late task.
           outcome =
-            now() - scheduledFor > MAX_LATENESS_MS
+            !once && now() - scheduledFor > MAX_LATENESS_MS
               ? "missed"
               : !origin
                 ? "skipped_not_ready"
@@ -191,6 +192,7 @@ export function createScheduler(deps: SchedulerDeps) {
                   ? "skipped_overlap"
                   : "enqueued";
         }
+        if (once && outcome !== "enqueued") continue;
         const result = deps.store.fire(schedule, scheduledFor, outcome, origin);
         await dispatch(schedule, result);
       } catch {

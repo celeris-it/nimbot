@@ -315,23 +315,6 @@ export function createDiscordNotifications(
     ) {
       return send(task.agentId, "", { task, file, canSend });
     },
-    async sendScheduleProposal(
-      task: DiscordDestination,
-      text: string,
-      key: string,
-      canSend: () => boolean,
-    ) {
-      const buttons = [
-        { label: "Confirm", customId: `sc:${key}:y`, allow: true },
-        { label: "Cancel", customId: `sc:${key}:n`, allow: false },
-      ];
-      const result = await send(task.agentId, text, { task, buttons, canSend });
-      if (result.status !== "delivered" || !result.messageId)
-        throw new Error(
-          "Discord schedule proposal delivery could not be confirmed",
-        );
-      return result.messageId;
-    },
     async sendApproval(
       task: DiscordDestination,
       content: string,

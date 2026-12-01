@@ -65,9 +65,16 @@ export function isTaskToolAccess(
     operations.length > 0 &&
     operations.length <=
       32 +
-        [ATTACHMENT_OPERATION, "schedule.context", "schedule.propose"].filter(
-          (operation) => operations.includes(operation),
-        ).length &&
+        [
+          ATTACHMENT_OPERATION,
+          "schedule.context",
+          "schedule.create",
+          "schedule.list",
+          "schedule.get",
+          "schedule.update",
+          "schedule.delete",
+          "schedule.set_enabled",
+        ].filter((operation) => operations.includes(operation)).length &&
     operations.every(
       (id) => typeof id === "string" && /^[a-z][a-z0-9_.:-]{0,127}$/.test(id),
     ) &&
