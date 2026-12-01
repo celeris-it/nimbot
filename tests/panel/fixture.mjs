@@ -1,3 +1,4 @@
+import { openSkills } from "../../apps/server/dist/skills/skills.js";
 import { openMcpAttemptStore } from "../../apps/server/dist/mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "../../apps/server/dist/git/git-credentials.js";
 import { randomUUID } from "node:crypto";
@@ -136,6 +137,8 @@ function requireProviders(mutate = false) {
 }
 function reset() {
   nativeMode = false;
+  rmSync(join(stateDir, "skills"), { recursive: true, force: true });
+  rmSync(join(stateDir, "agents"), { recursive: true, force: true });
   for (const id of agents.keys()) schedules.removeByAgent(id);
   schedules.setDefaultTimeZone("UTC");
   for (const id of [null, ...registry.listIds()])
@@ -161,6 +164,19 @@ function reset() {
   });
 }
 reset();
+const skills = await openSkills(
+  stateDir,
+  (id) => agents.has(id),
+  async (_source, directory) => {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const folder = join(directory, ".agents/skills/repository-skill");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "SKILL.md"),
+      "---\nname: repository-skill\ndescription: Repository procedure.\n---\nUse this procedure.",
+    );
+  },
+);
 const fixtureHash = await hashPassword("panel-test-password");
 let fixtureAuthentication = createPanelAuthentication(stateDir, fixtureHash);
 await fixtureAuthentication.reload();
@@ -187,6 +203,7 @@ const panel = createPanel(
       return nativeMode ? "native" : "docker";
     },
     rules: registry.rules,
+    skills,
     processAction: async (id, action) => {
       const agent = agents.get(id);
       agent.processState = action === "stop" ? "stopped" : "running";
@@ -551,6 +568,7 @@ app.route("/", panel);
 const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 3199 });
 process.once("SIGTERM", () => {
   void scheduler.close();
+  void skills.close();
   server.close(() => {
     registry.close();
     schedules.close();

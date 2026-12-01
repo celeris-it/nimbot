@@ -11,6 +11,15 @@ export function openCodeEnvironment(): NodeJS.ProcessEnv {
   delete env.OPENCODE_AUTH_CONTENT;
   delete env.OPENCODE_PASSWORD;
   delete env.OPENCODE_SERVER_PASSWORD;
+  const sharedSkills = env.NIMBOT_SHARED_SKILLS_DIR;
+  if (sharedSkills && env.WORKSPACE) {
+    const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
+    config.skills = [
+      resolve(sharedSkills),
+      resolve(env.WORKSPACE, ".agents", "skills"),
+    ];
+    env.OPENCODE_CONFIG_CONTENT = JSON.stringify(config);
+  }
   const shared = env.NIMBOT_SHARED_ENGINE_DIR;
   if (shared) {
     env.OPENCODE_DB = resolve(shared, "opencode.db");

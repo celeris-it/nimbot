@@ -687,3 +687,40 @@ that task rather than executing it without a return route. Discord tasks at the
 head of the queue can run without a Telegram connection. A failed Telegram
 identity check leaves its saved work queued; restore a valid token and restart
 the server before expecting that work to resume.
+
+
+## Skills
+
+Use **Skills** in the main navigation for shared skills, or an agent’s **Skills** section for its own library. Shared skills are offered to every agent. An agent’s own definition takes precedence when the identifiers match; removing that definition makes the shared version available again. **Create agent copy** copies the complete shared package for customization.
+
+Each skill is a folder named with a portable identifier (lowercase letters, numbers and hyphens, up to 64 characters). Its `SKILL.md` starts with YAML frontmatter containing `name` and `description`, followed by the procedure:
+
+```markdown
+---
+name: prepare-report
+description: Prepare a report when the owner requests one.
+---
+
+Read references/report-format.md and use templates/report.md.
+```
+
+Use the file view to edit UTF-8 text or upload, download and remove supporting files. Binary files can be uploaded and downloaded. Each package must retain its `SKILL.md`. Scripts are stored with the skill; installing a skill does not execute its scripts or install their dependencies. Tools continue to use the existing approvals. The skill folder is the base for relative references. Rules remain the place for general instructions that apply to every task; skills supply procedures loaded when relevant.
+
+**Import skills** accepts a ZIP containing one or several skill folders, including repository wrapper folders. A ZIP with `SKILL.md` directly at its root uses its portable `name` as the identifier. Limits are 10 MiB per upload, 25 MiB extracted and 1,000 entries; the text editor supports files up to 1 MiB. Links, special files and paths outside the package are rejected. Select the prepared skills before installing. Replacing an existing skill requires confirmation and replaces its entire folder, including supporting files.
+
+For repository installation, enter `owner/repo`, an optionally pinned `owner/repo@ref`, or an HTTPS URL. Nimbot runs its bundled `skills` CLI version in a temporary directory and shows the discovered packages before publication. Sources must not contain URL credentials, query strings or fragments. Private HTTPS repositories use the shared **Git credentials** settings. Preparation has a five-minute timeout; imports expire after 30 minutes. Installation errors leave existing packages intact. No automatic upstream updates are performed.
+
+The filesystem is the source of truth:
+
+- Shared installation root: `$SERVER_STATE_DIR/skills`; skill folders live below `.agents/skills/`.
+- Agent installation root: `$SERVER_STATE_DIR/agents/<id>/workspace`; skill folders live below `.agents/skills/`.
+
+To install from a terminal, change to the chosen installation root and run:
+
+```sh
+npx skills@1.9.1 add owner/repo --agent opencode --copy --yes
+```
+
+The pnpm equivalent is `pnpm dlx skills@1.9.1 add owner/repo --agent opencode --copy --yes`. Use project scope, without `--global`. The CLI’s `--agent opencode` selects the engine format; the current directory determines the Nimbot destination. Review existing files before a manual CLI replacement, since the panel’s confirmation does not apply to external commands. Click **Refresh** to see manual installations. Invalid packages appear with a diagnostic. The panel manages these documented locations; other OpenCode-native discovery locations are outside its library view.
+
+Changes are available to the next task without restarting Nimbot. Existing conversation history may still contain instructions from an earlier skill version. Files remain within the installation’s persistent volume and backups. Backup operations stop in-progress imports and discard their temporary data. Removing an agent retains its workspace unless persistent-data deletion is explicitly selected. Skills share the installation’s existing trust domain: offering a skill to one agent does not prevent other agents with shell access from reading it.

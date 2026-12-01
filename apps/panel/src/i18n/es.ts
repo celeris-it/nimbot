@@ -1,4 +1,77 @@
 export const spanish = {
+  Download: "Descargar",
+  Close: "Cerrar",
+  Skills: "Skills",
+  "Create skill": "Crear skill",
+  "Import skills": "Importar skills",
+  "Agent skills": "Skills del agente",
+  "Shared skills": "Skills compartidas",
+  "No skills yet.": "Todavía no hay skills.",
+  "Install from repository": "Instalar desde repositorio",
+  "Repository or HTTPS URL": "Repositorio o URL HTTPS",
+  "Prepare repository": "Preparar repositorio",
+  "Upload ZIP": "Subir ZIP",
+  "ZIP file": "Archivo ZIP",
+  "Prepare ZIP": "Preparar ZIP",
+  "Select skills": "Seleccionar skills",
+  "Install selected skills": "Instalar skills seleccionadas",
+  "Back to skills": "Volver a skills",
+  "Create agent copy": "Crear copia para el agente",
+  "Remove skill": "Eliminar skill",
+  "View files": "Ver archivos",
+  "Edit skill file": "Editar archivo de la skill",
+  "File content": "Contenido del archivo",
+  "Save file": "Guardar archivo",
+  "Upload skill file": "Subir archivo de la skill",
+  "Relative file path": "Ruta relativa del archivo",
+  "File to upload": "Archivo para subir",
+  "Upload file": "Subir archivo",
+  "Remove file {0}": "Eliminar archivo {0}",
+  "Remove file “{0}”?": "¿Eliminar el archivo «{0}»?",
+  "Replace file “{0}”?": "¿Reemplazar el archivo «{0}»?",
+  "Remove skill “{0}” and its files?":
+    "¿Eliminar la skill «{0}» y sus archivos?",
+  "Replace these skills and all their files: {0}?":
+    "¿Reemplazar estas skills y todos sus archivos: {0}?",
+  "This agent uses shared skills and its own skills. Its own definition takes precedence when identifiers match.":
+    "Este agente usa skills compartidas y propias. La propia tiene prioridad cuando coinciden los identificadores.",
+  "Shared skills are available to every agent. Skills are loaded when needed, starting with the next task.":
+    "Las skills compartidas están disponibles para todos los agentes. Se cargan cuando hacen falta, a partir de la próxima tarea.",
+  "A skill contains SKILL.md and optional scripts, templates and references. It uses the installation’s existing tool approvals and trust model.":
+    "Una skill contiene SKILL.md y puede incluir scripts, plantillas y referencias. Usa las aprobaciones de herramientas y el modelo de confianza existentes en la instalación.",
+  "Could not update skills. Refresh and try again.":
+    "No se pudieron actualizar las skills. Actualizá la lista y volvé a intentar.",
+  "Skills updated. Changes are available from the next task.":
+    "Skills actualizadas. Los cambios estarán disponibles a partir de la próxima tarea.",
+  "Use lowercase letters, numbers and hyphens, for example prepare-report.":
+    "Usá letras minúsculas, números y guiones, por ejemplo prepare-report.",
+  "Uploads: 10 MiB compressed, 25 MiB extracted and 1000 files. Existing skills are replaced only after confirmation.":
+    "Límites: 10 MiB comprimidos, 25 MiB extraídos y 1000 archivos. Las skills existentes se reemplazan solo con confirmación.",
+  "For example vercel-labs/agent-skills. Nimbot prepares the available skills before you choose what to install.":
+    "Por ejemplo vercel-labs/agent-skills. Nimbot prepara las skills disponibles antes de que elijas cuáles instalar.",
+  "Preparing skills… This can take up to five minutes.":
+    "Preparando skills… Puede tardar hasta cinco minutos.",
+  "Will replace an existing skill": "Reemplazará una skill existente",
+  "Shared skill. Create an agent copy to customize it.":
+    "Skill compartida. Creá una copia para el agente si querés personalizarla.",
+  "This file is binary. Download it to view its contents.":
+    "Este archivo es binario. Descargalo para ver su contenido.",
+  "For example scripts/report.py or references/guide.md. Uploads are limited to 10 MiB.":
+    "Por ejemplo scripts/report.py o references/guide.md. Cada archivo puede ocupar hasta 10 MiB.",
+  "Replaced by this agent’s own skill":
+    "Reemplazada por la skill propia de este agente",
+  "Invalid skill package. Use a portable identifier and a SKILL.md with name and description. Check file paths and avoid links.":
+    "Paquete de skill inválido. Usá un identificador portable y un SKILL.md con name y description. Revisá las rutas y evitá enlaces.",
+  "The skill, file or import is unavailable. Refresh the list and try again.":
+    "La skill, el archivo o la importación no están disponibles. Actualizá la lista y volvé a intentar.",
+  "A skill already exists or another import is in progress. Refresh and confirm replacements before retrying.":
+    "Ya existe una skill o hay otra importación en curso. Actualizá y confirmá los reemplazos antes de reintentar.",
+  "Skill limits exceeded: 10 MiB per upload, 25 MiB per package, 1000 files and 1 MiB per text editor.":
+    "Se superaron los límites: 10 MiB por carga, 25 MiB por paquete, 1000 archivos y 1 MiB por editor de texto.",
+  "Could not prepare the skills. Check the source, Git credentials and network connection. The installer has a five-minute timeout.":
+    "No se pudieron preparar las skills. Revisá el origen, las credenciales Git y la conexión de red. El instalador tiene un límite de cinco minutos.",
+  "Skills are unavailable. Check storage permissions and refresh before retrying.":
+    "Las skills no están disponibles. Revisá los permisos de almacenamiento y actualizá antes de reintentar.",
   "MCP startup": "Inicio del MCP",
   "MCP process exit": "Salida del proceso MCP",
   "MCP starting": "MCP iniciando",

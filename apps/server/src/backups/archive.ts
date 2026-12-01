@@ -75,7 +75,11 @@ async function inventory(
   let total = 0;
   async function visit(parent: string) {
     for (const name of (await readdir(join(directory, parent))).sort()) {
-      if (!parent && name === BACKUP_DIRECTORY) continue;
+      if (
+        !parent &&
+        (name === BACKUP_DIRECTORY || name === ".nimbot-skills-tmp")
+      )
+        continue;
       const path = parent ? `${parent}/${name}` : name;
       if (
         path === "panel-auth/setup-token" ||

@@ -1,4 +1,16 @@
 export const panelErrorMessages = {
+  skills_invalid:
+    "Invalid skill package. Use a portable identifier and a SKILL.md with name and description. Check file paths and avoid links.",
+  skills_missing:
+    "The skill, file or import is unavailable. Refresh the list and try again.",
+  skills_conflict:
+    "A skill already exists or another import is in progress. Refresh and confirm replacements before retrying.",
+  skills_limit:
+    "Skill limits exceeded: 10 MiB per upload, 25 MiB per package, 1000 files and 1 MiB per text editor.",
+  skills_install_failed:
+    "Could not prepare the skills. Check the source, Git credentials and network connection. The installer has a five-minute timeout.",
+  skills_unavailable:
+    "Skills are unavailable. Check storage permissions and refresh before retrying.",
   git_credentials_invalid:
     "Enter a valid server, authentication username and token.",
   git_credentials_changed:

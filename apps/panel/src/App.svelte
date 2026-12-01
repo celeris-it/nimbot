@@ -58,6 +58,7 @@
   import { configurationOptions } from "./option-search.js";
   import AgentNavigation from "./AgentNavigation.svelte";
   import Rules from "./Rules.svelte";
+  import Skills from "./Skills.svelte";
   import ProviderSettings from "./ProviderSettings.svelte";
   import AgentUsageView from "./AgentUsage.svelte";
   import type {
@@ -165,7 +166,7 @@
   let inFlight = false;
   let route = $derived(
     path.match(
-      /^\/agents\/([^/]+)\/(setup|channels|settings|rules|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
+      /^\/agents\/([^/]+)\/(setup|channels|settings|rules|skills|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
     ),
   );
   let mcpRoute = $derived(path.match(/^\/mcp(?:\/([^/]+))?$/));
@@ -195,6 +196,12 @@
           label: $messages("MCP catalog"),
           icon: "plug",
           available: session?.capabilities.mcp,
+        },
+        {
+          href: "/skills",
+          label: $messages("Skills"),
+          icon: "notebook",
+          available: session?.capabilities.skills,
         },
         {
           href: "/rules",
@@ -235,6 +242,12 @@
           label: $messages("Rules"),
           icon: "check",
           hidden: !session?.capabilities.rules,
+        },
+        {
+          view: "skills",
+          label: $messages("Skills"),
+          icon: "notebook",
+          hidden: !session?.capabilities.skills,
         },
         { view: "memory", label: $messages("Memory"), icon: "notebook" },
         { view: "approvals", label: $messages("Approvals"), icon: "shield" },
@@ -343,10 +356,13 @@
                                           ? $messages("Restart agent")
                                           : route?.[2] === "process/stop"
                                             ? $messages("Stop agent")
-                                            : path === "/rules" ||
-                                                route?.[2] === "rules"
-                                              ? $messages("Rules")
-                                              : $messages("Agent setup"),
+                                            : path === "/skills" ||
+                                                route?.[2] === "skills"
+                                              ? $messages("Skills")
+                                              : path === "/rules" ||
+                                                  route?.[2] === "rules"
+                                                ? $messages("Rules")
+                                                : $messages("Agent setup"),
   );
   let viewLabel = $derived(
     path === "/settings"
@@ -503,6 +519,7 @@
         status = await request<PanelStatus>("/api/status", {
           signal: current.signal,
         });
+      else if (path === "/skills") missing = !session.capabilities.skills;
       else if (path === "/rules") missing = !session.capabilities.rules;
       else if (path === "/settings") {
         if (session.capabilities.scheduleSettings) {
@@ -684,6 +701,7 @@
           );
         missing =
           (view === "rules" && !session.capabilities.rules) ||
+          (view === "skills" && !session.capabilities.skills) ||
           (view === "settings" && !agent.capabilities.edit) ||
           (view === "token" && !agent.capabilities.replaceToken) ||
           (view === "delete" && !agent.capabilities.delete) ||
@@ -1607,6 +1625,8 @@
           canCreate={session?.capabilities.createAgent ?? false}
           refresh={() => load()}
         />
+      {:else if path === "/skills"}
+        <Skills expireSession={expired} />
       {:else if path === "/rules"}
         <Rules expireSession={expired} />
       {:else if path === "/settings"}
@@ -1886,6 +1906,11 @@
               {syncAvatar}
               {connectTelegram}
               refresh={() => load()}
+            />{/key}
+        {:else if route[2] === "skills"}
+          {#key agent.id}<Skills
+              agentId={agent.id}
+              expireSession={expired}
             />{/key}
         {:else if route[2] === "rules"}
           {#key agent.id}

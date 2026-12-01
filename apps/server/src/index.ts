@@ -1,3 +1,4 @@
+import { openSkills } from "./skills/skills.js";
 import { createMcpSessions } from "./mcp/mcp-sessions.js";
 import { openMcpAttemptStore } from "./mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "./git/git-credentials.js";
@@ -115,6 +116,7 @@ async function openRuntime(
   let botSecrets;
   let discordSecrets;
   let gitCredentials;
+  let skills: Awaited<ReturnType<typeof openSkills>> | undefined;
   let mcpCatalog;
   let mcpHistory;
   let mcpCredentials;
@@ -124,6 +126,7 @@ async function openRuntime(
     statePath = resolve(stateDir, "server.sqlite");
     prepareStateSchema(statePath, "server-process");
     registry = openAgentRegistry(statePath);
+    skills = await openSkills(stateDir, (id) => !!registry.get(id));
     sharedEngine = await prepareSharedEngine(stateDir, registry.listIds());
     {
       processStore = openAgentProcessStore(statePath);
@@ -169,6 +172,7 @@ async function openRuntime(
     // Grants that no longer qualify (changed owner, removed agent) do not survive a restart.
     agentGrants.prune();
   } catch (error) {
+    await skills?.close();
     gitCredentials?.close();
     mcpCatalog?.close();
     mcpHistory?.close();
@@ -593,6 +597,7 @@ async function openRuntime(
         gitCredentials,
         deploymentMode: serverMode.mode,
         rules: registry.rules,
+        skills,
         loadAvatar: avatars.get,
         async refreshAvatar(id) {
           const jobs: Promise<void>[] = [];
@@ -773,6 +778,7 @@ async function openRuntime(
       const tasksStopped = taskServices.close();
       closing = (async () => {
         const results = await Promise.allSettled([
+          skills?.close(),
           scheduler.close(),
           registeredDiscord.close(),
           registeredBots?.close(),
@@ -818,7 +824,10 @@ async function openRuntime(
     return { panel, close: closeRuntime, start };
   } catch (error) {
     if (closeRuntime) await closeRuntime();
-    else closeStores();
+    else {
+      await skills?.close();
+      closeStores();
+    }
     throw error;
   }
 }

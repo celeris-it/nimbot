@@ -10,7 +10,7 @@ Thanks for helping. Nimbot is released under the [Apache License 2.0](LICENSE); 
 
 ## Setup
 
-Use Node.js 22.13 or newer and the pnpm version pinned in `package.json`. Install Docker to run the container tests.
+Use Node.js 22.20 or newer and the pnpm version pinned in `package.json`. Install Docker to run the container tests.
 
 ```sh
 pnpm install

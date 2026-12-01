@@ -1,3 +1,4 @@
+import { createSkillsPanel } from "../skills/skills-panel.js";
 import { createGitPanel } from "../git/git-panel.js";
 import type { GitCredentials } from "../git/git-credentials.js";
 import { describePanelError, panelError } from "./panel-errors.js";
@@ -188,6 +189,7 @@ export interface PanelDeps {
     | undefined;
   agentSettings?: RegisteredAgentSettings;
   rules?: ReturnType<typeof agentRules>;
+  skills?: import("../skills/skills.js").Skills;
   listAgentIds?: () => string[];
   loadAvatar?: (id: string) => Promise<Buffer | undefined>;
   /** Re-applies the saved avatar to the agent's connected bots, replacing their current photos. */
@@ -344,7 +346,11 @@ export function createPanel(
   });
   app.use("*", (c, next) => {
     // Uploads count bytes while streaming to disk. bodyLimit buffers chunked bodies.
-    if (c.req.path === "/api/backups/upload" && c.req.method === "POST")
+    if (
+      (c.req.path === "/api/backups/upload" && c.req.method === "POST") ||
+      (deps.skills &&
+        /^\/api\/(?:agents\/[^/]+\/)?skills(?:\/|$)/.test(c.req.path))
+    )
       return next();
     return bodyLimit({
       maxSize: /^\/api\/mcp\/[^/]+$/.test(c.req.path) ? 1024 * 1024 : 65536,
@@ -505,6 +511,7 @@ export function createPanel(
         ...(deps.gitCredentials ? { gitCredentials: true } : {}),
         ...(deps.schedules ? { scheduleSettings: true } : {}),
         ...(deps.rules ? { rules: true } : {}),
+        ...(deps.skills ? { skills: true } : {}),
         ...(deps.executions ? { executions: true } : {}),
         ...(deps.backups ? { backups: true } : {}),
       },
@@ -518,6 +525,11 @@ export function createPanel(
       : c.redirect("/login", 303);
   };
   app.post("/logout", signOut);
+  if (deps.skills)
+    app.route(
+      "/api",
+      createSkillsPanel(deps.skills, (id) => !!getAgentSetup?.(id)),
+    );
   app.post("/api/logout", signOut);
   if (deps.backups) {
     const backups = deps.backups;
@@ -1421,6 +1433,7 @@ export function createPanel(
   }
   app.get("/settings", entry);
   if (deps.rules) app.get("/rules", entry);
+  if (deps.skills) app.get("/skills", entry);
   if (deps.mcp) {
     app.get("/mcp", entry);
     app.get("/mcp/:definitionId", entry);
@@ -1440,6 +1453,7 @@ export function createPanel(
     "schedules",
     "settings",
     "rules",
+    "skills",
     "token",
     "process/stop",
     "process/restart",
@@ -1458,6 +1472,7 @@ export function createPanel(
         (suffix === "executions" && !deps.executions) ||
         (suffix === "mcp" && !deps.mcp) ||
         (suffix === "rules" && !deps.rules) ||
+        (suffix === "skills" && !deps.skills) ||
         (suffix === "settings" && !agentSettings?.get(id)) ||
         (suffix === "token" &&
           (!agentSettings?.get(id) || !agentSettings.saveToken)) ||

@@ -72,6 +72,12 @@ export async function prepareAgentProcess(options: {
     XDG_STATE_HOME: directories.state,
     TMPDIR: directories.temporary,
     WORKSPACE: directories.workspace,
+    NIMBOT_SHARED_SKILLS_DIR: resolve(
+      options.dataDirectory,
+      "skills",
+      ".agents",
+      "skills",
+    ),
     AGENT_STATE_DIR: directories.tasks,
     AGENT_BROWSER_PROFILE_DIR: directories.browser,
     AGENT_HOST_BIND_ADDRESS: "127.0.0.1",

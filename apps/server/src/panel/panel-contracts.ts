@@ -103,6 +103,7 @@ export interface PanelSession {
     gitCredentials?: boolean;
     scheduleSettings?: boolean;
     rules?: boolean;
+    skills?: boolean;
     executions?: boolean;
     backups?: boolean;
   };

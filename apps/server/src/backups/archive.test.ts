@@ -376,3 +376,24 @@ it("backs up the panel password hash but excludes activation tokens and unfinish
     (await stat(join(staging, "data/panel-auth/password-hash"))).mode & 0o777,
   ).toBe(0o600);
 });
+
+it("includes both skill libraries while excluding unfinished skill imports", async () => {
+  const { state, archive, staging } = await fixture();
+  const shared = "skills/.agents/skills/report/SKILL.md";
+  const own = "agents/one/workspace/.agents/skills/report/SKILL.md";
+  for (const path of [
+    shared,
+    own,
+    ".nimbot-skills-tmp/import-one/partial.txt",
+  ]) {
+    await mkdir(dirname(join(state, path)), { recursive: true });
+    await writeFile(join(state, path), path);
+  }
+  const manifest = await createArchive(state, archive, "build-one", 1024 ** 2);
+  expect(
+    manifest.files.some((entry) => entry.path.startsWith(".nimbot-skills-tmp")),
+  ).toBe(false);
+  await validateArchive(archive, staging, "build-one", 1024 ** 2);
+  for (const path of [shared, own])
+    expect(await readFile(join(staging, "data", path), "utf8")).toBe(path);
+});
