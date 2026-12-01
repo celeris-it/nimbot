@@ -27,7 +27,7 @@ See the [first-agent setup guide](docs/INSTALL.md#create-your-first-agent) for s
 - Inspect persistent MCP history from each integration: connection tests, discovery and tool execution share an attempt reference with logs and model diagnostics. History retains seven days and at most 5,000 attempts globally, including when logging is disabled.
 - Connect HTTPS and local `npx`, `pnpm dlx`, or `uvx` MCP tools. Local integrations start in the background when enabled and at application startup, and share one persistent process across authorized agents. Monitor readiness and bounded restart attempts in the panel, configure shared credentials or public and private environment variables, and manage per-agent access. Successful setup and connection tests save and enable new compatible tools automatically; individual tools can be disabled afterward. Enabled tools run without chat approval by default, including writes. Agents can also hand off work to other agents with owner approval. [Application tools](docs/ARCHITECTURE.md#application-tools)
 
-- Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents. [Git credentials](docs/OPERATIONS.md#git-credentials)
+- Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents and local MCP integrations that invoke Git over HTTPS. [Git credentials](docs/OPERATIONS.md#git-credentials)
 
 ## Panel language
 

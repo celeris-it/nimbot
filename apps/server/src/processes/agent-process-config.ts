@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { gitCredentialEnvironment } from "../git/git-environment.js";
 
 /** Filesystem layout for subprocess-managed agents; removal retains this tree. */
 export function agentProcessDirectories(
@@ -62,31 +62,10 @@ export async function prepareAgentProcess(options: {
       mkdir(directory, { recursive: true, mode: 0o700 }),
     ),
   );
-  const helper = fileURLToPath(
-    new URL(
-      "../../../agent-host/dist/git-credential-helper.js",
-      import.meta.url,
-    ),
-  );
-  const shellQuote = (value: string) =>
-    "'" + value.replaceAll("'", "'\\''") + "'";
-  const helperCommand =
-    "!" +
-    [
-      process.execPath,
-      "--disable-warning=ExperimentalWarning",
-      helper,
-      resolve(options.dataDirectory),
-    ]
-      .map(shellQuote)
-      .join(" ");
   const env: NodeJS.ProcessEnv = {
     PATH: options.executablePath,
     HOME: directories.home,
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "credential.helper",
-    GIT_CONFIG_VALUE_0: helperCommand,
-    GIT_TERMINAL_PROMPT: "0",
+    ...gitCredentialEnvironment(options.dataDirectory),
     XDG_DATA_HOME: directories.data,
     XDG_CONFIG_HOME: directories.config,
     XDG_CACHE_HOME: directories.cache,

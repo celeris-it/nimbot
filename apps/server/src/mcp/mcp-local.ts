@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { McpProcessDiagnostic } from "./mcp-diagnostics.js";
 import { log } from "../logger.js";
+import { gitCredentialEnvironment } from "../git/git-environment.js";
 import type { McpLocalCommand } from "./mcp-catalog.js";
 
 export interface McpLocalTarget extends McpLocalCommand {
@@ -92,6 +93,7 @@ export function createMcpLocalRuntime(
         env: {
           NIMBOT_MCP_ENV: JSON.stringify({
             ...environment,
+            ...gitCredentialEnvironment(stateDir),
             ...directories,
             PATH: path,
             ...(target.launcher === "npx"

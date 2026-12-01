@@ -207,9 +207,13 @@ private `git-secrets/` files. Saves use transactional metadata changes and clean
 of unreferenced secret files. Backups preserve both.
 
 The Server configures a Node.js Git credential helper in the explicit environment
-of each Agent Host. Git invokes the helper inside the Host, where it reads current
-credentials for the requested HTTPS authority. Replacements and disabling take
-effect on the next credential request. The Server executes no agent Git commands.
+of each Agent Host and local MCP launcher. Git invokes the helper in the child
+process, where it reads current credentials for the requested HTTPS authority.
+Replacements and disabling take effect on the next credential request. The Server
+executes no agent Git commands. Local MCP package installations and Git operations
+share these credentials for HTTPS Git requests; direct HTTP API and archive
+downloads do not use the helper. Managed helper environment variables
+take precedence over custom integration variables.
 This follows the installation's shared trust model and preserves other Git
 configuration, including existing credential helpers.
 

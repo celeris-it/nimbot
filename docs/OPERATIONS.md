@@ -323,8 +323,14 @@ its edit form. Leave the token field empty when editing to retain the saved toke
 Agents can then run `git clone https://SERVER/OWNER/REPOSITORY.git` in their
 workspace. Fetch, pull and push use the same credentials, subject to provider
 permissions. Nimbot configures its Git credential helper in every Agent Host's
-minimal environment. The helper runs inside the Host and reads the current
-credential for the exact HTTPS server, including an explicitly configured port.
+minimal environment and in local MCP launcher environments (`npx`, `pnpm dlx`,
+and `uvx`). Local integrations automatically use the same credentials when
+installing Git packages or running Git over HTTPS. Direct HTTP downloads, including
+GitHub API or archive downloads, do not use the Git helper. Nimbot manages the
+helper configuration and disables interactive Git prompts; these settings take
+precedence over custom integration variables with the same names.
+The helper runs in the child process and reads the current credential for the
+exact HTTPS server, including an explicitly configured port.
 Existing Git settings and credential helpers are preserved. Git may use a
 credential already supplied by another configured helper before consulting Nimbot.
 Commit author name and email remain ordinary Git configuration.
