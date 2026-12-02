@@ -34,17 +34,23 @@
   let sending = $state(false);
   let deciding = $state("");
   let error = $state<unknown>();
+  let sendError = $state<unknown>();
+  let atBottom = $state(true);
   let announcement = $state("");
   let controller: AbortController | undefined;
   let version = 0;
   let loadedOlder = false;
   let refreshing = false;
   const errorText = $derived(
-    error instanceof ApiError
-      ? error.display($messages)
-      : error
-        ? $messages("Could not load chat. Try again.")
-        : "",
+    sendError instanceof ApiError
+      ? sendError.display($messages)
+      : sendError
+        ? $messages("Could not send message. Your draft is saved. Try again.")
+        : error instanceof ApiError
+          ? error.display($messages)
+          : error
+            ? $messages("Could not load chat. Try again.")
+            : "",
   );
   const statuses = $derived({
     queued: $messages("Queued"),
@@ -84,6 +90,8 @@
       loadedOlder = false;
       exchanges = [];
       approvals = [];
+      error = undefined;
+      sendError = undefined;
       before = null;
       available = false;
     }
@@ -93,11 +101,6 @@
     controller = current;
     refreshing = true;
     if (reset || older) loading = true;
-    const previousHeight = transcript?.scrollHeight ?? 0;
-    const previousTop = transcript?.scrollTop ?? 0;
-    const nearBottom =
-      !transcript ||
-      previousHeight - previousTop - transcript.clientHeight < 80;
     const cursor =
       older && before ? `?before=${encodeURIComponent(before)}` : "";
     try {
@@ -107,6 +110,12 @@
       );
       if (current.signal.aborted || attempt !== version || id !== selected)
         return;
+      // Read after the request: the user may have scrolled while it was pending.
+      const previousHeight = transcript?.scrollHeight ?? 0;
+      const previousTop = transcript?.scrollTop ?? 0;
+      const nearBottom =
+        !transcript ||
+        previousHeight - previousTop - transcript.clientHeight < 80;
       const previous = new Map(exchanges.map((item) => [item.id, item]));
       if (older) {
         exchanges = [
@@ -166,6 +175,7 @@
     retries[id] = retry;
     sending = true;
     error = undefined;
+    sendError = undefined;
     try {
       await post(
         `/api/agents/${encodeURIComponent(id)}/chat`,
@@ -179,7 +189,7 @@
       }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onExpired();
-      else if (id === selected) error = cause;
+      else if (id === selected) sendError = cause;
     } finally {
       sending = false;
     }
@@ -280,25 +290,15 @@
 >
   <div class="flex min-h-0 flex-1 flex-col">
     <header
-      class="flex items-center justify-between gap-3 border-b border-base-300 p-4"
+      class="flex shrink-0 items-center gap-3 border-b border-base-300 p-4"
     >
-      <h2 id="agent-chat-title" class="text-lg font-semibold">
+      <h2 id="agent-chat-title" class="sr-only">
         {$messages("Chat with agents")}
       </h2>
-      <button
-        type="button"
-        class="btn btn-circle"
-        aria-label={$messages("Close chat")}
-        onclick={() => close()}><Icon name="close" /></button
-      >
-    </header>
-    <div class="px-4 pt-3">
-      <label for="chat-agent" class="mb-1 block text-sm"
-        >{$messages("Agent")}</label
-      >
+      <label for="chat-agent" class="sr-only">{$messages("Agent")}</label>
       <select
         id="chat-agent"
-        class="select w-full"
+        class="select min-w-0 flex-1"
         bind:value={selected}
         onchange={() => void load(true)}
         disabled={!agents.length}
@@ -307,7 +307,13 @@
             >{agent.name}</option
           >{/each}
       </select>
-    </div>
+      <button
+        type="button"
+        class="btn btn-circle"
+        aria-label={$messages("Close chat")}
+        onclick={() => close()}><Icon name="close" /></button
+      >
+    </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus and scroll the transcript.) -->
     <div
       bind:this={transcript}
@@ -315,6 +321,13 @@
       role="region"
       aria-label={$messages("Conversation")}
       tabindex="0"
+      onscroll={() => {
+        atBottom =
+          transcript.scrollHeight -
+            transcript.scrollTop -
+            transcript.clientHeight <
+          80;
+      }}
     >
       {#if !agents.length}<p>
           {$messages("Create an agent to start chatting.")}
@@ -390,8 +403,18 @@
         {/each}
       {/if}
     </div>
+    {#if !atBottom && exchanges.length}
+      <button
+        type="button"
+        class="btn mx-4 mb-2 shrink-0"
+        onclick={() => {
+          transcript.scrollTop = transcript.scrollHeight;
+          transcript.focus({ preventScroll: true });
+        }}>{$messages("Jump to latest messages")}</button
+      >
+    {/if}
     {#if approvals.length}
-      <div
+      <section
         class="max-h-48 shrink-0 overflow-y-auto border-t border-base-300 p-3"
         aria-label={$messages("Approvals")}
       >
@@ -417,7 +440,7 @@
             </div>
           </div>
         {/each}
-      </div>
+      </section>
     {/if}
     <form
       class="shrink-0 border-t border-base-300 p-3"
@@ -427,9 +450,15 @@
       }}
     >
       {#if errorText}<div role="alert" class="alert mb-2 block">
-          <p>{errorText}</p>
-          <button type="button" class="btn mt-2" onclick={() => void load()}
-            >{$messages("Retry")}</button
+          <p id="chat-error">{errorText}</p>
+          <button
+            type="button"
+            class="btn mt-2"
+            disabled={sending}
+            onclick={() => (sendError ? void send() : void load())}
+            >{sendError
+              ? $messages("Retry sending")
+              : $messages("Retry")}</button
           >
         </div>{/if}
       {#if selected && !available && !loading}<p
@@ -441,6 +470,9 @@
       <label for="chat-message" class="mb-1 block text-sm"
         >{$messages("Message")}</label
       >
+      <p id="chat-hint" class="mb-2 text-xs">
+        {$messages("Enter to send · Shift+Enter for a new line")}
+      </p>
       <div class="flex items-end gap-2">
         <textarea
           bind:this={composer}
@@ -451,7 +483,7 @@
           value={drafts[selected] ?? ""}
           oninput={(event) => (drafts[selected] = event.currentTarget.value)}
           disabled={!selected}
-          aria-describedby="chat-hint"
+          aria-describedby={sendError ? "chat-hint chat-error" : "chat-hint"}
           onkeydown={(event) => {
             if (
               event.key === "Enter" &&
@@ -473,9 +505,6 @@
             ></span>{:else}<Icon name="send" />{/if}</button
         >
       </div>
-      <p id="chat-hint" class="mt-1 text-xs">
-        {$messages("Enter to send · Shift+Enter for a new line")}
-      </p>
     </form>
     <p class="sr-only" role="status">{announcement}</p>
   </div>

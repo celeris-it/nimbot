@@ -22,6 +22,10 @@ export const spanish = {
     "No se pudo cargar el chat. Intentá de nuevo.",
   "Chat updated.": "Chat actualizado.",
   "Message queued.": "Mensaje en cola.",
+  "Could not send message. Your draft is saved. Try again.":
+    "No se pudo enviar el mensaje. Tu borrador está guardado. Intentá de nuevo.",
+  "Retry sending": "Reintentar envío",
+  "Jump to latest messages": "Ir a los últimos mensajes",
   "Invalid chat history cursor.":
     "El cursor del historial de chat no es válido.",
   "Enter a message between 1 and 16000 characters.":
