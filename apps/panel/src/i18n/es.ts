@@ -1,4 +1,41 @@
 export const spanish = {
+  Approve: "Aprobar",
+  "Chat with agents": "Chatear con agentes",
+  "Close chat": "Cerrar chat",
+  Conversation: "Conversación",
+  "Create an agent to start chatting.":
+    "Creá un agente para empezar a chatear.",
+  "Loading chat…": "Cargando chat…",
+  "Load older messages": "Cargar mensajes anteriores",
+  "Send a message to start the conversation.":
+    "Enviá un mensaje para iniciar la conversación.",
+  You: "Vos",
+  Web: "Web",
+  "[Attachment]": "[Archivo adjunto]",
+  "Saved response is unavailable.": "La respuesta guardada no está disponible.",
+  "Start the agent to send messages.": "Iniciá el agente para enviar mensajes.",
+  Message: "Mensaje",
+  "Send message": "Enviar mensaje",
+  "Enter to send · Shift+Enter for a new line":
+    "Enter para enviar · Shift+Enter para un salto de línea",
+  "Could not load chat. Try again.":
+    "No se pudo cargar el chat. Intentá de nuevo.",
+  "Chat updated.": "Chat actualizado.",
+  "Message queued.": "Mensaje en cola.",
+  "Invalid chat history cursor.":
+    "El cursor del historial de chat no es válido.",
+  "Enter a message between 1 and 16000 characters.":
+    "Ingresá un mensaje de entre 1 y 16000 caracteres.",
+  "Chat is unavailable. Start the agent and check its provider configuration.":
+    "El chat no está disponible. Iniciá el agente y revisá la configuración del proveedor.",
+  "This message request was already used for different text.":
+    "Esta solicitud de mensaje ya se usó con un texto diferente.",
+  "Choose Approve or Deny.": "Elegí Aprobar o Denegar.",
+  "This approval has expired or was already answered.":
+    "Esta aprobación venció o ya fue respondida.",
+  "The task finished without a text response.":
+    "La tarea terminó sin una respuesta de texto.",
+
   Download: "Descargar",
   Close: "Cerrar",
   Skills: "Skills",

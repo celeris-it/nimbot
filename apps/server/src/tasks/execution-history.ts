@@ -19,8 +19,8 @@ export function notificationDelivery(
 export interface ExecutionEntry {
   id: string;
   status: TaskStatus;
-  origin: "telegram" | "discord" | "schedule" | "webhook" | "delegated";
-  channel: "telegram" | "discord" | null;
+  origin: "telegram" | "discord" | "web" | "schedule" | "webhook" | "delegated";
+  channel: "telegram" | "discord" | "web" | null;
   scheduleName: string | null;
   createdAt: number;
   startedAt: number | null;
@@ -99,11 +99,11 @@ export function createExecutionHistory(store: TaskStore, stateDir: string) {
       const response =
         detail.finishedAt === null
           ? null
-          : hostTaskId
-            ? readHostResponse(stateDir, agentId, taskId, hostTaskId)
-            : responseText === null
-              ? null
-              : { text: responseText, partial: false };
+          : responseText !== null
+            ? { text: responseText, partial: false }
+            : hostTaskId
+              ? readHostResponse(stateDir, agentId, taskId, hostTaskId)
+              : null;
       return { ...detail, response };
     },
   };

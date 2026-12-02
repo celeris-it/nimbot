@@ -1,5 +1,8 @@
 import type { McpToolDiagnostic } from "../mcp/mcp-diagnostics.js";
-import { taskExecutionSchema } from "../../../../scripts/state-schema.mjs";
+import {
+  taskExecutionSchema,
+  webChatSchema,
+} from "../../../../scripts/state-schema.mjs";
 import type {
   DeliveryOutcome,
   ExecutionEntry,
@@ -56,7 +59,15 @@ export interface DiscordQueuedTask extends DiscordDestination {
   scheduleName?: string;
   scheduledFor?: number;
 }
+export interface WebQueuedTask {
+  id: string;
+  agentId: string;
+  prompt: string;
+  origin: { platform: "web"; agentId: string };
+}
+
 export type ChatTask = (
+  | WebQueuedTask
   | DiscordQueuedTask
   | (QueuedTask & {
       origin: { platform: "telegram"; botId: number; chatId: number };
@@ -217,7 +228,7 @@ function executionEntry(row: Record<string, unknown>): ExecutionEntry {
   const channel =
     row.platform === "delegated"
       ? null
-      : (row.platform as "telegram" | "discord");
+      : (row.platform as "telegram" | "discord" | "web");
   return {
     id: String(row.id),
     status,
@@ -245,7 +256,7 @@ function executionEntry(row: Record<string, unknown>): ExecutionEntry {
   };
 }
 
-/** Chat results stay on the Host; bounded delegation results are retained here. Bot tokens never enter this database. */
+/** Tasks and bounded chat/delegation results are durable. Bot tokens never enter this database. */
 export function openTaskStore(path: string) {
   const db = new DatabaseSync(path);
   try {
@@ -255,7 +266,7 @@ export function openTaskStore(path: string) {
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE,
       agent_id TEXT NOT NULL,
-      platform TEXT NOT NULL DEFAULT 'telegram' CHECK(platform IN ('telegram', 'discord', 'delegated')),
+      platform TEXT NOT NULL DEFAULT 'telegram' CHECK(platform IN ('telegram', 'discord', 'web', 'delegated')),
       bot_id INTEGER,
       chat_id INTEGER,
       discord_bot_id TEXT,
@@ -263,6 +274,7 @@ export function openTaskStore(path: string) {
       discord_channel_id TEXT,
       discord_message_id TEXT,
       discord_attachment TEXT,
+      web_request_id TEXT,
       prompt TEXT NOT NULL,
       status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'completed', 'failed', 'interrupted', 'cancelled')),
       created_at INTEGER NOT NULL,
@@ -285,11 +297,13 @@ export function openTaskStore(path: string) {
         (schedule_id IS NOT NULL AND scheduled_for IS NOT NULL AND platform IN ('telegram', 'discord'))),
       CHECK ((platform = 'telegram' AND bot_id IS NOT NULL AND chat_id IS NOT NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL)
         OR (platform = 'discord' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NOT NULL AND discord_owner_id IS NOT NULL AND discord_channel_id IS NOT NULL AND ((schedule_id IS NULL AND discord_message_id IS NOT NULL) OR (schedule_id IS NOT NULL AND discord_message_id IS NULL)))
+        OR (platform = 'web' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL AND web_request_id IS NOT NULL)
         OR (platform = 'delegated' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL)),
       CHECK ((platform = 'delegated' AND delegation_id IS NOT NULL AND parent_task_id IS NOT NULL AND source_agent_id IS NOT NULL AND source_agent_id != agent_id AND parent_task_id != id AND schedule_id IS NULL AND schedule_name IS NULL AND scheduled_for IS NULL)
         OR (platform != 'delegated' AND delegation_id IS NULL AND parent_task_id IS NULL AND source_agent_id IS NULL))
     )`);
     db.exec(taskExecutionSchema);
+    db.exec(webChatSchema);
     db.exec(
       "CREATE INDEX IF NOT EXISTS tasks_agent_queue ON tasks (agent_id, status, seq)",
     );
@@ -373,6 +387,8 @@ export function openTaskStore(path: string) {
       prompt: String(row.prompt),
       ...scheduleMetadata(row),
     };
+    if (row.platform === "web")
+      return { ...base, origin: { platform: "web", agentId: base.agentId } };
     if (row.platform === "delegated")
       return {
         ...base,
@@ -525,17 +541,12 @@ export function openTaskStore(path: string) {
       ).run(terminalStatus, Date.now(), id);
       if (recordExecution && outcome) {
         const chat = parent.origin.platform !== "delegated";
-        const hostTask = db
-          .prepare("SELECT host_task_id FROM tasks WHERE id = ?")
-          .get(id);
         db.prepare(
           "INSERT INTO task_execution_details (task_id, failure_reason, response_text, delivery) VALUES (?, ?, ?, ?)",
         ).run(
           id,
           outcome.ok ? null : outcome.kind,
-          chat && outcome.ok && !hostTask?.host_task_id
-            ? outcome.output.slice(0, 64_000)
-            : null,
+          chat && outcome.ok ? outcome.output.slice(0, 64_000) : null,
           chat ? "pending" : null,
         );
       }
@@ -887,6 +898,79 @@ export function openTaskStore(path: string) {
     },
     /** Rechecks the grant and source origin in the same transaction as parent completion and child admission. */
     finishWithDelegations,
+    enqueueWeb(agentId: string, prompt: string, requestId: string) {
+      if (
+        !prompt.trim() ||
+        prompt.length > 16_000 ||
+        !/^[a-f0-9-]{36}$/i.test(requestId)
+      )
+        throw new Error("Invalid web message");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const existing = db
+          .prepare(
+            "SELECT id, prompt FROM tasks WHERE agent_id = ? AND platform = 'web' AND web_request_id = ?",
+          )
+          .get(agentId, requestId);
+        if (existing && existing.prompt !== prompt)
+          throw new Error("Web message request conflict");
+        const ahead = Number(
+          db
+            .prepare(
+              "SELECT count(*) AS n FROM tasks WHERE agent_id = ? AND status IN ('queued', 'running')",
+            )
+            .get(agentId)!.n,
+        );
+        const id = existing ? String(existing.id) : randomUUID();
+        if (!existing)
+          db.prepare(
+            "INSERT INTO tasks (id, agent_id, platform, web_request_id, prompt, status, created_at, updated_at) VALUES (?, ?, 'web', ?, ?, 'queued', ?, ?)",
+          ).run(id, agentId, requestId, prompt, Date.now(), Date.now());
+        db.exec("COMMIT");
+        return { id, ahead, duplicate: !!existing };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    listChatTasks(agentId: string, before?: number) {
+      const rows = db
+        .prepare(
+          `SELECT id, seq FROM tasks WHERE agent_id = ? AND schedule_id IS NULL AND platform IN ('telegram', 'discord', 'web') ${before === undefined ? "" : "AND seq < ?"} ORDER BY seq DESC LIMIT 51`,
+        )
+        .all(agentId, ...(before === undefined ? [] : [before]));
+      return {
+        ids: rows
+          .slice(0, 50)
+          .map((row) => String(row.id))
+          .reverse(),
+        nextCursor: rows.length > 50 ? String(rows[49]!.seq) : null,
+      };
+    },
+    chatNotices(taskId: string) {
+      return db
+        .prepare(
+          "SELECT id, text, created_at AS createdAt FROM task_chat_notices WHERE task_id = ? ORDER BY created_at, id",
+        )
+        .all(taskId) as unknown as {
+        id: string;
+        text: string;
+        createdAt: number;
+      }[];
+    },
+    saveChatNotice(taskId: string, id: string, text: string) {
+      db.prepare(
+        "INSERT OR IGNORE INTO task_chat_notices(id, task_id, text, created_at) VALUES (?, ?, ?, ?)",
+      ).run(id, taskId, text, Date.now());
+    },
+    queuedWebAgents() {
+      return db
+        .prepare(
+          "SELECT DISTINCT agent_id FROM tasks WHERE platform = 'web' AND status = 'queued'",
+        )
+        .all()
+        .map((row) => String(row.agent_id));
+    },
     /**
      * Saves the message before any execution; returns how many tasks are ahead
      * of it. A Telegram update already saved for this bot is reported as a
@@ -1615,6 +1699,7 @@ export function createTaskQueue(
 }
 
 export function taskOriginKey(origin: RoutedTask["origin"]) {
+  if (origin.platform === "web") return `web:${origin.agentId}`;
   if (origin.platform === "delegated")
     return `delegated:${origin.delegationId}`;
   return origin.platform === "telegram"
@@ -1632,7 +1717,9 @@ export function createRoutedTaskQueue(
       TaskStore,
       "enqueue" | "enqueueDiscord" | "claimNextTask" | "finish"
     > &
-      Partial<Pick<TaskStore, "peekNextTask" | "requeueUnaccepted">>;
+      Partial<
+        Pick<TaskStore, "peekNextTask" | "requeueUnaccepted" | "enqueueWeb">
+      >;
   },
 ) {
   let preparedId: string | undefined;
@@ -1690,6 +1777,12 @@ export function createRoutedTaskQueue(
   });
   return {
     ...queue,
+    submitWeb(prompt: string, requestId: string) {
+      if (!config.store.enqueueWeb) throw new Error("Web chat unavailable");
+      const saved = config.store.enqueueWeb(config.agentId, prompt, requestId);
+      queue.kick();
+      return saved;
+    },
     submitTelegram(
       botId: number,
       chatId: number,

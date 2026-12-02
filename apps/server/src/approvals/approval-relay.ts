@@ -20,6 +20,7 @@ export function createApprovalRelay(config: {
     destination: ChatTask,
     text: string,
     keys: { approve: string; deny: string },
+    context?: ApprovalDeliveryContext,
   ): Promise<string | undefined>;
 }) {
   type Entry = {
@@ -123,7 +124,7 @@ export function createApprovalRelay(config: {
     for (const key of entry.keys) entries.set(key, entry);
     context.signal.addEventListener("abort", onAbort, { once: true });
     try {
-      entry.messageId = await config.send(parent, text, keys);
+      entry.messageId = await config.send(parent, text, keys, context);
       if (
         !current(parent, context) ||
         (!entries.has(keys.approve) && !entry.answered)
@@ -142,16 +143,18 @@ export function createApprovalRelay(config: {
       if (!entry) return "unknown";
       const origin = entry.destination.origin;
       const matches =
-        origin.platform === "telegram"
-          ? who.platform === "telegram" &&
-            who.botId === origin.botId &&
-            who.chatId === origin.chatId
-          : who.platform === "discord" &&
-            who.botId === origin.botId &&
-            who.ownerId === origin.ownerId &&
-            who.channelId === origin.channelId &&
-            entry.messageId !== undefined &&
-            who.messageId === entry.messageId;
+        origin.platform === "web"
+          ? who.platform === "web" && who.agentId === origin.agentId
+          : origin.platform === "telegram"
+            ? who.platform === "telegram" &&
+              who.botId === origin.botId &&
+              who.chatId === origin.chatId
+            : who.platform === "discord" &&
+              who.botId === origin.botId &&
+              who.ownerId === origin.ownerId &&
+              who.channelId === origin.channelId &&
+              entry.messageId !== undefined &&
+              who.messageId === entry.messageId;
       if (!matches) return "expired";
       entry.close();
       if (!current(entry.destination, entry.context)) {

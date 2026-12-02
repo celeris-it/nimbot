@@ -1,3 +1,4 @@
+import { createWebChat } from "./chat/web-chat.js";
 import { openSkills } from "./skills/skills.js";
 import { createMcpSessions } from "./mcp/mcp-sessions.js";
 import { openMcpAttemptStore } from "./mcp/mcp-attempt-store.js";
@@ -301,13 +302,15 @@ async function openRuntime(
         const canReach = (task: RoutedTask) =>
           task.origin.platform === "delegated"
             ? false
-            : task.origin.platform === "discord"
-              ? discordAdmit(task as DiscordQueuedTask)
-              : agentAccess(task.agentId).canExecute(
-                  task.origin.botId,
-                  registry.get(task.agentId)?.ownerId ?? 0,
-                  task.origin.chatId,
-                );
+            : task.origin.platform === "web"
+              ? !!registry.get(task.agentId) && runtimeReady(task.agentId)
+              : task.origin.platform === "discord"
+                ? discordAdmit(task as DiscordQueuedTask)
+                : agentAccess(task.agentId).canExecute(
+                    task.origin.botId,
+                    registry.get(task.agentId)?.ownerId ?? 0,
+                    task.origin.chatId,
+                  );
         const peerTools = createPeerTools({
           agentId: id,
           grants: agentGrants,
@@ -352,6 +355,7 @@ async function openRuntime(
         return {
           agentId: id,
           canClaim: () => allowsWork(id),
+          webAvailable: () => !!registry.get(id) && runtimeReady(id),
           prepareModel: () => usage.prepare(id),
           recordUsage: (taskId, hostId, reading) =>
             usage.record(id, taskId, hostId, reading),
@@ -633,6 +637,12 @@ async function openRuntime(
           discordOwnerLinked: (id) => !!linkedDiscord(id),
         },
         providers,
+        chat: createWebChat(
+          taskStore,
+          stateDir,
+          taskServices,
+          (id) => !!registry.get(id) && runtimeReady(id),
+        ),
         executions: createExecutionHistory(taskStore, stateDir),
         usage: { ...usage, wake: (id) => taskServices.wake([id]) },
         approvals: { rules: approvalRules, history: approvalStore },
@@ -814,6 +824,7 @@ async function openRuntime(
             log.warn("server.delegation_result_resume_failed");
           }),
         );
+        track(taskServices.wake(taskStore.queuedWebAgents()));
         track(scheduler.start());
         operationalAlerts?.start();
         usageTimer = setInterval(refreshQueues, 30_000);

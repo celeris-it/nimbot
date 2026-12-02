@@ -1,0 +1,513 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import type {
+    AgentSummary,
+    ChatExchange,
+    ChatPage,
+  } from "../../server/src/panel/panel-contracts.js";
+  import { ApiError, post, request } from "./api.js";
+  import { formattingLocale, messages } from "./i18n/language.js";
+  import Icon from "./components/Icon.svelte";
+
+  let {
+    agents,
+    currentAgentId,
+    onExpired,
+  }: {
+    agents: AgentSummary[];
+    currentAgentId?: string;
+    onExpired: () => void;
+  } = $props();
+  let panel: HTMLDialogElement;
+  let trigger: HTMLButtonElement;
+  let composer: HTMLTextAreaElement;
+  let transcript: HTMLDivElement;
+  let open = $state(false);
+  let selected = $state("");
+  let drafts = $state<Record<string, string>>({});
+  let retries: Record<string, { text: string; requestId: string }> = {};
+  let exchanges = $state<ChatExchange[]>([]);
+  let approvals = $state<ChatPage["approvals"]>([]);
+  let before = $state<string | null>(null);
+  let available = $state(false);
+  let loading = $state(false);
+  let sending = $state(false);
+  let deciding = $state("");
+  let error = $state<unknown>();
+  let announcement = $state("");
+  let controller: AbortController | undefined;
+  let version = 0;
+  let loadedOlder = false;
+  let refreshing = false;
+  const errorText = $derived(
+    error instanceof ApiError
+      ? error.display($messages)
+      : error
+        ? $messages("Could not load chat. Try again.")
+        : "",
+  );
+  const statuses = $derived({
+    queued: $messages("Queued"),
+    running: $messages("Running"),
+    completed: $messages("Completed"),
+    failed: $messages("Failed"),
+    cancelled: $messages("Cancelled"),
+    interrupted: $messages("Interrupted"),
+  });
+
+  function close(returnFocus = true) {
+    if (typeof panel.hidePopover === "function") panel.hidePopover();
+    else panel.close();
+    open = false;
+    controller?.abort();
+    if (returnFocus) trigger.focus();
+  }
+  async function show() {
+    if (!selected || !agents.some((agent) => agent.id === selected)) {
+      selected =
+        agents.find((agent) => agent.id === currentAgentId)?.id ??
+        agents[0]?.id ??
+        "";
+    }
+    if (typeof panel.showPopover === "function") panel.showPopover();
+    else panel.show();
+    open = true;
+    await tick();
+    composer?.focus();
+    await load(true);
+  }
+  async function load(reset = false, older = false) {
+    if (!open || !selected || (refreshing && !reset)) return;
+    if (reset) {
+      controller?.abort();
+      version++;
+      loadedOlder = false;
+      exchanges = [];
+      approvals = [];
+      before = null;
+      available = false;
+    }
+    const attempt = version;
+    const id = selected;
+    const current = new AbortController();
+    controller = current;
+    refreshing = true;
+    if (reset || older) loading = true;
+    const previousHeight = transcript?.scrollHeight ?? 0;
+    const previousTop = transcript?.scrollTop ?? 0;
+    const nearBottom =
+      !transcript ||
+      previousHeight - previousTop - transcript.clientHeight < 80;
+    const cursor =
+      older && before ? `?before=${encodeURIComponent(before)}` : "";
+    try {
+      const data = await request<ChatPage>(
+        `/api/agents/${encodeURIComponent(id)}/chat${cursor}`,
+        { signal: current.signal },
+      );
+      if (current.signal.aborted || attempt !== version || id !== selected)
+        return;
+      const previous = new Map(exchanges.map((item) => [item.id, item]));
+      if (older) {
+        exchanges = [
+          ...data.exchanges.filter((item) => !previous.has(item.id)),
+          ...exchanges,
+        ];
+        loadedOlder = true;
+      } else {
+        const updated = new Map(data.exchanges.map((item) => [item.id, item]));
+        exchanges = loadedOlder
+          ? [
+              ...exchanges.filter((item) => !updated.has(item.id)),
+              ...data.exchanges,
+            ]
+          : data.exchanges;
+      }
+      if (older || !loadedOlder) before = data.nextCursor;
+      approvals = data.approvals;
+      available = data.available;
+      error = undefined;
+      if (
+        !reset &&
+        !older &&
+        data.exchanges.some(
+          (item) =>
+            previous.has(item.id) &&
+            previous.get(item.id)?.status !== item.status,
+        )
+      )
+        announcement = $messages("Chat updated.");
+      await tick();
+      if (attempt !== version || !transcript) return;
+      if (older)
+        transcript.scrollTop =
+          previousTop + transcript.scrollHeight - previousHeight;
+      else if (reset || nearBottom)
+        transcript.scrollTop = transcript.scrollHeight;
+    } catch (cause) {
+      if (current.signal.aborted || attempt !== version) return;
+      if (cause instanceof ApiError && cause.status === 401) onExpired();
+      else error = cause;
+    } finally {
+      if (attempt === version) {
+        refreshing = false;
+        loading = false;
+      }
+    }
+  }
+  async function send() {
+    const id = selected;
+    const text = drafts[id] ?? "";
+    if (!text.trim() || sending || !available) return;
+    const retry =
+      retries[id]?.text === text
+        ? retries[id]!
+        : { text, requestId: crypto.randomUUID() };
+    retries[id] = retry;
+    sending = true;
+    error = undefined;
+    try {
+      await post(
+        `/api/agents/${encodeURIComponent(id)}/chat`,
+        JSON.stringify(retry),
+      );
+      if (drafts[id] === text) drafts[id] = "";
+      delete retries[id];
+      if (id === selected) {
+        announcement = $messages("Message queued.");
+        await load();
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onExpired();
+      else if (id === selected) error = cause;
+    } finally {
+      sending = false;
+    }
+  }
+  async function decide(id: string, allow: boolean) {
+    if (deciding) return;
+    const agentId = selected;
+    deciding = id;
+    try {
+      await post(
+        `/api/agents/${encodeURIComponent(agentId)}/chat/approvals/${id}`,
+        JSON.stringify({ allow }),
+      );
+      if (agentId === selected) {
+        approvals = approvals.filter((item) => item.id !== id);
+        await load();
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onExpired();
+      else if (agentId === selected) error = cause;
+    } finally {
+      deciding = "";
+    }
+  }
+  function timestamp(at: number) {
+    return new Intl.DateTimeFormat($formattingLocale, {
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(at);
+  }
+  onMount(() => {
+    const timer = setInterval(() => {
+      if (open && !document.hidden) void load();
+    }, 2000);
+    const visible = () => {
+      if (!document.hidden && open) void load();
+      else controller?.abort();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && open) {
+        event.preventDefault();
+        close();
+      }
+    };
+    // Keep controls on the underlying page accessible when tabbing behind the window.
+    const focus = (event: FocusEvent) => {
+      if (
+        !open ||
+        !(event.target instanceof HTMLElement) ||
+        panel.contains(event.target) ||
+        event.target === trigger
+      )
+        return;
+      const a = panel.getBoundingClientRect();
+      const b = event.target.getBoundingClientRect();
+      if (
+        b.width > 0 &&
+        b.height > 0 &&
+        b.left >= a.left &&
+        b.right <= a.right &&
+        b.top >= a.top &&
+        b.bottom <= a.bottom
+      )
+        close(false);
+    };
+    document.addEventListener("visibilitychange", visible);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("focusin", focus);
+    return () => {
+      clearInterval(timer);
+      controller?.abort();
+      document.removeEventListener("visibilitychange", visible);
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("focusin", focus);
+    };
+  });
+</script>
+
+<div class="fab">
+  <button
+    bind:this={trigger}
+    type="button"
+    class="btn btn-accent btn-circle btn-lg"
+    aria-label={$messages("Chat with agents")}
+    aria-expanded={open}
+    aria-controls="agent-chat"
+    onclick={() => (open ? close() : void show())}
+  >
+    <Icon name="chat" />
+  </button>
+</div>
+<dialog
+  bind:this={panel}
+  id="agent-chat"
+  popover="manual"
+  aria-labelledby="agent-chat-title"
+  class="chat-window border border-base-300 bg-base-100 text-base-content shadow-xl"
+>
+  <div class="flex min-h-0 flex-1 flex-col">
+    <header
+      class="flex items-center justify-between gap-3 border-b border-base-300 p-4"
+    >
+      <h2 id="agent-chat-title" class="text-lg font-semibold">
+        {$messages("Chat with agents")}
+      </h2>
+      <button
+        type="button"
+        class="btn btn-circle"
+        aria-label={$messages("Close chat")}
+        onclick={() => close()}><Icon name="close" /></button
+      >
+    </header>
+    <div class="px-4 pt-3">
+      <label for="chat-agent" class="mb-1 block text-sm"
+        >{$messages("Agent")}</label
+      >
+      <select
+        id="chat-agent"
+        class="select w-full"
+        bind:value={selected}
+        onchange={() => void load(true)}
+        disabled={!agents.length}
+      >
+        {#each agents as agent (agent.id)}<option value={agent.id}
+            >{agent.name}</option
+          >{/each}
+      </select>
+    </div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus and scroll the transcript.) -->
+    <div
+      bind:this={transcript}
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+      role="region"
+      aria-label={$messages("Conversation")}
+      tabindex="0"
+    >
+      {#if !agents.length}<p>
+          {$messages("Create an agent to start chatting.")}
+        </p>
+      {:else if loading && !exchanges.length}<p role="status">
+          <span class="loading loading-spinner loading-sm" aria-hidden="true"
+          ></span>
+          {$messages("Loading chat…")}
+        </p>
+      {:else}
+        {#if before}<button
+            type="button"
+            class="btn mb-3 w-full"
+            disabled={loading}
+            onclick={() => void load(false, true)}
+            >{$messages("Load older messages")}</button
+          >{/if}
+        {#if !exchanges.length}<p>
+            {$messages("Send a message to start the conversation.")}
+          </p>{/if}
+        {#each exchanges as item (item.id)}
+          <div class="chat chat-end">
+            <div class="chat-header">
+              {$messages("You")} · {item.channel === "web"
+                ? $messages("Web")
+                : item.channel === "discord"
+                  ? "Discord"
+                  : "Telegram"}
+            </div>
+            <div
+              class="chat-bubble max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {item.prompt}{#if item.attachment}<span class="block"
+                  >{$messages("[Attachment]")}</span
+                >{/if}
+            </div>
+            <div class="chat-footer">{timestamp(item.createdAt)}</div>
+          </div>
+          <div class="chat chat-start">
+            <div class="chat-header">
+              {agents.find((agent) => agent.id === selected)?.name}
+            </div>
+            <div
+              class="chat-bubble max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {#if item.status === "queued" || item.status === "running"}<span
+                  class="loading loading-dots loading-xs"
+                  aria-hidden="true"
+                ></span>
+                {statuses[item.status]}{:else if item.response}{item.response
+                  .text ||
+                  $messages(
+                    "The task finished without a text response.",
+                  )}{:else if item.status === "completed"}{$messages(
+                  "Saved response is unavailable.",
+                )}{:else}{statuses[item.status]}{/if}
+            </div>
+            {#if item.finishedAt}<div class="chat-footer">
+                {timestamp(item.finishedAt)}{#if item.response?.partial}
+                  · {$messages("Partial response")}{/if}
+              </div>{/if}
+          </div>
+          {#each item.notices as notice (notice.id)}<div
+              class="chat chat-start"
+            >
+              <div
+                class="chat-bubble max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+              >
+                {notice.text}
+              </div>
+              <div class="chat-footer">{timestamp(notice.createdAt)}</div>
+            </div>{/each}
+        {/each}
+      {/if}
+    </div>
+    {#if approvals.length}
+      <div
+        class="max-h-48 shrink-0 overflow-y-auto border-t border-base-300 p-3"
+        aria-label={$messages("Approvals")}
+      >
+        {#each approvals as approval (approval.id)}
+          <div class="alert mb-2 block">
+            <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {approval.text}
+            </p>
+            <div class="mt-2 flex gap-2">
+              <button
+                type="button"
+                class="btn"
+                disabled={!!deciding}
+                onclick={() => void decide(approval.id, true)}
+                >{$messages("Approve")}</button
+              ><button
+                type="button"
+                class="btn"
+                disabled={!!deciding}
+                onclick={() => void decide(approval.id, false)}
+                >{$messages("Deny")}</button
+              >
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    <form
+      class="shrink-0 border-t border-base-300 p-3"
+      onsubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      {#if errorText}<div role="alert" class="alert mb-2 block">
+          <p>{errorText}</p>
+          <button type="button" class="btn mt-2" onclick={() => void load()}
+            >{$messages("Retry")}</button
+          >
+        </div>{/if}
+      {#if selected && !available && !loading}<p
+          class="mb-2 text-sm"
+          role="status"
+        >
+          {$messages("Start the agent to send messages.")}
+        </p>{/if}
+      <label for="chat-message" class="mb-1 block text-sm"
+        >{$messages("Message")}</label
+      >
+      <div class="flex items-end gap-2">
+        <textarea
+          bind:this={composer}
+          id="chat-message"
+          class="textarea min-h-16 min-w-0 flex-1"
+          rows="2"
+          maxlength="16000"
+          value={drafts[selected] ?? ""}
+          oninput={(event) => (drafts[selected] = event.currentTarget.value)}
+          disabled={!selected}
+          aria-describedby="chat-hint"
+          onkeydown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.isComposing
+            ) {
+              event.preventDefault();
+              void send();
+            }
+          }}></textarea>
+        <button
+          type="submit"
+          class="btn"
+          aria-label={$messages("Send message")}
+          disabled={sending || !available || !drafts[selected]?.trim()}
+          >{#if sending}<span
+              class="loading loading-spinner loading-sm"
+              aria-hidden="true"
+            ></span>{:else}<Icon name="send" />{/if}</button
+        >
+      </div>
+      <p id="chat-hint" class="mt-1 text-xs">
+        {$messages("Enter to send · Shift+Enter for a new line")}
+      </p>
+    </form>
+    <p class="sr-only" role="status">{announcement}</p>
+  </div>
+</dialog>
+
+<style>
+  .chat-window {
+    position: fixed;
+    inset: auto 1rem 6rem auto;
+    margin: 0;
+    width: min(27rem, calc(100vw - 2rem));
+    height: min(42rem, calc(100dvh - 7rem));
+    max-height: calc(100dvh - 7rem);
+    padding: 0;
+    border-radius: var(--radius-box);
+  }
+  .chat-window:is([open], :popover-open) {
+    display: flex;
+  }
+  .chat-window form {
+    display: block;
+  }
+  .chat-window .textarea {
+    min-height: 4.5rem;
+    max-height: 8rem;
+  }
+  @media (width < 600px) {
+    .chat-window {
+      inset: 0.5rem;
+      width: auto;
+      height: calc(100dvh - 1rem);
+      max-height: calc(100dvh - 1rem);
+    }
+  }
+</style>

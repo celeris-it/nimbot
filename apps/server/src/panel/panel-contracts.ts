@@ -105,6 +105,7 @@ export interface PanelSession {
     rules?: boolean;
     skills?: boolean;
     executions?: boolean;
+    chat?: boolean;
     backups?: boolean;
   };
 }
@@ -160,3 +161,5 @@ export interface BackupStatus {
   maintenance: boolean;
   maxBytes: number;
 }
+
+export type { ChatExchange, ChatPage } from "../chat/web-chat.js";

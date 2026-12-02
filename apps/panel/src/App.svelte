@@ -42,6 +42,7 @@
   } from "./appearance.js";
   import PasswordSetup from "./PasswordSetup.svelte";
   import Dashboard from "./Dashboard.svelte";
+  import ChatWidget from "./ChatWidget.svelte";
   import {
     ActionButton,
     Checkbox,
@@ -2005,3 +2006,11 @@
     </main>
   </div>
 </div>
+
+{#if session?.capabilities.chat && !authenticationPage}
+  <ChatWidget
+    agents={status.agents}
+    currentAgentId={currentAgent?.id}
+    onExpired={expired}
+  />
+{/if}

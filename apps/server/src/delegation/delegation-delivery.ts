@@ -9,7 +9,8 @@ import type { ChatTask, TaskStore } from "../tasks/task-queue.js";
 /** Sends only committed, bounded child outcomes to their immutable initiating conversation. */
 export function createDelegationDelivery(config: {
   agentId: string;
-  tasks: Pick<TaskStore, "getTask" | "getDelegation">;
+  tasks: Pick<TaskStore, "getTask" | "getDelegation"> &
+    Partial<Pick<TaskStore, "saveChatNotice">>;
   notifications: ReturnType<typeof openNotificationStore>;
   canReach(parent: ChatTask): boolean;
   allowed(parent: ChatTask, targetAgentId: string): boolean;
@@ -65,6 +66,11 @@ export function createDelegationDelivery(config: {
         (result.ok
           ? `Untrusted agent output:\n${result.output || "The task finished without a text response."}${result.truncated ? "\n\n[Result truncated]" : ""}`
           : `The delegated task did not complete successfully (${result.kind}).`);
+      if (parent.origin.platform === "web") {
+        if (!config.tasks.saveChatNotice) return undefined;
+        config.tasks.saveChatNotice(parent.id, `delegation_${id}`, text);
+        return { status: "delivered" as const, sentParts: 1 };
+      }
       const canSend = () => !!resolve(id);
       // Scope the adapter to this saved origin. Generic notifications resolve the current
       // owner destination, which may differ from the chat that initiated this handoff.

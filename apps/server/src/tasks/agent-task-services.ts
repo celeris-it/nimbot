@@ -108,6 +108,9 @@ export function createAgentTaskServices(
   }
   return {
     get,
+    webApprovalList: (id: string) => loaded.get(id)?.webApprovals.list() ?? [],
+    answerWebApproval: async (id: string, approvalId: string, allow: boolean) =>
+      loaded.get(id)?.webApprovals.answer(approvalId, allow) ?? false,
     wake,
     relayApproval,
     relayDelegationResult,

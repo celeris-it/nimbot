@@ -1,3 +1,5 @@
+import { createWebApprovals } from "../approvals/web-approvals.js";
+import type { ApprovalDeliveryContext } from "../approvals/approval-gate.js";
 import { log } from "../logger.js";
 import {
   ATTACHMENT_OPERATION,
@@ -99,6 +101,7 @@ export function createBotTasks(config: {
     canExecute?(task: RoutedTask): boolean;
     /** A known stopped target keeps its FIFO head queued until explicitly resumed. */
     canClaim?(): boolean;
+    webAvailable?(): boolean;
     wake(targetAgentIds: readonly string[]): Promise<void>;
   };
   run: (
@@ -116,6 +119,7 @@ export function createBotTasks(config: {
   ) => Promise<boolean>;
   access?: BotAccess;
   canClaim?(): boolean;
+  webAvailable?(): boolean;
   prepareModel?(): Promise<ModelAdmission | undefined>;
   recordUsage?(id: string, hostTaskId: string, usage: TaskUsage): void;
   discord?: {
@@ -156,14 +160,16 @@ export function createBotTasks(config: {
   const admit = (task: RoutedTask) =>
     task.origin.platform === "delegated"
       ? (config.delegation?.canExecute?.(task) ?? false)
-      : task.origin.platform === "discord"
-        ? !!config.discord?.admit(task as DiscordQueuedTask)
-        : !config.access ||
-          config.access.canExecute(
-            task.origin.botId,
-            config.ownerId(),
-            task.origin.chatId,
-          );
+      : task.origin.platform === "web"
+        ? !closed && (config.webAvailable?.() ?? false)
+        : task.origin.platform === "discord"
+          ? !!config.discord?.admit(task as DiscordQueuedTask)
+          : !config.access ||
+            config.access.canExecute(
+              task.origin.botId,
+              config.ownerId(),
+              task.origin.chatId,
+            );
   const discordDestination = (
     origin: DiscordDestination["origin"],
   ): DiscordDestination => ({
@@ -221,13 +227,45 @@ export function createBotTasks(config: {
       : {}),
   });
   const book = createApprovalBook();
+  const webApprovals = createWebApprovals((taskId, allowCompleted) => {
+    const task = config.store.getTask(taskId);
+    return (
+      !closed &&
+      !!task &&
+      task.agentId === config.agentId &&
+      task.origin.platform === "web" &&
+      admit(task) &&
+      (task.status === "running" ||
+        (allowCompleted && task.status === "completed"))
+    );
+  });
   const sendStructuredApproval = async (
     destination: ChatTask,
     text: string,
     keys: { approve: string; deny: string },
+    context?: ApprovalDeliveryContext,
   ) => {
     if (destination.agentId !== config.agentId || !admit(destination))
       throw new Error("Approval conversation is unavailable");
+    if (destination.origin.platform === "web") {
+      return webApprovals.add(
+        destination.id,
+        text,
+        async (allow) => {
+          const key = allow ? keys.approve : keys.deny;
+          const who = { platform: "web" as const, agentId: config.agentId };
+          const result = gate?.answer(key, who);
+          return (
+            (result && result !== "unknown"
+              ? result
+              : await relay.answer(key, who)) === "ok"
+          );
+        },
+        context?.expiresAt,
+        context?.signal,
+        context?.task.origin.platform === "delegated",
+      );
+    }
     if (destination.origin.platform === "discord") {
       if (!config.discord) throw new Error("Discord is unavailable");
       return config.discord.sendApproval(
@@ -264,7 +302,8 @@ export function createBotTasks(config: {
           admit(parent) &&
           (parent.origin.platform === "telegram"
             ? !!bot
-            : !!config.discord?.sendDelegation),
+            : parent.origin.platform === "web" ||
+              !!config.discord?.sendDelegation),
         allowed: (parent, target) =>
           config.delegation?.canHandoff(parent, target) ?? false,
         async send(parent, text, canSend) {
@@ -276,6 +315,8 @@ export function createBotTasks(config: {
                 canSend,
               ) ?? { status: "failed", sentParts: 0, reason: "not_configured" }
             );
+          if (parent.origin.platform !== "telegram")
+            return { status: "failed", sentParts: 0, reason: "unavailable" };
           const origin = parent.origin;
           const sourceBot = bot;
           return createTelegramNotifications(() =>
@@ -307,7 +348,7 @@ export function createBotTasks(config: {
             : (config.approvalReach?.(destination) ?? false),
         deliver: (destination, text, keys, context) => {
           if (destination.agentId === config.agentId)
-            return sendStructuredApproval(destination, text, keys);
+            return sendStructuredApproval(destination, text, keys, context);
           if (!config.approvalRelay)
             throw new Error("Approval relay is unavailable");
           return config.approvalRelay(
@@ -339,6 +380,33 @@ export function createBotTasks(config: {
     decide: (hostTaskId, approvalId, allow) =>
       config.decide?.(hostTaskId, approvalId, allow) ?? Promise.resolve(false),
   });
+  async function askWebOwner(
+    task: RoutedTask,
+    approval: HostApproval,
+    signal: AbortSignal,
+  ) {
+    if (config.store.getHostTaskId(task.agentId, task.id) !== approval.taskId)
+      return;
+    try {
+      webApprovals.add(
+        task.id,
+        `Approval needed: ${approval.title.slice(0, 300)}\nThe agent waits for your answer; no answer counts as deny.`,
+        async (allow) => {
+          if (
+            config.store.getTask(task.id)?.status !== "running" ||
+            !queue.isRunning(task.origin) ||
+            !admit(task)
+          )
+            return false;
+          return config.decide?.(approval.taskId, approval.id, allow) ?? false;
+        },
+        undefined,
+        signal,
+      );
+    } catch {
+      await config.decide?.(approval.taskId, approval.id, false);
+    }
+  }
   let recoveringResults: Promise<void> | undefined;
   function resumeDelegationResults(): Promise<void> {
     if (closed || !config.notificationStore || !delegationDelivery)
@@ -476,6 +544,8 @@ export function createBotTasks(config: {
       config.store.getTask(task.id)?.status === "completed" &&
       config.store.getHostTaskId(task.agentId, task.id);
     taskWithAttachment = undefined;
+    if (task.origin.platform === "web")
+      return admit(task) ? "delivered" : "not_sent";
     if (task.origin.platform === "discord") {
       const discordTask = task as DiscordQueuedTask;
       const discord = config.discord;
@@ -547,6 +617,7 @@ export function createBotTasks(config: {
   function startTyping(task: ChatTask, signal: AbortSignal) {
     const telegram = bot;
     const discord = config.discord;
+    if (task.origin.platform === "web") return;
     const isDiscord = task.origin.platform === "discord";
     if (signal.aborted || (isDiscord ? !discord : !telegram)) return;
     const canSend = () =>
@@ -586,7 +657,7 @@ export function createBotTasks(config: {
             requestSignal,
             canSend,
           );
-        } else {
+        } else if (task.origin.platform === "telegram") {
           await telegram!.api.sendChatAction(
             task.origin.chatId,
             "typing",
@@ -791,7 +862,12 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
                 ? delegatedHostApprovals.ask(saved, approval, signal)
                 : saved.origin.platform === "telegram"
                   ? askOwner(saved.origin, approval)
-                  : discordApprovals.ask(saved as DiscordQueuedTask, approval);
+                  : saved.origin.platform === "web"
+                    ? askWebOwner(saved, approval, signal)
+                    : discordApprovals.ask(
+                        saved as DiscordQueuedTask,
+                        approval,
+                      );
             void request.catch(() => {});
           },
           {
@@ -901,6 +977,8 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
         queue.stop(task.origin)
       );
     },
+    submitWeb: queue.submitWeb,
+    webApprovals,
     submit: queue.submitTelegram,
     submitDiscord: queue.submitDiscord,
     discordControl: {
@@ -972,6 +1050,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
       delegationDelivery?.close();
       delegatedHostApprovals.close();
       gate?.close();
+      webApprovals.close();
       discordApprovals.close();
       queue.close();
       return Promise.allSettled([queue.idle(), recoveringResults]).then(

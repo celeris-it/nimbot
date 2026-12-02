@@ -39,6 +39,7 @@ export class UncertainExecutionError extends Error {
 /** Where a decision may be given; the callback must come from exactly here. */
 export type Conversation = ChatTask["origin"];
 export type Responder =
+  | { platform: "web"; agentId: string }
   | { platform: "telegram"; botId: number; chatId: number }
   | {
       platform: "discord";
@@ -55,11 +56,13 @@ export interface ApprovalDeliveryContext {
 }
 
 const label = (origin: RoutedTask["origin"]) =>
-  origin.platform === "delegated"
-    ? `delegated:${origin.sourceAgentId}:${origin.parentTaskId}`
-    : origin.platform === "telegram"
-      ? `telegram:${origin.botId}:${origin.chatId}`
-      : `discord:${origin.botId}:${origin.ownerId}:${origin.channelId}`;
+  origin.platform === "web"
+    ? `web:${origin.agentId}`
+    : origin.platform === "delegated"
+      ? `delegated:${origin.sourceAgentId}:${origin.parentTaskId}`
+      : origin.platform === "telegram"
+        ? `telegram:${origin.botId}:${origin.chatId}`
+        : `discord:${origin.botId}:${origin.ownerId}:${origin.channelId}`;
 
 /**
  * Applies the approval policy to structured actions. Rules and the owner's
@@ -296,16 +299,18 @@ export function createApprovalGate(config: {
       const task = entry.destination;
       const origin = task.origin;
       const from =
-        origin.platform === "telegram"
-          ? who.platform === "telegram" &&
-            who.botId === origin.botId &&
-            who.chatId === origin.chatId
-          : who.platform === "discord" &&
-            who.botId === origin.botId &&
-            who.ownerId === origin.ownerId &&
-            who.channelId === origin.channelId &&
-            entry.messageId !== undefined &&
-            who.messageId === entry.messageId;
+        origin.platform === "web"
+          ? who.platform === "web" && who.agentId === origin.agentId
+          : origin.platform === "telegram"
+            ? who.platform === "telegram" &&
+              who.botId === origin.botId &&
+              who.chatId === origin.chatId
+            : who.platform === "discord" &&
+              who.botId === origin.botId &&
+              who.ownerId === origin.ownerId &&
+              who.channelId === origin.channelId &&
+              entry.messageId !== undefined &&
+              who.messageId === entry.messageId;
       if (!from) return "expired";
       // Single use: both keys die on the first accepted or rejected answer.
       drop(entry);
@@ -319,9 +324,11 @@ export function createApprovalGate(config: {
       }
       const approve = key === entry.keys[0];
       const actor =
-        origin.platform === "telegram"
-          ? `telegram:${origin.chatId}`
-          : `discord:${origin.ownerId}`;
+        origin.platform === "web"
+          ? "web:administrator"
+          : origin.platform === "telegram"
+            ? `telegram:${origin.chatId}`
+            : `discord:${origin.ownerId}`;
       if (!config.store.decide(entry.requestId, approve, actor)) {
         entry.settle("expired");
         return "expired";

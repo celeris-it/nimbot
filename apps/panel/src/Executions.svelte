@@ -24,6 +24,7 @@
   const origins = $derived({
     telegram: "Telegram",
     discord: "Discord",
+    web: $messages("Web"),
     schedule: $messages("Schedule"),
     webhook: $messages("Webhook"),
     delegated: $messages("Delegation"),

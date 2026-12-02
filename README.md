@@ -2,7 +2,7 @@
 
 **Your AI agents, on your own server.**
 
-Nimbot is a self-hosted app for running AI agents. Create and manage them in a web panel, then give them tasks through private Telegram or Discord messages. Each agent keeps its own files and conversation history and can continue working while you’re offline.
+Nimbot is a self-hosted app for running AI agents. Create and manage them in a web panel, then give them tasks through the panel chat or private Telegram or Discord messages. Each agent keeps its own files and conversation history and can continue working while you’re offline.
 
 The self-hosted app is free. You provide the server and AI provider connection.
 
@@ -18,6 +18,8 @@ The self-hosted app is free. You provide the server and AI provider connection.
 See the [first-agent setup guide](docs/INSTALL.md#create-your-first-agent) for step-by-step instructions.
 
 ## What you can do
+
+- Chat with agents directly from the panel using the floating chat button. Choose an agent, send text, and review completed replies and approvals. The conversation combines direct web, Telegram, and Discord tasks using the agent’s shared context; replies also return to the channel where each task started. Web chat works without a connected bot. Historical responses appear when saved data is available. Attachments, streaming replies, and chat scheduling are not supported in web chat.
 
 - Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat. Send individual Telegram photos, with or without instructions, for the agent to analyze using an image-capable model.
 - Queue tasks, follow progress, and review results or cancel active work. The panel shows recent executions and model usage.

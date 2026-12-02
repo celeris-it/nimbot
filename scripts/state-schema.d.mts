@@ -16,3 +16,5 @@ export function prepareStateSchema(
     };
   },
 ): void;
+
+export const webChatSchema: string;

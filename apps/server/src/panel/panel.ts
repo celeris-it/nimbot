@@ -1,3 +1,5 @@
+import { createChatPanel } from "../chat/chat-panel.js";
+import type { createWebChat } from "../chat/web-chat.js";
 import { createSkillsPanel } from "../skills/skills-panel.js";
 import { createGitPanel } from "../git/git-panel.js";
 import type { GitCredentials } from "../git/git-credentials.js";
@@ -73,6 +75,7 @@ export interface RegisteredAgentSettings {
   hostStatus?(id: string): Promise<HostStatus>;
 }
 export interface PanelDeps {
+  chat?: ReturnType<typeof createWebChat>;
   authentication?: PanelAuthentication;
   backups?: ReturnType<typeof createBackups>;
   executions?: ReturnType<
@@ -513,6 +516,7 @@ export function createPanel(
         ...(deps.rules ? { rules: true } : {}),
         ...(deps.skills ? { skills: true } : {}),
         ...(deps.executions ? { executions: true } : {}),
+        ...(deps.chat ? { chat: true } : {}),
         ...(deps.backups ? { backups: true } : {}),
       },
     } satisfies PanelSession),
@@ -529,6 +533,11 @@ export function createPanel(
     app.route(
       "/api",
       createSkillsPanel(deps.skills, (id) => !!getAgentSetup?.(id)),
+    );
+  if (deps.chat)
+    app.route(
+      "/api",
+      createChatPanel(deps.chat, (id) => !!getAgentSetup?.(id)),
     );
   app.post("/api/logout", signOut);
   if (deps.backups) {

@@ -1,3 +1,5 @@
+import { createWebChat } from "../../apps/server/dist/chat/web-chat.js";
+import { createAgentTaskServices } from "../../apps/server/dist/tasks/agent-task-services.js";
 import { openSkills } from "../../apps/server/dist/skills/skills.js";
 import { openMcpAttemptStore } from "../../apps/server/dist/mcp/mcp-attempt-store.js";
 import { openGitCredentials } from "../../apps/server/dist/git/git-credentials.js";
@@ -180,6 +182,43 @@ const skills = await openSkills(
 const fixtureHash = await hashPassword("panel-test-password");
 let fixtureAuthentication = createPanelAuthentication(stateDir, fixtureHash);
 await fixtureAuthentication.reload();
+const chatDecisions = new Map();
+const chatServices = createAgentTaskServices(async (id) => ({
+  agentId: id,
+  ownerId: () => 0,
+  store: tasks,
+  webAvailable: () => agents.get(id)?.processState === "running",
+  async run(prompt, _report, _signal, ask, execution) {
+    if (prompt === "Request approval") {
+      const hostId = randomUUID();
+      const approvalId = randomUUID();
+      execution.onAccepted(hostId);
+      const result = new Promise((resolve) =>
+        chatDecisions.set(hostId, resolve),
+      );
+      ask({
+        taskId: hostId,
+        id: approvalId,
+        title: "Run the requested action?",
+      });
+      return result;
+    }
+    return `Reply: ${prompt}`;
+  },
+  async decide(hostId, _approvalId, allow) {
+    const resolve = chatDecisions.get(hostId);
+    chatDecisions.delete(hostId);
+    if (!resolve) return false;
+    resolve(allow ? "Action approved." : "Action denied.");
+    return true;
+  },
+}));
+const chat = createWebChat(
+  tasks,
+  stateDir,
+  chatServices,
+  (id) => agents.get(id)?.processState === "running",
+);
 const panel = createPanel(
   {
     passwordHash: fixtureHash,
@@ -208,6 +247,7 @@ const panel = createPanel(
       const agent = agents.get(id);
       agent.processState = action === "stop" ? "stopped" : "running";
     },
+    chat,
     executions: createExecutionHistory(tasks, stateDir),
     peers: {
       grants,

@@ -8,7 +8,7 @@ export interface PeerGrant {
   createdAt: number;
 }
 /** The verified origin of the request, as the Server recorded it. */
-export type PeerOrigin = "telegram" | "discord";
+export type PeerOrigin = "telegram" | "discord" | "web";
 
 export const GRANT_LIMITS = { perAgent: 50, pageSize: 50 } as const;
 

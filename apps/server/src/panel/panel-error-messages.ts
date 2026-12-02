@@ -201,4 +201,12 @@ export const panelErrorMessages = {
   approval_allow_requires_read_only:
     "Always allow is only available for read-only actions",
   approval_rule_limit_reached: "Too many rules",
+  invalid_chat_cursor: "Invalid chat history cursor.",
+  invalid_chat_message: "Enter a message between 1 and 16000 characters.",
+  chat_unavailable:
+    "Chat is unavailable. Start the agent and check its provider configuration.",
+  chat_request_conflict:
+    "This message request was already used for different text.",
+  invalid_chat_decision: "Choose Approve or Deny.",
+  chat_approval_expired: "This approval has expired or was already answered.",
 } as const;

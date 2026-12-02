@@ -95,6 +95,7 @@ export function createChatSchedules(config: {
     return (
       task.agentId === config.agentId &&
       task.origin.platform !== "delegated" &&
+      task.origin.platform !== "web" &&
       config.canReach(task.origin)
     );
   }
@@ -116,7 +117,11 @@ export function createChatSchedules(config: {
       validate: (args) => schema.safeParse(args).data,
       authorize: eligible,
       async execute(task, args) {
-        if (!eligible(task) || task.origin.platform === "delegated")
+        if (
+          !eligible(task) ||
+          task.origin.platform === "delegated" ||
+          task.origin.platform === "web"
+        )
           throw new Error("Schedules unavailable");
         const id = typeof args.id === "string" ? args.id : undefined;
         const current = id ? config.store.get(id) : undefined;
