@@ -545,7 +545,10 @@ Open **Schedules** on the agent page for the last run outcome, execution
 status, and recent history. The owner can use `/schedules` to check next run times
 enabled state, and delivery channels in Telegram or Discord without contacting the
 Host. Choose **Delivery channel** when creating or editing a schedule in the panel.
-A schedule created by the agent defaults to the current task’s delivery channel, without confirmation. The server checks schedules at
+Web schedules require no linked owner chat or open browser; results and approvals
+are saved in the panel chat. Web skip and failure outcomes remain in the panel
+without bot notifications. A schedule created by the agent defaults to the current
+task’s delivery channel, without confirmation. The server checks schedules at
 startup and every 30 seconds, so admission is not guaranteed at the exact second
 shown in the panel. Once enqueued, a task can also wait behind earlier work in the
 agent's FIFO queue.

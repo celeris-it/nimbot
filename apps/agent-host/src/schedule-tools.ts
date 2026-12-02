@@ -19,14 +19,17 @@ export function createScheduleToolDefinitions() {
       operation: "schedule.create",
       name: "schedule_create",
       description:
-        "Create a durable schedule immediately without confirmation. Read schedule_context first and use its timeZone. Use once for a single future action instead of sleep. Prefer once, daily, weekly or interval before cron. Provide a standalone prompt. Delivery defaults to this task's channel.",
+        "Create a durable schedule immediately without confirmation. Read schedule_context first and use its timeZone. Use once for a single future action instead of sleep. Prefer once, daily, weekly or interval before cron. Provide a standalone prompt. Delivery defaults to this task's channel. Web schedules run without an open browser or linked bot; results are saved in the panel chat.",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 60 },
           prompt: { type: "string", minLength: 1, maxLength: 4000 },
           timeZone: { type: "string" },
-          deliveryChannel: { type: "string", enum: ["telegram", "discord"] },
+          deliveryChannel: {
+            type: "string",
+            enum: ["telegram", "discord", "web"],
+          },
           cadence: {
             type: "object",
             oneOf: [

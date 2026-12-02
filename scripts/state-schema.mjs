@@ -26,6 +26,10 @@ const serverProcessV13 = readFileSync(
   new URL("./state-schema/server-process-v13.sql", import.meta.url),
   "utf8",
 );
+const serverProcessV14 = readFileSync(
+  new URL("./state-schema/server-process-v14.sql", import.meta.url),
+  "utf8",
+);
 export const webChatSchema = readFileSync(
   new URL("./state-schema/web-chat.sql", import.meta.url),
   "utf8",
@@ -65,7 +69,7 @@ const mcpPublicEnvironment = readFileSync(
 );
 const definitions = {
   "server-process": {
-    version: 13,
+    version: 14,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -83,6 +87,7 @@ const definitions = {
         "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
         mcpPublicEnvironment,
         serverProcessV13,
+        serverProcessV14,
         webChatSchema,
       ].join("\n");
     },
@@ -125,6 +130,9 @@ const definitions = {
       },
       13(db) {
         migrateReferencedTable(db, serverProcessV13 + webChatSchema);
+      },
+      14(db) {
+        migrateReferencedTable(db, serverProcessV14 + webChatSchema);
       },
     },
   },

@@ -57,7 +57,7 @@ async function fixture(
     async run(prompt, onText, progress, approval, execution) {
       const scheduled = prompt.startsWith("Scheduled task");
       context.push(prompt);
-      if (mode === "create-from-chat" && !scheduled) {
+      if (["create-from-chat", "web-once"].includes(mode) && !scheduled) {
         const signal = new AbortController().signal;
         const local = (await execution!.requestTool!(
           "schedule.context",
@@ -76,7 +76,10 @@ async function fixture(
             name: "Review invoices",
             prompt: "Remind the owner to review invoices.",
             timeZone: local.timeZone,
-            cadence: { kind: "cron", expression: "0 9 * * mon" },
+            cadence:
+              mode === "web-once"
+                ? { kind: "once", date: "2027-01-01", time: "05:15" }
+                : { kind: "cron", expression: "0 9 * * mon" },
           },
           randomUUID(),
           signal,
@@ -101,6 +104,17 @@ async function fixture(
             ? "Scheduled result"
             : "Chat result",
       );
+      if (scheduled && mode === "web-once") {
+        const id = /One-time schedule ID: ([a-f0-9-]+)/.exec(prompt)![1]!;
+        expect(
+          await execution!.requestTool!(
+            "schedule.delete",
+            { id },
+            randomUUID(),
+            new AbortController().signal,
+          ),
+        ).toEqual({ status: "deleted" });
+      }
       return "end_turn";
     },
     async stop() {
@@ -142,7 +156,8 @@ async function fixture(
       agentId: id,
       store,
       ownerId: () => 42,
-      ...(mode === "create-from-chat"
+      webAvailable: () => true,
+      ...(["create-from-chat", "web-once"].includes(mode)
         ? { schedules: { store: schedules, now: () => clock.now } }
         : {}),
       ...(toolsEnabled
@@ -217,7 +232,7 @@ async function fixture(
         },
       } as Awaited<ReturnType<typeof previous>>;
     });
-    tasks.attach(bot);
+    if (mode !== "web-once") tasks.attach(bot);
     return bot;
   }
   let bot = makeBot();
@@ -697,6 +712,49 @@ it("sends the first not-ready skip through durable notifications and keeps the s
     await f.scheduler.tick();
     expect(f.sent).toHaveLength(2);
     expect(f.context).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+it("creates a web once schedule through the Host, survives restart, and saves its result without a bot", async () => {
+  const f = await fixture("web-once");
+  try {
+    f.schedules.setDefaultTimeZone("America/Argentina/Catamarca");
+    const direct = f.tasks.submitWeb("Check in 15 minutes", randomUUID());
+    await f.tasks.idle();
+    const schedule = f.schedules.listByAgent("dev")[0]!;
+    expect(schedule).toMatchObject({
+      deliveryChannel: "web",
+      cadence: { kind: "once" },
+      nextRunAt: START + 15 * MINUTE,
+    });
+    expect(f.store.getExecution("dev", direct.id)?.status).toBe("completed");
+    await f.restart();
+    f.setOffline(true);
+    f.clock.now = schedule.nextRunAt! + DAY;
+    await f.scheduler.tick();
+    expect(f.schedules.get(schedule.id)?.enabled).toBe(true);
+    expect(f.schedules.recentRuns(schedule.id, 10)).toEqual([]);
+    f.setOffline(false);
+    await f.scheduler.tick();
+    await f.tasks.idle();
+    await f.scheduler.tick();
+    expect(f.schedules.get(schedule.id)).toBeUndefined();
+    const ids = f.store.listChatTasks("dev").ids;
+    expect(ids).toHaveLength(2);
+    expect(f.store.getExecution("dev", ids[1]!)).toMatchObject({
+      origin: "schedule",
+      channel: "web",
+      scheduleName: "Review invoices",
+      status: "completed",
+      responseText: "Scheduled result",
+      delivery: "delivered",
+    });
+    expect(f.context).toHaveLength(2);
+    expect(f.sent).toEqual([]);
+    expect(f.typing).not.toHaveBeenCalled();
+    expect(f.submissions.every((task) => !!task.tools)).toBe(true);
   } finally {
     await f.close();
   }

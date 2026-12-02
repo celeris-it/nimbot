@@ -23,7 +23,7 @@ const WEBHOOK_REQUESTS_PER_MINUTE = 5;
 /** Queued or running tasks one webhook schedule may hold at once. */
 export const WEBHOOK_BACKLOG_LIMIT = 20;
 
-export type ScheduleChannel = "telegram" | "discord";
+export type ScheduleChannel = "telegram" | "discord" | "web";
 
 export interface ScheduleInput {
   deliveryChannel?: ScheduleChannel;
@@ -57,7 +57,10 @@ export interface ScheduleRun {
   createdAt: number;
 }
 
-export type ScheduleOrigin = DiscordConversation | TelegramScheduleOrigin;
+export type ScheduleOrigin =
+  | DiscordConversation
+  | TelegramScheduleOrigin
+  | { platform: "web"; agentId: string };
 export type TelegramScheduleOrigin = {
   platform: "telegram";
   botId: number;
@@ -110,7 +113,7 @@ export function openScheduleStore(
         interval_minutes INTEGER,
         cron_expression TEXT,
         timezone TEXT NOT NULL,
-        delivery_channel TEXT NOT NULL DEFAULT 'telegram' CHECK(delivery_channel IN ('telegram', 'discord')),
+        delivery_channel TEXT NOT NULL DEFAULT 'telegram' CHECK(delivery_channel IN ('telegram', 'discord', 'web')),
         webhook_token TEXT,
         enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
         next_run_at INTEGER,
@@ -182,7 +185,11 @@ export function openScheduleStore(
       cadence,
       timeZone: String(row.timezone),
       deliveryChannel:
-        row.delivery_channel === "discord" ? "discord" : "telegram",
+        row.delivery_channel === "web"
+          ? "web"
+          : row.delivery_channel === "discord"
+            ? "discord"
+            : "telegram",
       enabled: row.enabled === 1,
       nextRunAt: row.next_run_at === null ? null : Number(row.next_run_at),
       createdAt: Number(row.created_at),
@@ -226,10 +233,11 @@ export function openScheduleStore(
     if (
       input.deliveryChannel !== undefined &&
       input.deliveryChannel !== "telegram" &&
-      input.deliveryChannel !== "discord"
+      input.deliveryChannel !== "discord" &&
+      input.deliveryChannel !== "web"
     )
       throw new ScheduleValidationError(
-        "Choose Telegram or Discord for delivery.",
+        "Choose Telegram, Discord or Web for delivery.",
       );
     let cadence: ScheduleCadence;
     try {
@@ -315,14 +323,16 @@ export function openScheduleStore(
       if (
         !origin ||
         origin.platform !== current.deliveryChannel ||
-        (origin.platform === "telegram"
-          ? !Number.isSafeInteger(origin.botId) ||
-            origin.botId <= 0 ||
-            !Number.isSafeInteger(origin.chatId) ||
-            origin.chatId <= 0
-          : ![origin.botId, origin.ownerId, origin.channelId].every(
-              isDiscordId,
-            ))
+        (origin.platform === "web"
+          ? origin.agentId !== current.agentId
+          : origin.platform === "telegram"
+            ? !Number.isSafeInteger(origin.botId) ||
+              origin.botId <= 0 ||
+              !Number.isSafeInteger(origin.chatId) ||
+              origin.chatId <= 0
+            : ![origin.botId, origin.ownerId, origin.channelId].every(
+                isDiscordId,
+              ))
       ) {
         throw new ScheduleValidationError(
           "Scheduled tasks require a linked owner chat on the delivery channel.",

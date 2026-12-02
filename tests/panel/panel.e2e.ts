@@ -1306,13 +1306,18 @@ test("creates, edits, pauses, resumes, runs and deletes schedules with confirmat
   request,
 }) => {
   await openSchedules(page);
-  await expect(page.getByText(/^Owner chat is not linked\./)).toBeVisible();
   await expect(
     page.getByText("Every run uses this agent's AI provider credits.", {
       exact: false,
     }),
   ).toBeVisible();
   await scheduleDraft(page);
+  await page
+    .getByLabel("Delivery channel", { exact: true })
+    .selectOption("telegram");
+  await expect(
+    page.getByText("Link the Telegram owner chat to run this schedule."),
+  ).toBeVisible();
   await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue(
     "UTC",
   );
@@ -5106,4 +5111,58 @@ test("connection tests persist pending MCP tools and keep manually disabled tool
   await expect(page.getByLabel("Variable value")).toHaveValue(
     "generic-panel-value",
   );
+});
+
+test("runs a web schedule without linked channels and shows its result in chat", async ({
+  page,
+}) => {
+  await openSchedules(page);
+  await scheduleDraft(page, "Web check");
+  const delivery = page.getByLabel("Delivery channel", { exact: true });
+  await expect(delivery).toHaveValue("web");
+  await expect(
+    page.getByText(
+      "Web results are saved in this agent’s panel chat, even when your browser is closed.",
+    ),
+  ).toBeVisible();
+  await expect(page.locator("[data-ui=schedule-warning]")).toHaveCount(0);
+  await delivery.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await expect(delivery).toHaveValue("web");
+  await page
+    .getByRole("button", { name: "Create schedule", exact: true })
+    .click();
+  const card = page.getByRole("region", { name: "Web check", exact: true });
+  await expect(
+    card.getByText("Delivery via Web", { exact: true }),
+  ).toBeVisible();
+  await card.getByRole("button", { name: "Run now", exact: true }).click();
+  await expect(card.locator("dd").last()).toHaveText("Completed");
+  await page.getByRole("button", { name: "Chat with agents" }).click();
+  const chat = page.getByRole("dialog", { name: "Chat with agents" });
+  await expect(
+    chat.getByText("Scheduled task · Web check", { exact: true }),
+  ).toBeVisible();
+  await expect(chat.getByText(/^Reply: Scheduled task/)).toBeVisible();
+  await expect(
+    chat.locator(".chat-end").filter({ hasText: 'Scheduled task "Web check"' }),
+  ).toHaveCount(0);
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(
+      await chat.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: "/tmp/nimbot-web-schedule.png" });
+  await chat.getByRole("button", { name: "Close chat" }).click();
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(delivery).toHaveValue("web");
 });

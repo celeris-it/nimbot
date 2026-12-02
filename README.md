@@ -19,7 +19,7 @@ See the [first-agent setup guide](docs/INSTALL.md#create-your-first-agent) for s
 
 ## What you can do
 
-- Chat with agents directly from the panel using the floating chat button. Choose an agent, send text, and review completed replies and approvals. The conversation combines direct web, Telegram, and Discord tasks using the agent’s shared context; replies also return to the channel where each task started. Web chat works without a connected bot. Historical responses appear when saved data is available. Attachments, streaming replies, and chat scheduling are not supported in web chat.
+- Chat with agents directly from the panel using the floating chat button. Choose an agent, send text, and review completed replies and approvals. The conversation combines direct web, Telegram, and Discord tasks using the agent’s shared context; replies also return to the channel where each task started. Web chat works without a connected bot. Historical responses appear when saved data is available. Web chat supports creating and managing schedules without a connected bot; their results are saved in the panel chat. Attachments and streaming replies are not supported in web chat.
 
 - Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat. Send individual Telegram photos, with or without instructions, for the agent to analyze using an image-capable model.
 - Queue tasks, follow progress, and review results or cancel active work. The panel shows recent executions and model usage.

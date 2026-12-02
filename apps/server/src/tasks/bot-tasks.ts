@@ -183,15 +183,18 @@ export function createBotTasks(config: {
       ...config.schedules,
       canReach: (origin) =>
         !closed &&
-        (origin.platform === "discord"
-          ? !!config.discord?.sendText &&
-            config.discord.admit(discordDestination(origin))
-          : bot?.botInfo.id === origin.botId &&
-            config.access?.canExecute(
-              origin.botId,
-              config.ownerId(),
-              origin.chatId,
-            ) === true),
+        (origin.platform === "web"
+          ? origin.agentId === config.agentId &&
+            (config.webAvailable?.() ?? false)
+          : origin.platform === "discord"
+            ? !!config.discord?.sendText &&
+              config.discord.admit(discordDestination(origin))
+            : bot?.botInfo.id === origin.botId &&
+              config.access?.canExecute(
+                origin.botId,
+                config.ownerId(),
+                origin.chatId,
+              ) === true),
     });
   const capabilities = createTaskCapabilities({
     store: config.store,

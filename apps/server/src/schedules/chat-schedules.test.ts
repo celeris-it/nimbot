@@ -82,37 +82,62 @@ it("resolves a 20-minute delay and provides local context", async () => {
     schedule: { nextRunAt: now + 20 * 60_000 },
   });
 });
-it("lists, reads, edits, pauses, resumes and deletes persisted schedules", async () => {
-  await call("create", input);
-  const id = store.listByAgent("dev")[0]!.id;
-  expect(await call("list")).toMatchObject({
-    schedules: [{ id, name: "Review" }],
-  });
-  expect(JSON.stringify(await call("list"))).not.toContain(input.prompt);
-  expect(await call("get", { id })).toMatchObject({
-    schedule: { id, prompt: input.prompt },
-    runs: [],
-  });
-  expect(
-    await call("update", {
-      ...input,
-      id,
-      name: "New",
-      deliveryChannel: "discord",
-    }),
-  ).toMatchObject({ schedule: { name: "New", deliveryChannel: "discord" } });
-  expect(await call("update", { ...input, id })).toMatchObject({
-    schedule: { deliveryChannel: "discord" },
-  });
-  expect(await call("set_enabled", { id, enabled: false })).toMatchObject({
-    schedule: { enabled: false },
-  });
-  expect(await call("set_enabled", { id, enabled: true })).toMatchObject({
-    schedule: { enabled: true },
-  });
-  expect(await call("delete", { id })).toEqual({ status: "deleted" });
-  expect(await call("delete", { id })).toEqual({ status: "not_found" });
-});
+it.each(["telegram", "web"] as const)(
+  "manages persisted schedules from %s",
+  async (platform) => {
+    const source: ChatTask =
+      platform === "web"
+        ? {
+            id: "web",
+            agentId: "dev",
+            prompt: "Review",
+            origin: { platform: "web", agentId: "dev" },
+          }
+        : task;
+    const call = (action: string, args: Record<string, unknown> = {}) => {
+      const handler = service.handlers.find(
+        (item) => item.operation === `schedule.${action}`,
+      )!;
+      expect(handler.authorize?.(source, args)).toBe(true);
+      return handler.execute(source, handler.validate(args)!, {
+        invocationId: "web-test",
+        signal: new AbortController().signal,
+      });
+    };
+    expect(service.operations(source)).toHaveLength(7);
+    await call("create", input);
+    const id = store.listByAgent("dev")[0]!.id;
+    expect(store.get(id)?.deliveryChannel).toBe(platform);
+    expect(await call("context")).toMatchObject({ timeZone: "UTC" });
+    expect(await call("list")).toMatchObject({
+      schedules: [{ id, name: "Review" }],
+    });
+    expect(JSON.stringify(await call("list"))).not.toContain(input.prompt);
+    expect(await call("get", { id })).toMatchObject({
+      schedule: { id, prompt: input.prompt },
+      runs: [],
+    });
+    expect(
+      await call("update", {
+        ...input,
+        id,
+        name: "New",
+        deliveryChannel: "discord",
+      }),
+    ).toMatchObject({ schedule: { name: "New", deliveryChannel: "discord" } });
+    expect(await call("update", { ...input, id })).toMatchObject({
+      schedule: { deliveryChannel: "discord" },
+    });
+    expect(await call("set_enabled", { id, enabled: false })).toMatchObject({
+      schedule: { enabled: false },
+    });
+    expect(await call("set_enabled", { id, enabled: true })).toMatchObject({
+      schedule: { enabled: true },
+    });
+    expect(await call("delete", { id })).toEqual({ status: "deleted" });
+    expect(await call("delete", { id })).toEqual({ status: "not_found" });
+  },
+);
 it("supports scheduled Telegram and Discord tasks, rejecting other agents and delegated tasks", async () => {
   expect(service.operations({ ...task, scheduleId: "s" })).toContain(
     "schedule.delete",

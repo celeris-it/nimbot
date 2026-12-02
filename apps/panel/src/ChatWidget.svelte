@@ -349,23 +349,36 @@
             {$messages("Send a message to start the conversation.")}
           </p>{/if}
         {#each exchanges as item (item.id)}
-          <div class="chat chat-end">
-            <div class="chat-header">
-              {$messages("You")} · {item.channel === "web"
-                ? $messages("Web")
-                : item.channel === "discord"
-                  ? "Discord"
-                  : "Telegram"}
-            </div>
+          {#if item.origin === "schedule" || item.origin === "webhook"}
             <div
-              class="chat-bubble chat-bubble-primary max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+              class="my-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
-              {item.prompt}{#if item.attachment}<span class="block"
-                  >{$messages("[Attachment]")}</span
-                >{/if}
+              <p>
+                {item.origin === "webhook"
+                  ? $messages("Webhook")
+                  : $messages("Scheduled task")} · {item.scheduleName}
+              </p>
+              <p>{timestamp(item.createdAt)}</p>
             </div>
-            <div class="chat-footer">{timestamp(item.createdAt)}</div>
-          </div>
+          {:else}
+            <div class="chat chat-end">
+              <div class="chat-header">
+                {$messages("You")} · {item.channel === "web"
+                  ? $messages("Web")
+                  : item.channel === "discord"
+                    ? "Discord"
+                    : "Telegram"}
+              </div>
+              <div
+                class="chat-bubble chat-bubble-primary max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+              >
+                {item.prompt}{#if item.attachment}<span class="block"
+                    >{$messages("[Attachment]")}</span
+                  >{/if}
+              </div>
+              <div class="chat-footer">{timestamp(item.createdAt)}</div>
+            </div>
+          {/if}
           <div class="chat chat-start">
             <div class="chat-header">
               {agents.find((agent) => agent.id === selected)?.name}

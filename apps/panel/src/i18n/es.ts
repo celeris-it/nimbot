@@ -543,6 +543,9 @@ export const spanish = {
   Delegation: "Delegación",
   Schedule: "Programación",
   Webhook: "Webhook",
+  "Scheduled task": "Tarea programada",
+  "Web results are saved in this agent’s panel chat, even when your browser is closed.":
+    "Los resultados de Web se guardan en el chat de este agente en el panel, incluso con el navegador cerrado.",
   Started: "Inicio",
   Status: "Estado",
   Origin: "Origen",
@@ -1150,8 +1153,8 @@ export const spanish = {
   "{0} of {1} schedules": "{0} de {1} programaciones",
   "Schedule limit reached. Delete a schedule to create another.":
     "Se alcanzó el límite de programaciones. Elimina una para crear otra.",
-  "Every run uses this agent's AI provider credits. Results arrive in the owner's private chat on the selected channel.":
-    "Cada ejecución usa créditos del proveedor de IA de este agente. Los resultados llegan al chat privado del propietario en el canal elegido.",
+  "Every run uses this agent's AI provider credits. Results are saved in the panel chat for Web, or sent to the owner's private chat for Telegram and Discord.":
+    "Cada ejecución usa créditos del proveedor de IA de este agente. Los resultados se guardan en el chat del panel para Web o se envían al chat privado del propietario para Telegram y Discord.",
   "Stopped or unavailable agents are skipped; schedules never start agents automatically. Runs more than 10 minutes late are missed, and overlapping timed or manual runs are skipped. Webhook requests queue instead.":
     "Se omiten los agentes detenidos o no disponibles. Las programaciones nunca inician agentes automáticamente. Se omiten las ejecuciones con más de 10 minutos de retraso y las ejecuciones manuales o programadas que se superponen. Las solicitudes de webhook se ponen en cola.",
   "Describe what the agent should do. Scheduled runs share its existing conversation context.":
@@ -1197,8 +1200,8 @@ export const spanish = {
     "Esta programación no tiene próximas ejecuciones. Edita su fecha antes de reanudarla.",
   'Delete schedule "{0}" and its run history? Already queued or running tasks are kept.':
     "¿Eliminar la programación «{0}» y su historial? Se conservan las tareas que ya estaban en cola o en ejecución.",
-  "Task queued. Its result will arrive in the selected owner chat.":
-    "Tarea en cola. El resultado llegará al chat elegido del propietario.",
+  "Task queued. Its result will be available on the selected delivery channel.":
+    "Tarea en cola. El resultado estará disponible en el canal de entrega elegido.",
   "Not run: the agent is unavailable or its owner chat is not linked.":
     "Se omitió porque el agente no está disponible o el chat del propietario no está vinculado.",
   "Not run: a previous task from this schedule is still queued or running.":
@@ -1406,8 +1409,8 @@ export const spanish = {
     "El nombre debe tener entre 1 y 60 caracteres.",
   "Prompt must contain 1 to 4000 characters.":
     "Las instrucciones deben tener entre 1 y 4000 caracteres.",
-  "Choose Telegram or Discord for delivery.":
-    "Elige Telegram o Discord para la entrega.",
+  "Choose Telegram, Discord or Web for delivery.":
+    "Elige Telegram, Discord o Web para la entrega.",
   "Limit must be a positive integer.":
     "El límite debe ser un número entero positivo.",
   "Scheduled tasks require a linked owner chat on the delivery channel.":

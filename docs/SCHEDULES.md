@@ -5,10 +5,10 @@ or delete saved prompts. The panel shows each schedule's next local run time,
 enabled state, delivery channel, and recent run outcomes. `/schedules` lists
 schedules in the owner's Telegram chat or Discord DM even if the Host is
 stopped. Edit **Delivery channel** to route future runs to a different linked
-owner chat. Existing schedules and new panel schedules default to Telegram.
+owner chat, or choose Web to save results in the panel chat without a linked bot. Existing schedules keep their destination. New panel schedules default to a linked channel, or Web when no owner chat is linked.
 
 Agents can list, read, create, edit, pause, resume, and delete their own schedules
-without owner confirmation, from Telegram, Discord, or scheduled and webhook
+without owner confirmation, from Web, Telegram, Discord, or scheduled and webhook
 runs. For example, ask “Review Company X's earnings once at 10:30” or “Run this
 check in 20 minutes.” The agent uses the current schedule context to resolve the
 local date and time, then saves the schedule immediately. New schedules default
@@ -62,8 +62,7 @@ runs and chat confirmations show the first and up to three more.
 The same operations are available under the authenticated
 `/api/agents/:id/schedules` API. Mutations use POST. Schedule settings are form
 fields `name`, `prompt`, `timeZone`, and `cadence` (a JSON object with its kind and
-matching fields). The optional `deliveryChannel` field accepts `telegram` or
-`discord`. Omitting it on edit preserves the saved channel. The server assigns
+matching fields). The optional `deliveryChannel` field accepts `telegram`, `discord`, or `web`. Omitting it on edit preserves the saved channel. The server assigns
 interval anchors. For a weekday schedule at 9 a.m., send
 `cadence={"kind":"cron","expression":"0 9 * * 1-5"}`.
 Read or change the global zone with `GET` or `POST /api/settings/schedules`.
@@ -78,7 +77,7 @@ timed occurrence twice. For recurring schedules, a saved due occurrence up to 10
 once; older occurrences are recorded as `missed`. The next run advances past the
 current server time, without replaying a backlog. A previous task from the same
 schedule still queued or running produces `skipped_overlap`. A stopped or
-unavailable Host, incomplete setup, or unlinked owner chat produces
+unavailable Host, incomplete setup, or unlinked owner chat for Telegram/Discord produces
 `skipped_not_ready`. Schedules never start stopped Hosts automatically. The server attempts a
 durable notification only for the first not-ready skip of a consecutive streak.
 
@@ -92,11 +91,17 @@ succeeded. Failure or cancellation leaves it disabled for inspection; there is
 no automatic task retry or guaranteed cleanup. This prevents duplicate enqueueing
 of an occurrence; it does not guarantee exactly-once external side effects.
 
+Web schedules run without an open browser or a connected bot. Their results and
+approvals are available in the agent’s panel chat and execution history. The chat
+identifies scheduled and webhook runs by schedule name. Web skip outcomes remain
+available in the panel; they do not send bot notifications.
+
 Each executed run uses the agent's AI provider credits and shares its existing conversation
 context and FIFO queue with chat messages. Only the final result or failure is
 sent, prefixed with the schedule name saved at enqueue time. Scheduled runs do
-not show a typing indicator. Results, approvals, and `/stop` use the linked owner chat
-saved when the run was queued. A new destination applies to future runs.
+not show a typing indicator. For Telegram and Discord, results, approvals, and `/stop` use the linked owner
+chat saved when the run was queued. Web results and approvals use the panel.
+A new destination applies to future runs.
 
 ## Manual runs and schedule changes
 
@@ -133,7 +138,8 @@ queued, `401` for invalid credentials, `400` for invalid JSON, `413` for an
 oversized body, or `415` for an unsupported content type. A paused, changed,
 or not-ready schedule returns `409`; an unavailable scheduler returns `503`.
 Responses contain only an `outcome` and, on failure, an `error` message.
-Results and approvals use the schedule's selected owner chat.
+Results and approvals use the schedule’s selected delivery channel, including
+the panel chat for Web.
 
 A request that arrives while an earlier run of the same schedule is still
 queued or running is not skipped: it becomes its own task, with its own

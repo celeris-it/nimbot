@@ -80,6 +80,10 @@ export function createOperationalAlerts(deps: Deps) {
 
   function inspectSchedule(schedule: Schedule, agentName: string) {
     const subject = `schedule:${schedule.id}`;
+    if (schedule.deliveryChannel === "web") {
+      store.clear(schedule.agentId, subject);
+      return subject;
+    }
     const failure = deps.tasks.scheduleFailureIncident(
       schedule.agentId,
       schedule.id,

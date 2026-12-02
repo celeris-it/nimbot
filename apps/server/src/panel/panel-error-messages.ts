@@ -156,7 +156,7 @@ export const panelErrorMessages = {
     "Enter a bearer credential without whitespace.",
   invalid_schedule_name: "Name must contain 1 to 60 characters.",
   invalid_schedule_prompt: "Prompt must contain 1 to 4000 characters.",
-  invalid_schedule_channel: "Choose Telegram or Discord for delivery.",
+  invalid_schedule_channel: "Choose Telegram, Discord or Web for delivery.",
   invalid_limit: "Limit must be a positive integer.",
   schedule_owner_chat_required:
     "Scheduled tasks require a linked owner chat on the delivery channel.",

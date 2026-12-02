@@ -101,7 +101,7 @@ export const delegationParams = z.object({
 
 /** Unknown fields are reported before missing or malformed ones. */
 export const scheduleForm = z.strictObject({
-  deliveryChannel: z.enum(["telegram", "discord"]).optional(),
+  deliveryChannel: z.enum(["telegram", "discord", "web"]).optional(),
   name: z.string(),
   prompt: z.string(),
   cadence: z.string(),

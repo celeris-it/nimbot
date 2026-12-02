@@ -9,6 +9,7 @@ import { openTaskStore } from "../tasks/task-queue.js";
 import { openApprovalStore } from "../approvals/approval-store.js";
 import { openApprovalRules } from "../approvals/approval-rules.js";
 import { createWebApprovals } from "../approvals/web-approvals.js";
+import { openScheduleStore } from "../schedules/schedule-store.js";
 import { createWebChat } from "./web-chat.js";
 import { createPanel } from "../panel/panel.js";
 import { readPanelConfig } from "../panel/panel-config.js";
@@ -168,41 +169,57 @@ it("executes web tasks without connected bots and preserves results after the se
   expect(store.listChatTasks("a").ids).toEqual([saved.id]);
 });
 
-it("routes native Host approval decisions back to the bound web task exactly once", async () => {
-  const { store } = fixture();
-  let finish!: (text: string) => void;
-  const decide = vi.fn(
-    async (_task: string, _approval: string, allow: boolean) => {
-      finish(allow ? "approved" : "denied");
-      return true;
-    },
-  );
-  const hostId = randomUUID();
-  const approvalId = randomUUID();
-  const service = createBotTasks({
-    agentId: "a",
-    ownerId: () => 0,
-    store,
-    webAvailable: () => true,
-    decide,
-    run: async (_prompt, _report, _signal, ask, execution) => {
-      const result = new Promise<string>((resolve) => {
-        finish = resolve;
+it.each([false, true])(
+  "routes native Host approval decisions back to the bound web task exactly once (scheduled=%s)",
+  async (scheduled) => {
+    const { store, path } = fixture();
+    let finish!: (text: string) => void;
+    const decide = vi.fn(
+      async (_task: string, _approval: string, allow: boolean) => {
+        finish(allow ? "approved" : "denied");
+        return true;
+      },
+    );
+    const hostId = randomUUID();
+    const approvalId = randomUUID();
+    const service = createBotTasks({
+      agentId: "a",
+      ownerId: () => 0,
+      store,
+      webAvailable: () => true,
+      decide,
+      run: async (_prompt, _report, _signal, ask, execution) => {
+        const result = new Promise<string>((resolve) => {
+          finish = resolve;
+        });
+        execution?.onAccepted?.(hostId);
+        ask?.({ taskId: hostId, id: approvalId, title: "Run a command?" });
+        return result;
+      },
+    });
+    cleanup.push(() => service.close());
+    if (scheduled) {
+      const schedules = openScheduleStore(path);
+      cleanup.push(() => schedules.close());
+      const schedule = schedules.create({
+        agentId: "a",
+        deliveryChannel: "web",
+        name: "Approval",
+        prompt: "hello",
+        timeZone: "UTC",
+        cadence: { kind: "webhook" },
       });
-      execution?.onAccepted?.(hostId);
-      ask?.({ taskId: hostId, id: approvalId, title: "Run a command?" });
-      return result;
-    },
-  });
-  cleanup.push(() => service.close());
-  service.submitWeb("hello", randomUUID());
-  await vi.waitFor(() => expect(service.webApprovals.list()).toHaveLength(1));
-  const [approval] = service.webApprovals.list();
-  expect(await service.webApprovals.answer(approval!.id, true)).toBe(true);
-  expect(await service.webApprovals.answer(approval!.id, true)).toBe(false);
-  await service.idle();
-  expect(decide).toHaveBeenCalledExactlyOnceWith(hostId, approvalId, true);
-});
+      schedules.runNow(schedule, "enqueued", { platform: "web", agentId: "a" });
+      service.resume();
+    } else service.submitWeb("hello", randomUUID());
+    await vi.waitFor(() => expect(service.webApprovals.list()).toHaveLength(1));
+    const [approval] = service.webApprovals.list();
+    expect(await service.webApprovals.answer(approval!.id, true)).toBe(true);
+    expect(await service.webApprovals.answer(approval!.id, true)).toBe(false);
+    await service.idle();
+    expect(decide).toHaveBeenCalledExactlyOnceWith(hostId, approvalId, true);
+  },
+);
 
 it("uses existing rules and gate state for web application-tool approvals", async () => {
   const { store, path } = fixture();
@@ -412,4 +429,73 @@ it("returns delegated Host approvals and completed child results to the original
   const originalNotice = store.chatNotices(saved.id)[0];
   await (await services.get("parent")).resumeDelegationResults();
   expect(store.chatNotices(saved.id)).toEqual([originalNotice]);
+});
+
+it("paginates web schedule and webhook results with direct messages and keeps them after schedule deletion", async () => {
+  const { dir, path, store } = fixture();
+  let at = Date.now();
+  const schedules = openScheduleStore(path, { now: () => at });
+  cleanup.push(() => schedules.close());
+  const services = createAgentTaskServices(async () => {
+    throw new Error("Must not start a Host to read history");
+  });
+  cleanup.push(() => services.close());
+  const chat = createWebChat(store, dir, services, () => false);
+  const schedule = schedules.create({
+    agentId: "a",
+    deliveryChannel: "web",
+    name: "Saved check",
+    prompt: "Check",
+    timeZone: "UTC",
+    cadence: { kind: "webhook" },
+  });
+  const hidden = schedules.create({
+    agentId: "a",
+    deliveryChannel: "telegram",
+    name: "Bot check",
+    prompt: "Check",
+    timeZone: "UTC",
+    cadence: { kind: "webhook" },
+  });
+  schedules.runNow(hidden, "enqueued", {
+    platform: "telegram",
+    botId: 1,
+    chatId: 2,
+  });
+  const hiddenTask = store.claimNextTask("a")!;
+  store.finish(hiddenTask.id, "completed");
+  for (let i = 0; i < 55; i++) {
+    at += 60_001;
+    const result = schedules.runNow(
+      schedule,
+      "enqueued",
+      { platform: "web", agentId: "a" },
+      i % 2
+        ? { token: schedules.webhookToken(schedule.id)!, payload: "{}" }
+        : undefined,
+    );
+    expect(result.recorded).toBe(true);
+    const task = store.claimNextTask("a")!;
+    store.finish(
+      task.id,
+      "completed",
+      { ok: true, output: `result ${i}` },
+      true,
+    );
+  }
+  schedules.remove(schedule.id);
+  const direct = store.enqueueWeb("a", "Direct message", randomUUID());
+  const latest = chat.list("a");
+  expect(latest.exchanges).toHaveLength(50);
+  expect(latest.exchanges[0]).toMatchObject({
+    origin: "schedule",
+    channel: "web",
+    scheduleName: "Saved check",
+    response: { text: "result 6" },
+  });
+  expect(latest.exchanges[49]?.id).toBe(direct.id);
+  const older = chat.list("a", Number(latest.nextCursor));
+  expect(older.exchanges).toHaveLength(6);
+  expect(older.nextCursor).toBeNull();
+  expect(chat.list("b").exchanges).toEqual([]);
 });

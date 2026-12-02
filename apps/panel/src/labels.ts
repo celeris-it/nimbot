@@ -52,7 +52,7 @@ export const scheduleText = (t: Translate) => ({
   count: (count: number, max: number) => t("{0} of {1} schedules", count, max),
   limit: t("Schedule limit reached. Delete a schedule to create another."),
   costs: t(
-    "Every run uses this agent's AI provider credits. Results arrive in the owner's private chat on the selected channel.",
+    "Every run uses this agent's AI provider credits. Results are saved in the panel chat for Web, or sent to the owner's private chat for Telegram and Discord.",
   ),
   rules: t(
     "Stopped or unavailable agents are skipped; schedules never start agents automatically. Runs more than 10 minutes late are missed, and overlapping timed or manual runs are skipped. Webhook requests queue instead.",
@@ -111,7 +111,7 @@ export const scheduleText = (t: Translate) => ({
     ),
   outcomes: {
     enqueued: t(
-      "Task queued. Its result will arrive in the selected owner chat.",
+      "Task queued. Its result will be available on the selected delivery channel.",
     ),
     skipped_not_ready: t(
       "Not run: the agent is unavailable or its owner chat is not linked.",

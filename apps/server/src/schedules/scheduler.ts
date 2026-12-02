@@ -36,6 +36,7 @@ export function createScheduleSkipNotifier(
   },
 ) {
   return async (schedule: Schedule, run: ScheduleRun): Promise<void> => {
+    if (schedule.deliveryChannel === "web") return;
     const text = `Scheduled task "${schedule.name}" was skipped because the agent is stopped or not ready, or its owner chat is not linked. Check the panel. Further skips will not send another notice until this streak ends.`;
     const requestId = `schedule-skip-${run.id}`;
     if (schedule.deliveryChannel === "discord") {
@@ -66,6 +67,18 @@ export function createScheduleAdmission(
 ) {
   return async (schedule: Schedule): Promise<ScheduleOrigin | undefined> => {
     try {
+      if (schedule.deliveryChannel === "web") {
+        if (!registry.get(schedule.agentId) || !allowsWork(schedule.agentId))
+          return undefined;
+        const host = await hosts.read(schedule.agentId);
+        if (
+          (await status(host)) === "unavailable" ||
+          !registry.get(schedule.agentId) ||
+          !allowsWork(schedule.agentId)
+        )
+          return undefined;
+        return { platform: "web", agentId: schedule.agentId };
+      }
       if (schedule.deliveryChannel === "discord") {
         const origin = discordOrigin?.(schedule.agentId);
         if (!origin || !allowsWork(schedule.agentId)) return undefined;

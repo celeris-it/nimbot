@@ -193,3 +193,48 @@ it("alerts on the third executed schedule failure and resets after a successful 
     await f.close();
   }
 });
+
+it("keeps web schedule failures in the panel and clears pending bot alerts when switching to Web", async () => {
+  const f = await fixture();
+  try {
+    const schedule = f.schedules.create({
+      agentId: "dev",
+      name: "Web check",
+      prompt: "Check",
+      timeZone: "UTC",
+      cadence: { kind: "webhook" },
+    });
+    f.chats.delete(42);
+    for (let i = 0; i < 3; i++) {
+      f.schedules.runNow(schedule, "enqueued", {
+        platform: "telegram",
+        botId: 142,
+        chatId: 42,
+      });
+      const task = f.tasks.claimNextTask("dev")!;
+      f.tasks.finish(task.id, "failed");
+      await f.monitor.scheduleOutcome("dev", schedule.id);
+    }
+    const web = f.schedules.update(schedule.id, {
+      ...schedule,
+      deliveryChannel: "web",
+    })!;
+    f.chats.add(42);
+    await f.monitor.scheduleOutcome("dev", schedule.id);
+    await f.monitor.tick();
+    expect(f.sent).toEqual([]);
+    for (let i = 0; i < 3; i++) {
+      f.schedules.runNow(web, "enqueued", { platform: "web", agentId: "dev" });
+      const task = f.tasks.claimNextTask("dev")!;
+      f.tasks.finish(task.id, "failed");
+      await f.monitor.scheduleOutcome("dev", schedule.id);
+    }
+    await f.monitor.tick();
+    expect(f.sent).toEqual([]);
+    expect(f.schedules.recentRuns(schedule.id, 1)[0]?.taskStatus).toBe(
+      "failed",
+    );
+  } finally {
+    await f.close();
+  }
+});

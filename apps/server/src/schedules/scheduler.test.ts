@@ -8,7 +8,7 @@ import {
   type ScheduleInput,
   type ScheduleOrigin,
 } from "./schedule-store.js";
-import { createScheduler } from "./scheduler.js";
+import { createScheduleSkipNotifier, createScheduler } from "./scheduler.js";
 import { openTaskStore } from "../tasks/task-queue.js";
 
 const START = Date.parse("2027-01-01T08:00:00Z");
@@ -524,4 +524,16 @@ it("keeps a once occurrence pending while unavailable or overlapping without rec
     { outcome: "enqueued" },
   ]);
   expect(f.store.get(schedule.id)?.enabled).toBe(false);
+});
+
+it("keeps web skip outcomes in the panel without sending bot notifications", async () => {
+  const schedule = f.store.create({ ...input, deliveryChannel: "web" });
+  const result = f.store.runNow(schedule, "skipped_not_ready");
+  if (!result.recorded) throw new Error("Expected recorded skip");
+  const send = vi.fn();
+  await createScheduleSkipNotifier({ send })(schedule, result.run);
+  expect(send).not.toHaveBeenCalled();
+  expect(f.store.recentRuns(schedule.id, 1)[0]?.outcome).toBe(
+    "skipped_not_ready",
+  );
 });

@@ -180,3 +180,35 @@ it("uses the Discord binding and rechecks it after Host status", async () => {
   expect(await admit(discord)).toBeUndefined();
   expect(f.hosts.read).not.toHaveBeenCalled();
 });
+
+it.each(["ready", "busy"] as const)(
+  "admits a %s web Host without linked channels",
+  async (status) => {
+    f.db.prepare("DELETE FROM chat_bindings").run();
+    f.db
+      .prepare(
+        "UPDATE agents SET bot_id = NULL, owner_id = NULL WHERE id = 'dev'",
+      )
+      .run();
+    f.status.mockResolvedValue(status);
+    expect(await f.admit({ ...schedule, deliveryChannel: "web" })).toEqual({
+      platform: "web",
+      agentId: "dev",
+    });
+  },
+);
+
+it("rechecks web availability after contacting the Host", async () => {
+  const web = { ...schedule, deliveryChannel: "web" as const };
+  f.status.mockResolvedValue("unavailable");
+  expect(await f.admit(web)).toBeUndefined();
+  f.status.mockResolvedValue("ready");
+  f.runtimeReady.mockReturnValue(false);
+  expect(await f.admit(web)).toBeUndefined();
+  f.runtimeReady.mockReturnValue(true);
+  f.status.mockImplementation(async () => {
+    f.runtimeReady.mockReturnValue(false);
+    return "ready";
+  });
+  expect(await f.admit(web)).toBeUndefined();
+});

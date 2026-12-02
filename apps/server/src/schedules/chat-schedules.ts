@@ -14,7 +14,7 @@ const settings = z.strictObject({
   name: z.string().trim().min(1).max(SCHEDULE_LIMITS.maxNameLength),
   prompt: z.string().trim().min(1).max(SCHEDULE_LIMITS.maxPromptLength),
   timeZone: z.string(),
-  deliveryChannel: z.enum(["telegram", "discord"]).optional(),
+  deliveryChannel: z.enum(["telegram", "discord", "web"]).optional(),
   cadence: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("webhook") }),
     z.strictObject({
@@ -62,7 +62,11 @@ export function formatScheduleList(
   const rows = schedules.map((schedule) => {
     const state = `${schedule.name} — ${schedule.enabled ? "Enabled" : "Disabled"}`;
     const channel =
-      schedule.deliveryChannel === "discord" ? "Discord" : "Telegram";
+      schedule.deliveryChannel === "web"
+        ? "Web"
+        : schedule.deliveryChannel === "discord"
+          ? "Discord"
+          : "Telegram";
     const next =
       schedule.cadence.kind === "webhook"
         ? "Runs on webhook request"
@@ -95,7 +99,6 @@ export function createChatSchedules(config: {
     return (
       task.agentId === config.agentId &&
       task.origin.platform !== "delegated" &&
-      task.origin.platform !== "web" &&
       config.canReach(task.origin)
     );
   }
@@ -117,11 +120,7 @@ export function createChatSchedules(config: {
       validate: (args) => schema.safeParse(args).data,
       authorize: eligible,
       async execute(task, args) {
-        if (
-          !eligible(task) ||
-          task.origin.platform === "delegated" ||
-          task.origin.platform === "web"
-        )
+        if (!eligible(task) || task.origin.platform === "delegated")
           throw new Error("Schedules unavailable");
         const id = typeof args.id === "string" ? args.id : undefined;
         const current = id ? config.store.get(id) : undefined;

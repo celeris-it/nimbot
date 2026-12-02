@@ -710,20 +710,25 @@ it("revokes webhook access on activation changes and deletion", async () => {
   expect((await send("", currentToken)).status).toBe(401);
 });
 
-it("accepts Discord delivery and preserves it on edits from older API clients", async () => {
-  const schedule = await f.create("a", {
-    ...fields,
-    deliveryChannel: "discord",
-  });
-  expect(schedule.deliveryChannel).toBe("discord");
-  const path = `${base}/${schedule.id}`;
-  expect((await f.post(path, { ...fields, name: "Updated" })).status).toBe(200);
-  expect(f.store.get(schedule.id)?.deliveryChannel).toBe("discord");
-  expect(
-    (await f.post(path, { ...fields, deliveryChannel: "invalid" })).status,
-  ).toBe(400);
-  expect(f.store.get(schedule.id)?.deliveryChannel).toBe("discord");
-});
+it.each(["discord", "web"])(
+  "accepts %s delivery and preserves it on edits from older API clients",
+  async (deliveryChannel) => {
+    const schedule = await f.create("a", {
+      ...fields,
+      deliveryChannel,
+    });
+    expect(schedule.deliveryChannel).toBe(deliveryChannel);
+    const path = `${base}/${schedule.id}`;
+    expect((await f.post(path, { ...fields, name: "Updated" })).status).toBe(
+      200,
+    );
+    expect(f.store.get(schedule.id)?.deliveryChannel).toBe(deliveryChannel);
+    expect(
+      (await f.post(path, { ...fields, deliveryChannel: "invalid" })).status,
+    ).toBe(400);
+    expect(f.store.get(schedule.id)?.deliveryChannel).toBe(deliveryChannel);
+  },
+);
 
 it("exposes cron limits, validates cron and saves normalized expressions", async () => {
   expect(await (await f.get()).json()).toMatchObject({

@@ -88,9 +88,14 @@
   let cronTouched = $state(false);
   let timeZone = $state("");
   let deliveryChannel = $state<ScheduleSettings["deliveryChannel"]>("telegram");
-  const channelLabel = { telegram: "Telegram", discord: "Discord" };
+  const channelLabel = $derived({
+    telegram: "Telegram",
+    discord: "Discord",
+    web: $messages("Web"),
+  });
   const linked = (channel: ScheduleSettings["deliveryChannel"]) =>
-    channel === "telegram" ? data.ownerLinked : data.discordOwnerLinked;
+    channel === "web" ||
+    (channel === "telegram" ? data.ownerLinked : data.discordOwnerLinked);
   const text = $derived(scheduleText($messages));
   let invalid = $state<"weekdays" | "zone" | undefined>();
   const localError = $derived(
@@ -157,7 +162,11 @@
     cronTouched = false;
     deliveryChannel =
       schedule?.deliveryChannel ??
-      (data.discordOwnerLinked && !data.ownerLinked ? "discord" : "telegram");
+      (data.ownerLinked
+        ? "telegram"
+        : data.discordOwnerLinked
+          ? "discord"
+          : "web");
     timeZone = schedule?.timeZone ?? data.defaultTimeZone;
 
     invalid = undefined;
@@ -261,17 +270,6 @@
   </div>
   {#if webhookError}<p role="alert">{webhookError}</p>{/if}
   <p id="schedule-costs">{text.costs}</p>
-  {#if !data.ownerLinked && !data.discordOwnerLinked}
-    <p role="status" data-ui="schedule-warning">
-      {$messages("Owner chat is not linked.")}
-      <a
-        class="underline"
-        href={`/agents/${encodeURIComponent(agent.id)}/channels`}
-        >{$messages("Open Channels")}</a
-      >
-      {$messages("for linking instructions.")}
-    </p>
-  {/if}
   <p data-ui="muted">
     {text.count(data.schedules.length, data.limits.maxPerAgent)}
   </p>
@@ -307,10 +305,21 @@
             bind:value={prompt}></textarea>
           <p id="schedule-prompt-help">{text.promptHelp}</p>
           <label for="schedule-delivery">{$messages("Delivery channel")}</label>
-          <Select id="schedule-delivery" bind:value={deliveryChannel}>
+          <Select
+            id="schedule-delivery"
+            name="deliveryChannel"
+            bind:value={deliveryChannel}
+            aria-describedby="schedule-delivery-help"
+          >
             <option value="telegram">Telegram</option>
             <option value="discord">Discord</option>
+            <option value="web">{$messages("Web")}</option>
           </Select>
+          <p id="schedule-delivery-help">
+            {$messages(
+              "Web results are saved in this agent’s panel chat, even when your browser is closed.",
+            )}
+          </p>
           {#if !linked(deliveryChannel)}
             <p role="status" data-ui="schedule-warning">
               {$messages("Link the")}

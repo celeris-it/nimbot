@@ -115,12 +115,22 @@ const scheduler = createScheduler({
   store: schedules,
   admit: async (schedule) => {
     const agent = agents.get(schedule.agentId);
+    if (schedule.deliveryChannel === "web")
+      return agent?.processState === "running"
+        ? { platform: "web", agentId: schedule.agentId }
+        : undefined;
     return agent?.ownerLinked && agent.processState === "running"
       ? { platform: "telegram", botId: 123, chatId: 42 }
       : undefined;
   },
   isOverlapping: tasks.isScheduleOverlapping,
   kick: async (id) => {
+    if (tasks.peekNextTask(id)?.origin.platform === "web") {
+      const service = await chatServices.get(id);
+      service.resume();
+      await service.idle();
+      return;
+    }
     const task = tasks.claimNextTask(id);
     if (task) tasks.finish(task.id, "completed");
   },
