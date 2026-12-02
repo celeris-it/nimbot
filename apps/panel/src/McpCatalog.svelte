@@ -138,22 +138,26 @@
       {/if}
     </p>
     {#if matches.length}
-      <ul class="grid min-w-0 gap-2 @min-[44rem]:grid-cols-2">
+      <ul class="grid min-w-0 gap-3 @min-[44rem]:grid-cols-3">
         {#each matches as example (example.id)}
-          <li
-            class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-base-300 bg-base-100 px-4 py-3"
-          >
-            <div class="min-w-0 flex-[1_1_11rem]">
-              <h3 class="text-base">{example.label}</h3>
-              <p class="mt-0.5 text-muted">
-                {example.description}
-              </p>
-            </div>
-            <ActionButton
-              href={`/mcp/new?example=${encodeURIComponent(example.id)}`}
-              aria-label={$messages("Set up {0}", example.label)}
-              >{$messages("Set up")}</ActionButton
-            >
+          <li class="min-w-0">
+            <article class="card card-border h-full bg-base-100">
+              <div class="card-body min-w-0 gap-1 px-4 py-3">
+                <h3 class="card-title [overflow-wrap:anywhere]">
+                  {example.label}
+                </h3>
+                <p class="text-muted">
+                  {example.description}
+                </p>
+                <div class="card-actions justify-end">
+                  <ActionButton
+                    href={`/mcp/new?example=${encodeURIComponent(example.id)}`}
+                    aria-label={$messages("Set up {0}", example.label)}
+                    >{$messages("Set up")}</ActionButton
+                  >
+                </div>
+              </div>
+            </article>
           </li>
         {/each}
       </ul>
@@ -162,6 +166,10 @@
 </div>
 
 <style>
+  article.card {
+    padding: 0;
+  }
+
   p {
     max-inline-size: none;
     line-height: 1.5;
