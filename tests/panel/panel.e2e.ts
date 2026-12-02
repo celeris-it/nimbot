@@ -3558,10 +3558,7 @@ test("draws rounded model usage segments with gaps and keeps single-model rings 
     }),
   );
   await login(page);
-  await expect(page.getByRole("button", { name: "30 days" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByRole("radio", { name: "30 days" })).toBeChecked();
   await expect(
     page.getByRole("img", {
       name: "Reported cost per day for the last 30 days",
@@ -3583,12 +3580,12 @@ test("draws rounded model usage segments with gaps and keeps single-model rings 
   await donut.screenshot({ path: info.outputPath("rounded-usage-donut.png") });
 
   models = models.slice(0, 1);
-  await page.getByRole("button", { name: "7 days" }).click();
+  await page.getByRole("radio", { name: "7 days" }).click();
   await expect(segments).toHaveCount(1);
   await expect(segments.first()).toHaveCSS("stroke-dasharray", "none");
 
   models = models.map((model) => ({ ...model, tokens: 0 }));
-  await page.getByRole("button", { name: "30 days" }).click();
+  await page.getByRole("radio", { name: "30 days" }).click();
   await expect(segments).toHaveCount(0);
   await expect(track).toHaveCount(1);
 });
@@ -3637,21 +3634,21 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
     route.fulfill({ json: dashboardUsage }),
   );
   await login(page);
-  const filters = page.getByRole("group", { name: "Filter agents" });
-  await expect(filters.getByRole("list")).toHaveClass(/menu-horizontal/);
-  await expect(filters.getByRole("listitem")).toHaveCount(3);
-  await expect(filters.getByRole("button", { name: /All agents/ })).toHaveClass(
-    /menu-active/,
-  );
+  const filters = page.getByRole("radiogroup", { name: "Filter agents" });
+  await expect(filters).toHaveClass(/tabs-box/);
+  await expect(filters.getByRole("radio")).toHaveCount(3);
   await expect(
-    filters.getByRole("button", { name: /All agents/ }),
-  ).toContainText("3");
-  await expect(filters.getByRole("button", { name: /Running/ })).toContainText(
-    "2",
-  );
+    filters.getByRole("radio", { name: /All agents/ }),
+  ).toBeChecked();
   await expect(
-    filters.getByRole("button", { name: /Needs attention/ }),
-  ).toContainText("1");
+    filters.getByRole("radio", { name: /All agents/ }),
+  ).toHaveAccessibleName("All agents 3");
+  await expect(
+    filters.getByRole("radio", { name: /Running/ }),
+  ).toHaveAccessibleName("Running 2");
+  await expect(
+    filters.getByRole("radio", { name: /Needs attention/ }),
+  ).toHaveAccessibleName("Needs attention 1");
   const usage = page.getByLabel("Usage", { exact: true });
   await expect(usage.getByText("$0.50")).toBeVisible();
   const trend = page.getByLabel("Last 24 hours", { exact: true });
@@ -3678,13 +3675,13 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
   const research = cards.getByRole("link", { name: "Open Analyst overview" });
   const writer = cards.getByRole("link", { name: "Open Writer overview" });
   const search = page.getByRole("searchbox", { name: "Search agents" });
-  await filters.getByRole("button", { name: /Needs attention/ }).click();
+  await filters.getByRole("radio", { name: /Needs attention/ }).click();
   await expect(
-    filters.getByRole("button", { name: /Needs attention/ }),
-  ).toHaveClass(/menu-active/);
+    filters.getByRole("radio", { name: /Needs attention/ }),
+  ).toBeChecked();
   await expect(
-    filters.getByRole("button", { name: /All agents/ }),
-  ).not.toHaveClass(/menu-active/);
+    filters.getByRole("radio", { name: /All agents/ }),
+  ).not.toBeChecked();
   await expect(research).toHaveAttribute("href", "/agents/research/setup");
   await expect(research.getByText("Overview", { exact: true })).toBeVisible();
   await expect(research.getByText("Running", { exact: true })).toHaveAttribute(
@@ -3704,7 +3701,7 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
   await expect(search).toHaveValue("");
   await expect(writer).toBeVisible();
   await expect(developer.getByText("Settings", { exact: true })).toBeVisible();
-  await filters.getByRole("button", { name: /Needs attention/ }).focus();
+  await filters.getByRole("radio", { name: /Needs attention/ }).focus();
   await page.keyboard.press("Tab");
   await expect(developer).toBeFocused();
   await expect(developer).toHaveCSS("outline-style", "solid");
@@ -3838,7 +3835,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
   expect((await dashboard.boundingBox())?.y).toBe(
     (await sidebar.boundingBox())?.y,
   );
-  await page.getByRole("button", { name: "7 days" }).click();
+  await page.getByRole("radio", { name: "7 days" }).click();
   const refreshIcon = page
     .getByRole("button", { name: "Refresh status" })
     .locator('[data-ui="icon"]');
@@ -3876,7 +3873,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
     fleetToolbar.getByRole("searchbox", { name: "Search agents" }),
   ).toBeVisible();
   await expect(
-    fleetToolbar.getByRole("group", { name: "Filter agents" }),
+    fleetToolbar.getByRole("radiogroup", { name: "Filter agents" }),
   ).toBeVisible();
   await expect(
     fleet.getByRole("heading", { name: /Agent workspaces/ }),
@@ -3918,18 +3915,20 @@ test("renders the reference-inspired dashboard across screen sizes without exter
     "none",
   );
 
-  const range = page.getByRole("group", { name: "Usage range" });
-  await expect(range.getByRole("list")).toHaveClass(/menu-horizontal/);
-  await expect(range.getByRole("listitem")).toHaveCount(2);
+  const range = page.getByRole("radiogroup", { name: "Usage range" });
+  await expect(range).toHaveClass(/tabs-box/);
+  await expect(range.getByRole("radio")).toHaveCount(2);
   for (const state of ["populated", "empty"]) {
     if (state === "empty") {
-      await range.getByRole("button", { name: "7 days" }).focus();
-      await page.keyboard.press("Tab");
-      const longerRange = range.getByRole("button", { name: "30 days" });
+      await range.getByRole("radio", { name: "7 days" }).focus();
+      await page.keyboard.press("ArrowRight");
+      const longerRange = range.getByRole("radio", { name: "30 days" });
       await expect(longerRange).toBeFocused();
-      await expect(longerRange).toHaveCSS("outline-style", "solid");
-      await page.keyboard.press("Enter");
-      await expect(longerRange).toHaveAttribute("aria-pressed", "true");
+      await expect(longerRange.locator("..")).toHaveCSS(
+        "outline-style",
+        "solid",
+      );
+      await expect(longerRange).toBeChecked();
       await expect(
         models.getByText("No model usage in the last 30 days."),
       ).toBeVisible();
@@ -3944,7 +3943,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
       }
       for (const width of [1440, 768, 444, 375, 320]) {
         await page.setViewportSize({ width, height: 1000 });
-        const rangeButtons = await range.getByRole("button").all();
+        const rangeButtons = await range.getByRole("radio").all();
         const rangeBoxes = await Promise.all(
           rangeButtons.map((button) => button.boundingBox()),
         );
@@ -3952,9 +3951,9 @@ test("renders the reference-inspired dashboard across screen sizes without exter
         if (width <= 760) {
           for (const group of [
             range,
-            fleetToolbar.getByRole("group", { name: "Filter agents" }),
+            fleetToolbar.getByRole("radiogroup", { name: "Filter agents" }),
           ]) {
-            for (const button of await group.getByRole("button").all()) {
+            for (const button of await group.getByRole("radio").all()) {
               expect(
                 (await button.boundingBox())!.height,
               ).toBeGreaterThanOrEqual(44);
@@ -3962,7 +3961,8 @@ test("renders the reference-inspired dashboard across screen sizes without exter
           }
           await expect(
             fleetToolbar
-              .getByRole("button", { name: /^All agents/ })
+              .getByRole("radio", { name: /^All agents/ })
+              .locator("..")
               .locator("span"),
           ).toBeVisible();
         }
