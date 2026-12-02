@@ -358,7 +358,7 @@
                   : "Telegram"}
             </div>
             <div
-              class="chat-bubble max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+              class="chat-bubble chat-bubble-primary max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
               {item.prompt}{#if item.attachment}<span class="block"
                   >{$messages("[Attachment]")}</span
