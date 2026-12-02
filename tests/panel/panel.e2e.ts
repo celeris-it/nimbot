@@ -3638,6 +3638,11 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
   );
   await login(page);
   const filters = page.getByRole("group", { name: "Filter agents" });
+  await expect(filters.getByRole("list")).toHaveClass(/menu-horizontal/);
+  await expect(filters.getByRole("listitem")).toHaveCount(3);
+  await expect(filters.getByRole("button", { name: /All agents/ })).toHaveClass(
+    /menu-active/,
+  );
   await expect(
     filters.getByRole("button", { name: /All agents/ }),
   ).toContainText("3");
@@ -3674,6 +3679,12 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
   const writer = cards.getByRole("link", { name: "Open Writer overview" });
   const search = page.getByRole("searchbox", { name: "Search agents" });
   await filters.getByRole("button", { name: /Needs attention/ }).click();
+  await expect(
+    filters.getByRole("button", { name: /Needs attention/ }),
+  ).toHaveClass(/menu-active/);
+  await expect(
+    filters.getByRole("button", { name: /All agents/ }),
+  ).not.toHaveClass(/menu-active/);
   await expect(research).toHaveAttribute("href", "/agents/research/setup");
   await expect(research.getByText("Overview", { exact: true })).toBeVisible();
   await expect(research.getByText("Running", { exact: true })).toHaveAttribute(
@@ -3908,6 +3919,8 @@ test("renders the reference-inspired dashboard across screen sizes without exter
   );
 
   const range = page.getByRole("group", { name: "Usage range" });
+  await expect(range.getByRole("list")).toHaveClass(/menu-horizontal/);
+  await expect(range.getByRole("listitem")).toHaveCount(2);
   for (const state of ["populated", "empty"]) {
     if (state === "empty") {
       await range.getByRole("button", { name: "7 days" }).focus();
