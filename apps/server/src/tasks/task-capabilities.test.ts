@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
-import { createTaskCapabilities } from "./task-capabilities.js";
+import {
+  createTaskCapabilities,
+  type RemoteToolDefinition,
+} from "./task-capabilities.js";
 import { openTaskStore } from "./task-queue.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -46,7 +49,11 @@ async function fixture() {
     ["b", ["memory.search"]],
   ]);
   let ready = true;
+  const remote = new Map<string, RemoteToolDefinition[]>();
   const policy = {
+    remoteTools: vi.fn(
+      (task: { agentId: string }) => remote.get(task.agentId) ?? [],
+    ),
     canExecute: vi.fn(() => ready),
     allowedOperations: vi.fn(
       (task: { agentId: string }) => grants.get(task.agentId) ?? [],
@@ -82,6 +89,7 @@ async function fixture() {
     controller,
     clock,
     grants,
+    remote,
     policy,
     issue,
     call,
@@ -253,7 +261,7 @@ it("never persists a token and rejects a pre-restart token even when task state 
 });
 
 it.each(["scheduled", "webhook"])(
-  "only grants schedules to %s tasks, regardless of prompt claims",
+  "grants only schedules and approved MCP operations to %s tasks, regardless of prompt claims",
   async (kind) => {
     const f = await fixture();
     const db = new DatabaseSync(f.path);
@@ -266,12 +274,35 @@ it.each(["scheduled", "webhook"])(
     }
     expect(f.issue()).toBeUndefined();
     expect(f.policy.allowedOperations).toHaveBeenCalled();
-    f.grants.set("a", ["memory.search", "schedule.create", "schedule.delete"]);
+    f.grants.set("a", [
+      "memory.search",
+      "memory.create",
+      "peer.send_note",
+      "peer.delegate",
+      "attachment.send",
+      "catalog-mcp.forged",
+      "schedule.create",
+      "schedule.delete",
+      "catalog-mcp.list",
+      "catalog-mcp.call",
+      "catalog-mcp.read-result",
+    ]);
+    const descriptor = {
+      operation: `mcp.${"a".repeat(64)}`,
+      name: "mcp_fixture",
+      inputSchema: { type: "object" },
+    };
+    f.remote.set("a", [descriptor]);
     const capability = f.issue();
     expect(capability.operations).toEqual([
+      "catalog-mcp.call",
+      "catalog-mcp.list",
+      "catalog-mcp.read-result",
+      descriptor.operation,
       "schedule.create",
       "schedule.delete",
     ]);
+    expect(capability.remoteTools).toEqual([descriptor]);
     f.store.bindHostTask("a", f.taskId, hostId);
     expect(
       f.capabilities.verify({
@@ -280,6 +311,30 @@ it.each(["scheduled", "webhook"])(
       }),
     ).toBeDefined();
     expect(f.capabilities.verify(f.call(capability.token))).toBeUndefined();
+    for (const operation of [
+      "catalog-mcp.call",
+      "catalog-mcp.list",
+      "catalog-mcp.read-result",
+      descriptor.operation,
+    ]) {
+      expect(
+        f.capabilities.verify({ ...f.call(capability.token), operation }),
+      ).toBeDefined();
+    }
+    f.remote.set("a", []);
+    expect(
+      f.capabilities.verify({
+        ...f.call(capability.token),
+        operation: descriptor.operation,
+      }),
+    ).toBeUndefined();
+    f.remote.set("a", [descriptor]);
+    expect(
+      f.capabilities.verify({
+        ...f.call(capability.token),
+        operation: "schedule.delete",
+      }),
+    ).toBeUndefined();
   },
 );
 

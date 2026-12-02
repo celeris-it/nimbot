@@ -37,6 +37,15 @@ const TELEGRAM_OPERATIONS = [
   "schedule.delete",
   "schedule.set_enabled",
 ];
+const SCHEDULE_MCP_OPERATIONS = new Set([
+  "catalog-mcp.list",
+  "catalog-mcp.call",
+  "catalog-mcp.read-result",
+]);
+const operationForTask = (task: RoutedTask, operation: string) =>
+  task.scheduleId === undefined ||
+  operation.startsWith("schedule.") ||
+  SCHEDULE_MCP_OPERATIONS.has(operation);
 const MAX_LIFETIME_MS = 3_600_000;
 const digest = (token: string) => createHash("sha256").update(token).digest();
 
@@ -140,17 +149,10 @@ export function createTaskCapabilities(config: {
           return undefined;
         const staticOperations = config.policy
           .allowedOperations(task)
-          .filter(
-            (operation) =>
-              task.scheduleId === undefined ||
-              operation.startsWith("schedule."),
-          );
+          .filter((operation) => operationForTask(task, operation));
         if (staticOperations.some((operation) => operation.startsWith("mcp.")))
           return undefined;
-        const remote =
-          task.scheduleId === undefined
-            ? (config.policy.remoteTools?.(task) ?? [])
-            : [];
+        const remote = config.policy.remoteTools?.(task) ?? [];
         if (
           remote.some(({ operation }) => !/^mcp\.[a-f0-9]{64}$/.test(operation))
         )
@@ -229,15 +231,10 @@ export function createTaskCapabilities(config: {
         const current = operations([
           ...config.policy
             .allowedOperations(task)
-            .filter(
-              (operation) =>
-                task.scheduleId === undefined ||
-                operation.startsWith("schedule."),
-            ),
-          ...(task.scheduleId === undefined
-            ? (config.policy.remoteTools?.(task) ?? [])
-            : []
-          ).map(({ operation }) => operation),
+            .filter((operation) => operationForTask(task, operation)),
+          ...(config.policy.remoteTools?.(task) ?? []).map(
+            ({ operation }) => operation,
+          ),
         ]);
         if (
           !current ||

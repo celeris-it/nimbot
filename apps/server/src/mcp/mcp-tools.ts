@@ -73,10 +73,8 @@ export function createMcpTools(config: {
     return (
       task.agentId === config.agentId &&
       task.origin.platform !== "delegated" &&
-      task.scheduleId === undefined &&
       saved?.status === "running" &&
       saved.agentId === task.agentId &&
-      saved.scheduleId === undefined &&
       JSON.stringify(saved.origin) === JSON.stringify(task.origin) &&
       config.canReach(saved)
     );

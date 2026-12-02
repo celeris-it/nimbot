@@ -91,6 +91,17 @@ succeeded. Failure or cancellation leaves it disabled for inspection; there is
 no automatic task retry or guaranteed cleanup. This prevents duplicate enqueueing
 of an occurrence; it does not guarantee exactly-once external side effects.
 
+Scheduled, manual and webhook runs can use the MCP integrations currently enabled
+for their agent, including HTTPS and local stdio integrations. Eligible tools are
+snapshotted when execution starts, and current access, schemas and rules are checked
+again before calls and saved-result replay. Creating a schedule does not preapprove
+MCP actions. Calls follow the same rules as chat: no matching rule runs automatically;
+Deny blocks execution; Ask gives the owner 30 seconds to respond in the saved delivery
+channel. Web approvals appear in the panel and still expire if the browser is closed.
+A missing or unavailable integration returns an error. There is no automatic retry
+of external side effects. Memory, attachments and peer/delegation tools remain
+unavailable to scheduled and webhook runs.
+
 Web schedules run without an open browser or a connected bot. Their results and
 approvals are available in the agent’s panel chat and execution history. The chat
 identifies scheduled and webhook runs by schedule name. Web skip outcomes remain

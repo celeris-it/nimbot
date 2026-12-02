@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -35,8 +36,9 @@ const settings = {
 };
 
 async function fixture(
-  platform: "telegram" | "discord" = "telegram",
+  platform: "telegram" | "discord" | "web" = "telegram",
   useCatalog = false,
+  trigger?: "schedule" | "webhook",
 ) {
   const directory = await mkdtemp(join(tmpdir(), "nimbot-mcp-tools-"));
   const path = join(directory, "server.sqlite");
@@ -56,24 +58,33 @@ async function fixture(
       : settings,
   );
   const queued =
-    platform === "telegram"
-      ? tasks.enqueue({
-          agentId: "a",
-          botId: 1,
-          chatId: 2,
-          prompt: "Run tools",
-        })
-      : tasks.enqueueDiscord({
-          agentId: "a",
-          prompt: "Run tools",
-          origin: {
-            platform: "discord",
-            botId: "1",
-            ownerId: "2",
-            channelId: "3",
-            messageId: "4",
-          },
-        });
+    platform === "web"
+      ? tasks.enqueueWeb("a", "Run tools", randomUUID())
+      : platform === "telegram"
+        ? tasks.enqueue({
+            agentId: "a",
+            botId: 1,
+            chatId: 2,
+            prompt: "Run tools",
+          })
+        : tasks.enqueueDiscord({
+            agentId: "a",
+            prompt: "Run tools",
+            origin: {
+              platform: "discord",
+              botId: "1",
+              ownerId: "2",
+              channelId: "3",
+              messageId: "4",
+            },
+          });
+  if (trigger) {
+    const db = new DatabaseSync(path);
+    db.prepare(
+      "UPDATE tasks SET schedule_id = ?, scheduled_for = 1000, schedule_trigger = ?, web_request_id = NULL, discord_message_id = NULL WHERE id = ?",
+    ).run("schedule-id", trigger, queued.id);
+    db.close();
+  }
   tasks.claimNextTask("a");
   const task = tasks.getTask(queued.id)!;
   const hostTaskId = randomUUID();
@@ -175,15 +186,17 @@ async function fixture(
     const keys = deliveries.at(-1)!.keys;
     return pipeline.gate.answer(
       allow ? keys.approve : keys.deny,
-      platform === "telegram"
-        ? { platform, botId: 1, chatId: 2 }
-        : {
-            platform,
-            botId: "1",
-            ownerId: "2",
-            channelId: "3",
-            messageId: "decision-message",
-          },
+      platform === "web"
+        ? { platform, agentId: "a" }
+        : platform === "telegram"
+          ? { platform, botId: 1, chatId: 2 }
+          : {
+              platform,
+              botId: "1",
+              ownerId: "2",
+              channelId: "3",
+              messageId: "decision-message",
+            },
     );
   };
   const history = () => approvals.listByAgent("a").requests;
@@ -235,10 +248,17 @@ async function fixture(
   };
 }
 
-it.each(["telegram", "discord"] as const)(
-  "asks the original %s owner when a write has an Ask rule and replays it once",
-  async (platform) => {
-    const f = await fixture(platform);
+it.each(
+  (["telegram", "discord", "web"] as const).flatMap((platform) =>
+    [undefined, "schedule", "webhook"].map((trigger) => ({
+      platform,
+      trigger: trigger as "schedule" | "webhook" | undefined,
+    })),
+  ),
+)(
+  "asks the original $platform owner when a $trigger write has an Ask rule and replays it once",
+  async ({ platform, trigger }) => {
+    const f = await fixture(platform, false, trigger);
     f.requireWriteApproval();
     const invocationId = randomUUID();
     const pending = f.call(invocationId);
@@ -268,22 +288,25 @@ it.each(["telegram", "discord"] as const)(
   },
 );
 
-it("persists an interrupted automatic write across restarts without repeating the call", async () => {
-  const f = await fixture();
-  const invocationId = randomUUID();
-  f.execute.mockResolvedValueOnce({ ok: false, error: "interrupted" });
-  expect(await f.call(invocationId)).toEqual({
-    ok: false,
-    error: "interrupted",
-  });
-  f.reopen();
-  expect(await f.call(invocationId)).toEqual({
-    ok: false,
-    error: "interrupted",
-  });
-  expect(f.execute).toHaveBeenCalledTimes(1);
-  expect(f.deliveries).toEqual([]);
-});
+it.each([undefined, "schedule", "webhook"] as const)(
+  "persists an interrupted automatic write across restarts without repeating the call (%s)",
+  async (trigger) => {
+    const f = await fixture("web", false, trigger);
+    const invocationId = randomUUID();
+    f.execute.mockResolvedValueOnce({ ok: false, error: "interrupted" });
+    expect(await f.call(invocationId)).toEqual({
+      ok: false,
+      error: "interrupted",
+    });
+    f.reopen();
+    expect(await f.call(invocationId)).toEqual({
+      ok: false,
+      error: "interrupted",
+    });
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    expect(f.deliveries).toEqual([]);
+  },
+);
 
 it("uses read grants without a prompt, but applies exact Deny and Ask rules", async () => {
   const f = await fixture();
@@ -326,22 +349,25 @@ it("uses read grants without a prompt, but applies exact Deny and Ask rules", as
   ).toThrow("read-only");
 });
 
-it("records a configured write denial without sending a question or contacting upstream", async () => {
-  const f = await fixture();
-  f.rules().create({
-    agentId: "a",
-    actionType: "mcp.write",
-    target: mcpTarget(f.definition.id, "write"),
-    effect: "deny",
-  });
-  expect(await f.call()).toEqual({ ok: false, error: "denied" });
-  expect(f.history()[0]).toMatchObject({
-    status: "denied",
-    execution: "not_started",
-  });
-  expect(f.execute).not.toHaveBeenCalled();
-  expect(f.deliveries).toEqual([]);
-});
+it.each([undefined, "schedule", "webhook"] as const)(
+  "records a configured write denial without sending a question or contacting upstream (%s)",
+  async (trigger) => {
+    const f = await fixture("web", false, trigger);
+    f.rules().create({
+      agentId: "a",
+      actionType: "mcp.write",
+      target: mcpTarget(f.definition.id, "write"),
+      effect: "deny",
+    });
+    expect(await f.call()).toEqual({ ok: false, error: "denied" });
+    expect(f.history()[0]).toMatchObject({
+      status: "denied",
+      execution: "not_started",
+    });
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.deliveries).toEqual([]);
+  },
+);
 
 it("does not run a concurrent replay while its original approval is pending", async () => {
   const f = await fixture();
@@ -360,21 +386,24 @@ it("does not run a concurrent replay while its original approval is pending", as
   expect(f.deliveries).toHaveLength(1);
 });
 
-it("expires a pending write approval without contacting upstream", async () => {
-  const f = await fixture();
-  f.requireWriteApproval();
-  vi.useFakeTimers();
-  const pending = f.call();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(f.deliveries).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(30_001);
-  expect(await pending).toEqual({ ok: false, error: "denied" });
-  expect(f.history()[0]).toMatchObject({
-    status: "expired",
-    execution: "not_started",
-  });
-  expect(f.execute).not.toHaveBeenCalled();
-});
+it.each([undefined, "schedule", "webhook"] as const)(
+  "expires a pending write approval without contacting upstream (%s)",
+  async (trigger) => {
+    const f = await fixture("web", false, trigger);
+    f.requireWriteApproval();
+    vi.useFakeTimers();
+    const pending = f.call();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.deliveries).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(await pending).toEqual({ ok: false, error: "denied" });
+    expect(f.history()[0]).toMatchObject({
+      status: "expired",
+      execution: "not_started",
+    });
+    expect(f.execute).not.toHaveBeenCalled();
+  },
+);
 
 it("denies pending approvals after reopening stores and never repeats an unresolved invocation", async () => {
   const f = await fixture();
@@ -411,10 +440,17 @@ it("stops an automatic write when a new Ask rule appears before the remote effec
   });
 });
 
-it.each(["owner", "rule", "grant", "schema", "binding"])(
-  "makes no remote call after %s denies a pending write",
-  async (reason) => {
-    const f = await fixture();
+it.each(
+  ["owner", "rule", "grant", "schema", "binding"].flatMap((reason) =>
+    [undefined, "schedule", "webhook"].map((trigger) => ({
+      reason,
+      trigger: trigger as "schedule" | "webhook" | undefined,
+    })),
+  ),
+)(
+  "makes no remote call after $reason denies a pending $trigger write",
+  async ({ reason, trigger }) => {
+    const f = await fixture("web", false, trigger);
     f.requireWriteApproval();
     const pending = f.call();
     await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
@@ -441,33 +477,34 @@ it.each(["owner", "rule", "grant", "schema", "binding"])(
   },
 );
 
-it("cancels pending approval without contacting upstream and keeps invalid inputs out of history", async () => {
-  const f = await fixture();
-  f.requireWriteApproval();
-  expect(await f.call(undefined, "write", { text: 1 })).toEqual({
-    ok: false,
-    error: "failed",
-  });
-  expect(f.history()).toEqual([]);
-  const controller = new AbortController();
-  const pending = f.call(
-    undefined,
-    "write",
-    { text: "hello" },
-    controller.signal,
-  );
-  await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
-  controller.abort();
-  expect(await pending).toEqual({ ok: false, error: "cancelled" });
-  await vi.waitFor(() => expect(f.history()[0]!.status).toBe("cancelled"));
-  expect(f.execute).not.toHaveBeenCalled();
-});
+it.each([undefined, "schedule", "webhook"] as const)(
+  "cancels pending approval without contacting upstream and keeps invalid inputs out of history (%s)",
+  async (trigger) => {
+    const f = await fixture("web", false, trigger);
+    f.requireWriteApproval();
+    expect(await f.call(undefined, "write", { text: 1 })).toEqual({
+      ok: false,
+      error: "failed",
+    });
+    expect(f.history()).toEqual([]);
+    const controller = new AbortController();
+    const pending = f.call(
+      undefined,
+      "write",
+      { text: "hello" },
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(f.deliveries).toHaveLength(1));
+    controller.abort();
+    expect(await pending).toEqual({ ok: false, error: "cancelled" });
+    await vi.waitFor(() => expect(f.history()[0]!.status).toBe("cancelled"));
+    expect(f.execute).not.toHaveBeenCalled();
+  },
+);
 
-it("does not expose tools to scheduled, webhook, delegated or foreign tasks", async () => {
+it("does not expose tools to delegated or foreign tasks", async () => {
   const f = await fixture();
   for (const current of [
-    { ...f.task, scheduleId: "schedule" },
-    { ...f.task, scheduleId: "webhook" },
     { ...f.task, agentId: "b" },
     {
       ...f.task,
@@ -532,59 +569,65 @@ it("lists and invokes a write beyond the individual turn limit without asking", 
   expect(f.execute).toHaveBeenCalledOnce();
 });
 
-it("replays a large write result and reads its pages without calling the provider again", async () => {
-  const f = await fixture("discord", true);
-  const listing = await f.catalogCall("catalog-mcp.list", {});
-  expect(listing).toMatchObject({ ok: true });
-  const { id: toolId, name } = (
-    listing as { result: { tools: { id: string; name: string }[] } }
-  ).result.tools[0]!;
-  const remoteResult = {
-    content: [{ type: "text", text: '🙂"\\\n'.repeat(4000) }],
-    structuredContent: { completed: true },
-  };
-  f.execute.mockResolvedValueOnce({ ok: true, result: remoteResult });
-  const invocationId = randomUUID();
-  const args = { toolId, arguments: { text: "hello" } };
-  const first = await f.catalogCall("catalog-mcp.call", args, invocationId);
-  expect(first).toMatchObject({
-    ok: true,
-    result: { nextCursor: expect.any(Number) },
-  });
-  expect(await f.catalogCall("catalog-mcp.call", args, invocationId)).toEqual(
-    first,
-  );
-
-  type Page = { resultId: string; resultJson: string; nextCursor?: number };
-  let { result: page } = first as { result: Page };
-  const { resultId, nextCursor } = page;
-  const fragments = [page.resultJson];
-  while (page.nextCursor !== undefined) {
-    const outcome = await f.catalogCall("catalog-mcp.read-result", {
-      resultId,
-      cursor: page.nextCursor,
+it.each([undefined, "schedule", "webhook"] as const)(
+  "replays a large write result and reads its pages without calling the provider again (%s)",
+  async (trigger) => {
+    const f = await fixture("web", true, trigger);
+    const listing = await f.catalogCall("catalog-mcp.list", {});
+    expect(listing).toMatchObject({ ok: true });
+    const { id: toolId, name } = (
+      listing as { result: { tools: { id: string; name: string }[] } }
+    ).result.tools[0]!;
+    const remoteResult = {
+      content: [{ type: "text", text: '🙂"\\\n'.repeat(4000) }],
+      structuredContent: { completed: true },
+    };
+    f.execute.mockResolvedValueOnce({ ok: true, result: remoteResult });
+    const invocationId = randomUUID();
+    const args = { toolId, arguments: { text: "hello" } };
+    const first = await f.catalogCall("catalog-mcp.call", args, invocationId);
+    expect(first).toMatchObject({
+      ok: true,
+      result: { nextCursor: expect.any(Number) },
     });
-    expect(outcome).toMatchObject({ ok: true, result: { resultId } });
-    expect(Buffer.byteLength(JSON.stringify(outcome))).toBeLessThan(16_384);
-    page = (outcome as { result: Page }).result;
-    fragments.push(page.resultJson);
-  }
-  expect(JSON.parse(fragments.join(""))).toEqual(remoteResult);
+    expect(await f.catalogCall("catalog-mcp.call", args, invocationId)).toEqual(
+      first,
+    );
 
-  const deny = f.rules().create({
-    agentId: "a",
-    actionType: "mcp.write",
-    target: mcpTarget(f.definition.id, name),
-    effect: "deny",
-  });
-  const readNext = () =>
-    f.catalogCall("catalog-mcp.read-result", { resultId, cursor: nextCursor });
-  expect(await readNext()).toEqual({ ok: false, error: "denied" });
-  f.rules().revoke("a", deny.id);
-  f.reopen();
-  expect(await readNext()).toEqual({ ok: false, error: "denied" });
-  expect(f.execute).toHaveBeenCalledOnce();
-});
+    type Page = { resultId: string; resultJson: string; nextCursor?: number };
+    let { result: page } = first as { result: Page };
+    const { resultId, nextCursor } = page;
+    const fragments = [page.resultJson];
+    while (page.nextCursor !== undefined) {
+      const outcome = await f.catalogCall("catalog-mcp.read-result", {
+        resultId,
+        cursor: page.nextCursor,
+      });
+      expect(outcome).toMatchObject({ ok: true, result: { resultId } });
+      expect(Buffer.byteLength(JSON.stringify(outcome))).toBeLessThan(16_384);
+      page = (outcome as { result: Page }).result;
+      fragments.push(page.resultJson);
+    }
+    expect(JSON.parse(fragments.join(""))).toEqual(remoteResult);
+
+    const deny = f.rules().create({
+      agentId: "a",
+      actionType: "mcp.write",
+      target: mcpTarget(f.definition.id, name),
+      effect: "deny",
+    });
+    const readNext = () =>
+      f.catalogCall("catalog-mcp.read-result", {
+        resultId,
+        cursor: nextCursor,
+      });
+    expect(await readNext()).toEqual({ ok: false, error: "denied" });
+    f.rules().revoke("a", deny.id);
+    f.reopen();
+    expect(await readNext()).toEqual({ ok: false, error: "denied" });
+    expect(f.execute).toHaveBeenCalledOnce();
+  },
+);
 
 it("reports an oversized response for an approved write and records the effect as uncertain", async () => {
   const f = await fixture();
@@ -600,3 +643,22 @@ it("reports an oversized response for an approved write and records the effect a
   expect(f.history()[0]?.execution).toBe("uncertain");
   expect(f.execute).toHaveBeenCalledOnce();
 });
+
+it.each(["schedule", "webhook"] as const)(
+  "keeps the default MCP write policy and rejects persistent Allow rules for %s tasks",
+  async (trigger) => {
+    const f = await fixture("web", false, trigger);
+    expect(() =>
+      f.rules().create({
+        agentId: "a",
+        actionType: "mcp.write",
+        target: mcpTarget(f.definition.id, "write"),
+        effect: "allow",
+      }),
+    ).toThrow("read-only");
+    expect(await f.call()).toMatchObject({ ok: true });
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.deliveries).toEqual([]);
+    expect(f.history()).toEqual([]);
+  },
+);

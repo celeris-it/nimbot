@@ -207,9 +207,7 @@ export function createBotTasks(config: {
             canExecute: (task) =>
               admit(task) && (config.toolPolicy?.canExecute(task) ?? true),
             allowedOperations: (task) => [
-              ...(task.scheduleId === undefined
-                ? (config.toolPolicy?.allowedOperations(task) ?? [])
-                : []),
+              ...(config.toolPolicy?.allowedOperations(task) ?? []),
               ...(schedules?.operations(task) ?? []),
               ...(task.scheduleId === undefined &&
               (task.origin.platform === "telegram"
@@ -220,10 +218,7 @@ export function createBotTasks(config: {
                 ? [ATTACHMENT_OPERATION]
                 : []),
             ],
-            remoteTools: (task) =>
-              task.scheduleId === undefined
-                ? (config.toolPolicy?.remoteTools?.(task) ?? [])
-                : [],
+            remoteTools: (task) => config.toolPolicy?.remoteTools?.(task) ?? [],
             onIssue: config.toolPolicy?.onIssue,
           },
         }
