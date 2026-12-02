@@ -3929,8 +3929,30 @@ test("renders the reference-inspired dashboard across screen sizes without exter
         await expect(surface).toHaveCSS("background-image", "none");
         await expect(surface).toHaveCSS("box-shadow", "none");
       }
-      for (const width of [1440, 768, 375, 320]) {
+      for (const width of [1440, 768, 444, 375, 320]) {
         await page.setViewportSize({ width, height: 1000 });
+        const rangeButtons = await range.getByRole("button").all();
+        const rangeBoxes = await Promise.all(
+          rangeButtons.map((button) => button.boundingBox()),
+        );
+        expect(rangeBoxes[0]!.y).toBe(rangeBoxes[1]!.y);
+        if (width <= 760) {
+          for (const group of [
+            range,
+            fleetToolbar.getByRole("group", { name: "Filter agents" }),
+          ]) {
+            for (const button of await group.getByRole("button").all()) {
+              expect(
+                (await button.boundingBox())!.height,
+              ).toBeGreaterThanOrEqual(44);
+            }
+          }
+          await expect(
+            fleetToolbar
+              .getByRole("button", { name: /^All agents/ })
+              .locator("span"),
+          ).toBeVisible();
+        }
         const banner = page.getByRole("banner");
         await expect(banner).toBeVisible();
         await expect(
@@ -3981,7 +4003,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
         });
         const firstCardBox = (await developer.boundingBox())!;
         const secondCardBox = (await second.boundingBox())!;
-        if (width === 320 || width === 375) {
+        if (width <= 444) {
           expect(secondCardBox.x).toBe(firstCardBox.x);
           expect(secondCardBox.y).toBeGreaterThan(firstCardBox.y);
           await expect(avatar).toHaveCSS("width", "36px");
