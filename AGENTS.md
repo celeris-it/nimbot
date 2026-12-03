@@ -9,7 +9,8 @@ The Nimbot Server starts each agent as an Agent Host subprocess in both native d
 The MVP is complete. The Agent Host lives in `apps/agent-host/`, the Nimbot Server in `apps/server/`, and the administration UI in `apps/panel/`.
 
 - [README.md](README.md) is the source of truth for current scope, architecture, and future work.
-- [docs/INSTALL.md](docs/INSTALL.md) and [docs/OPERATIONS.md](docs/OPERATIONS.md) cover installation and operations.
+- [ARCHITECTURE.md](ARCHITECTURE.md) is the technical reference for processes, storage, tasks, and recovery.
+- User documentation (installation, operations, schedules, roadmap) lives in the separate `nimbot-docs` project, published at https://docs.nimbot.link. Do not add it back to this repository.
 
 ## Scope rules
 
