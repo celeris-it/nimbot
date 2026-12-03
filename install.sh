@@ -185,4 +185,4 @@ else
 fi
 printf 'Logs: docker --host %q logs -f %q\n' "$endpoint" "$container"
 printf 'Uninstall (keeps data): bash %q --directory %q\n' "$install_dir/uninstall.sh" "$install_dir"
-printf 'See %s/installation/ for agent setup and the shared installation trust model.\n' "https://docs.nimbot.link"
+printf 'See %s/first-agent/ for agent setup and %s/security/ for the shared installation trust model.\n' "https://docs.nimbot.link" "https://docs.nimbot.link"

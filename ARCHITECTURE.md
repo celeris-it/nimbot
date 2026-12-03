@@ -172,7 +172,7 @@ Hosts receive an explicit minimal environment, their own Host token and the
 configured task timeout. Server secrets, provider keys and Node/OpenCode overrides
 are not inherited. Host tokens remain in private files referenced by SQLite;
 a missing or damaged saved token requires repair instead of silent rotation.
-Agents can access these files through the installation’s shared OS account. See [Security limitations](https://docs.nimbot.link/operations/#security-limitations).
+Agents can access these files through the installation’s shared OS account. See [Security](https://docs.nimbot.link/security/).
 
 Chromium binaries can be shared with `PLAYWRIGHT_BROWSERS_PATH`. Browser calls
 use each agent's assigned `AGENT_BROWSER_PROFILE_DIR`, preserving cookies and

@@ -10,12 +10,12 @@ The self-hosted app is free. You provide the server and AI provider connection.
 
 ## Get started
 
-1. [Install Nimbot with Docker](https://docs.nimbot.link/installation/). If you're coming from the older per-agent Docker layout, [start with a new data volume](https://docs.nimbot.link/installation/#fresh-installation-requirement) and keep your old data.
+1. [Install Nimbot with Docker](https://docs.nimbot.link/installation/). If you're coming from the older per-agent Docker layout, [start with a new data volume](https://docs.nimbot.link/installation/) and keep your old data.
 2. Open the installer’s activation link and create your administrator password, or sign in if a password is already configured. Create an agent. In **Channels**, connect your Telegram or Discord bot. You can connect both.
 3. Connect a provider from **AI providers**. Under **Model and usage**, choose a model for your agent or use the default.
 4. Send the bot a private message from the owner account you configured. The first message links your chat and starts your first task.
 
-See the [first-agent setup guide](https://docs.nimbot.link/installation/#create-your-first-agent) for step-by-step instructions.
+See the [first-agent setup guide](https://docs.nimbot.link/first-agent/) for step-by-step instructions.
 
 ## What you can do
 
@@ -24,13 +24,13 @@ See the [first-agent setup guide](https://docs.nimbot.link/installation/#create-
 - Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat. Send individual Telegram photos, with or without instructions, for the agent to analyze using an image-capable model.
 - Queue tasks, follow progress, and review results or cancel active work. The panel shows recent executions and model usage.
 - Write Markdown rules shared by every agent in **Rules**, or rules for one agent in its own **Rules** section. Agent rules take precedence over shared rules, and changes apply from the next task. Rules guide the model; tool approvals still apply.
-- Create reusable **Skills** shared by all agents or specific to one agent. Edit Markdown and supporting files in the panel, import ZIP packages, or install skills from repositories. An agent’s own skill overrides a shared skill with the same identifier. Skills load on demand; changes are available from the next task. [Skills](https://docs.nimbot.link/operations/#skills)
+- Create reusable **Skills** shared by all agents or specific to one agent. Edit Markdown and supporting files in the panel, import ZIP packages, or install skills from repositories. An agent’s own skill overrides a shared skill with the same identifier. Skills load on demand; changes are available from the next task. [Skills](https://docs.nimbot.link/skills/)
 - Run saved prompts on a schedule or trigger them from another service with a webhook. Scheduled and webhook runs can use the MCP integrations enabled for their agent, following the same approval rules as chat. Agents manage their own schedules without confirmation; persistent one-time schedules wait through outages and can be deleted by the agent after verifying success. [Scheduled tasks](https://docs.nimbot.link/schedules/)
-- Create, download, validate, and restore installation backups in **Settings → Backups**. Operations briefly pause agents and integrations. Backups exclude managed runtime temporary files and engine caches. Restores require the same Nimbot build and may download dependencies again. Keep deployment configuration and the Docker image separately. [Backups and recovery](https://docs.nimbot.link/operations/#panel-backups)
+- Create, download, validate, and restore installation backups in **Settings → Backups**. Operations briefly pause agents and integrations. Backups exclude managed runtime temporary files and engine caches. Restores require the same Nimbot build and may download dependencies again. Keep deployment configuration and the Docker image separately. [Backups and recovery](https://docs.nimbot.link/backups/)
 - Inspect persistent MCP history from each integration: connection tests, discovery and tool execution share an attempt reference with logs and model diagnostics. History retains seven days and at most 5,000 attempts globally, including when logging is disabled.
 - Connect HTTPS and local `npx`, `pnpm dlx`, or `uvx` MCP tools. Local integrations start in the background when enabled and at application startup, and share one persistent process across authorized agents. Monitor readiness and bounded restart attempts in the panel, configure shared credentials or public and private environment variables, and manage per-agent access. Successful setup and connection tests save and enable new compatible tools automatically; individual tools can be disabled afterward. Enabled tools run without chat approval by default, including writes. Agents can also hand off work to other agents with owner approval. [Application tools](ARCHITECTURE.md#application-tools)
 
-- Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents and local MCP integrations that invoke Git over HTTPS. [Git credentials](https://docs.nimbot.link/operations/#git-credentials)
+- Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents and local MCP integrations that invoke Git over HTTPS. [Git credentials](https://docs.nimbot.link/git/)
 
 ## Panel language
 
@@ -42,12 +42,14 @@ Docker runs the panel, server, and one process per agent in a single non-root co
 
 ## Security limitations
 
-Agents and the server share one OS account. An agent with terminal access can read or change other agents’ files and access installation secrets. Use separate installations when you need isolation. [Security limitations](https://docs.nimbot.link/operations/#security-limitations)
+Agents and the server share one OS account. An agent with terminal access can read or change other agents’ files and access installation secrets. Use separate installations when you need isolation. [Security limitations](https://docs.nimbot.link/security/)
 
 ## Documentation
 
-- [Installation, upgrades, and uninstall](https://docs.nimbot.link/installation/)
-- [Chat commands, backups, and troubleshooting](https://docs.nimbot.link/operations/)
+- [Installation](https://docs.nimbot.link/installation/)
+- [Upgrades and uninstall](https://docs.nimbot.link/upgrade/)
+- [Everyday operations and backups](https://docs.nimbot.link/operations/)
+- [Troubleshooting](https://docs.nimbot.link/troubleshooting/)
 - [Development and contributing](CONTRIBUTING.md)
 
 ## Future work
