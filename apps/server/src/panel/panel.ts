@@ -372,7 +372,8 @@ export function createPanel(
   };
   app.get("/assets/:file", async (c) => {
     const file = c.req.param("file");
-    if (!/^[a-zA-Z0-9_-]+\.(js|css|woff2)$/.test(file)) return c.notFound();
+    if (!/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.(js|css|woff2)$/.test(file))
+      return c.notFound();
     try {
       const data = await readFile(new URL(`assets/${file}`, panelDist));
       return c.body(data, 200, {

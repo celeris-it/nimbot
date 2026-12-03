@@ -8,6 +8,8 @@
   import { ApiError, post, request } from "./api.js";
   import { formattingLocale, messages } from "./i18n/language.js";
   import Icon from "./components/Icon.svelte";
+  import Markdown from "./chat/Markdown.svelte";
+  import { prepareMarkdown } from "./chat/markdown.js";
 
   let {
     agents,
@@ -108,6 +110,7 @@
         `/api/agents/${encodeURIComponent(id)}/chat${cursor}`,
         { signal: current.signal },
       );
+      await prepareMarkdown();
       if (current.signal.aborted || attempt !== version || id !== selected)
         return;
       // Read after the request: the user may have scrolled while it was pending.
@@ -384,17 +387,17 @@
               {agents.find((agent) => agent.id === selected)?.name}
             </div>
             <div
-              class="chat-bubble max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+              class="chat-bubble min-w-0 max-w-full [overflow-wrap:anywhere]"
             >
               {#if item.status === "queued" || item.status === "running"}<span
                   class="loading loading-dots loading-xs"
                   aria-hidden="true"
                 ></span>
-                {statuses[item.status]}{:else if item.response}{item.response
-                  .text ||
-                  $messages(
-                    "The task finished without a text response.",
-                  )}{:else if item.status === "completed"}{$messages(
+                {statuses[item.status]}{:else if item.response?.text}<Markdown
+                  text={item.response.text}
+                />{:else if item.response}{$messages(
+                  "The task finished without a text response.",
+                )}{:else if item.status === "completed"}{$messages(
                   "Saved response is unavailable.",
                 )}{:else}{statuses[item.status]}{/if}
             </div>

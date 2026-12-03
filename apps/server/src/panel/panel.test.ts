@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readdir } from "node:fs/promises";
 import { openAgentRegistry } from "../agents/agent-registry.js";
 import { hashPassword } from "./panel-auth.js";
 import { createPanel, type PanelDeps } from "./panel.js";
@@ -147,6 +148,18 @@ describe("panel access", () => {
     const html = await (await app.request("/login")).text();
     const asset = html.match(/src="([^"]+\.js)"/)![1]!;
     expect((await app.request(asset)).status).toBe(200);
+    const files = await readdir(
+      new URL("../../../panel/dist/assets/", import.meta.url),
+    );
+    const chunks = files.filter((file) => file.endsWith(".js"));
+    expect(chunks.some((file) => file.startsWith("purify.es-"))).toBe(true);
+    for (const file of chunks) {
+      const response = await app.request(`/assets/${file}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe(
+        "text/javascript; charset=utf-8",
+      );
+    }
     expect((await app.request("/assets/missing.js")).status).toBe(404);
   });
   it("logs in with an opaque HttpOnly cookie and exposes only public status", async () => {

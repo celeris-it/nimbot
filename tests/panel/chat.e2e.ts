@@ -14,6 +14,173 @@ test.beforeEach(async ({ request }) => {
   await request.post("/__test/agent/chat-test");
 });
 
+for (const fallback of [false, true]) {
+  test(`renders safe Markdown replies (${fallback ? "DOMPurify" : "native"})`, async ({
+    page,
+  }) => {
+    if (fallback) {
+      await page.addInitScript(() => {
+        delete (Element.prototype as unknown as { setHTML?: unknown }).setHTML;
+      });
+    }
+    const reply = [
+      "## Sample report",
+      "**Summary** | Status **Ready** | [Read details](https://example.test/report)",
+      "Second line",
+      "",
+      "- First item",
+      "- Second item with *emphasis* and ~~strikethrough~~",
+      "",
+      "1. First step",
+      "2. Second step",
+      "",
+      "> Review the details.",
+      "",
+      "| Item | Status |",
+      "| --- | --- |",
+      `| ${"LongTableCell".repeat(20)} | Ready |`,
+      "",
+      "```ts",
+      `const example = '${"long-code".repeat(30)}';`,
+      "```",
+      "",
+      "Inline `code` and **incomplete Markdown",
+      "",
+      "<strong>literal HTML</strong>",
+      '<img src=x onerror="window.markdownXss=true">',
+      "<script>window.markdownXss=true</script>",
+      "[Unsafe](javascript:alert%281%29)",
+      "[Data](data:text/html,bad)",
+      "![Only the image label](https://example.test/never-load.png)",
+      "",
+      "- [x] Done",
+      "- [ ] Pending",
+    ].join("\n");
+    await page.route("**/api/agents/dev/chat*", async (route) => {
+      await route.fulfill({
+        json: {
+          exchanges: [
+            {
+              id: "markdown-reply",
+              prompt: "Create a sample report",
+              channel: "web",
+              status: "completed",
+              createdAt: Date.now(),
+              finishedAt: Date.now(),
+              response: { text: reply, partial: true },
+              notices: [],
+              attachment: false,
+            },
+          ],
+          nextCursor: null,
+          approvals: [],
+          available: true,
+        },
+      });
+    });
+    let imageRequests = 0;
+    await page.route("https://example.test/never-load.png", async (route) => {
+      imageRequests++;
+      await route.abort();
+    });
+    await login(page);
+    if (!fallback)
+      test.skip(
+        !(await page.evaluate(() => "setHTML" in Element.prototype)),
+        "Native Sanitizer API unavailable in this browser",
+      );
+    await page.getByRole("button", { name: "Chat with agents" }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with agents" });
+    await expect(
+      chat.getByRole("heading", { name: "Sample report" }),
+    ).toBeVisible();
+    await expect(chat.locator("strong").first()).toHaveText("Summary");
+    const link = chat.getByRole("link", { name: "Read details" });
+    await expect(link).toHaveAttribute("href", "https://example.test/report");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(chat.locator("ul > li")).toHaveCount(4);
+    await expect(chat.locator("ol > li")).toHaveCount(2);
+    await expect(chat.locator("blockquote")).toHaveText("Review the details.");
+    await expect(chat.locator("table")).toHaveCount(1);
+    await expect(chat.locator("pre code")).toContainText("const example");
+    await expect(chat.locator("em")).toHaveText("emphasis");
+    await expect(chat.locator("del")).toHaveText("strikethrough");
+    await expect(chat.locator("br").first()).toBeAttached();
+    await expect(
+      chat.getByText("Partial response", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      chat.getByText("Only the image label", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      chat.getByText("<strong>literal HTML</strong>", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      chat.locator(
+        "script, img, [onerror], a[href^='javascript:'], a[href^='data:']",
+      ),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { markdownXss?: boolean }).markdownXss,
+      ),
+    ).toBeUndefined();
+    expect(imageRequests).toBe(0);
+
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(
+        (theme) => document.documentElement.setAttribute("data-theme", theme),
+        theme,
+      );
+      for (const width of [320, 375, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(
+          await chat.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        ).toBe(true);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await expect
+          .poll(() =>
+            chat
+              .locator("pre")
+              .evaluate((node) => node.scrollWidth > node.clientWidth),
+          )
+          .toBe(true);
+        await expect
+          .poll(() =>
+            chat
+              .locator("table")
+              .evaluate(
+                (node) =>
+                  node.parentElement!.scrollWidth >
+                  node.parentElement!.clientWidth,
+              ),
+          )
+          .toBe(true);
+        if (width === 375 || width === 1280) {
+          await chat
+            .getByRole("region", { name: "Conversation" })
+            .evaluate((node) => {
+              node.scrollTop = 0;
+            });
+          await page.screenshot({
+            path: test.info().outputPath(`markdown-${theme}-${width}.png`),
+          });
+        }
+      }
+    }
+    await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
+    await expect(
+      chat.getByRole("heading", { name: "Sample report" }),
+    ).toHaveCount(0);
+    await expect(chat.getByLabel("Message", { exact: true })).toBeEditable();
+  });
+}
+
 test("chats with agents, keeps drafts and escapes text across navigation", async ({
   page,
   request,
