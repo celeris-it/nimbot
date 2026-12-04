@@ -133,44 +133,52 @@ for (const fallback of [false, true]) {
         (theme) => document.documentElement.setAttribute("data-theme", theme),
         theme,
       );
-      for (const width of [320, 375, 1280]) {
-        await page.setViewportSize({ width, height: 800 });
-        expect(
-          await chat.evaluate((node) => node.scrollWidth <= node.clientWidth),
-        ).toBe(true);
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-        ).toBe(true);
-        await expect
-          .poll(() =>
-            chat
-              .locator("pre")
-              .evaluate((node) => node.scrollWidth > node.clientWidth),
-          )
-          .toBe(true);
-        await expect
-          .poll(() =>
-            chat
-              .locator("table")
-              .evaluate(
-                (node) =>
-                  node.parentElement!.scrollWidth >
-                  node.parentElement!.clientWidth,
-              ),
-          )
-          .toBe(true);
-        if (width === 375 || width === 1280) {
-          await chat
-            .getByRole("region", { name: "Conversation" })
-            .evaluate((node) => {
-              node.scrollTop = 0;
+      for (const expanded of [false, true]) {
+        if (expanded)
+          await chat.getByRole("button", { name: "Expand chat" }).click();
+        for (const width of [320, 375, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          expect(
+            await chat.evaluate((node) => node.scrollWidth <= node.clientWidth),
+          ).toBe(true);
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+          await expect
+            .poll(() =>
+              chat
+                .locator("pre")
+                .evaluate((node) => node.scrollWidth > node.clientWidth),
+            )
+            .toBe(true);
+          await expect
+            .poll(() =>
+              chat
+                .locator("table")
+                .evaluate(
+                  (node) =>
+                    node.parentElement!.scrollWidth >
+                    node.parentElement!.clientWidth,
+                ),
+            )
+            .toBe(true);
+          if (width === 375 || width === 1280) {
+            await chat
+              .getByRole("region", { name: "Conversation" })
+              .evaluate((node) => {
+                node.scrollTop = 0;
+              });
+            await page.screenshot({
+              path: test
+                .info()
+                .outputPath(`markdown-${theme}-${width}-${expanded}.png`),
             });
-          await page.screenshot({
-            path: test.info().outputPath(`markdown-${theme}-${width}.png`),
-          });
+          }
         }
+        if (expanded)
+          await chat.getByRole("button", { name: "Restore chat" }).click();
       }
     }
     await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
@@ -233,6 +241,152 @@ test("chats with agents, keeps drafts and escapes text across navigation", async
   await input.press("Escape");
   await expect(chat).not.toBeVisible();
   await expect(launch).toBeFocused();
+});
+
+for (const popover of [true, false]) {
+  test(`expands chat and preserves its state (${popover ? "popover" : "dialog fallback"})`, async ({
+    page,
+  }) => {
+    if (!popover) {
+      await page.addInitScript(() => {
+        Object.defineProperty(HTMLElement.prototype, "showPopover", {
+          value: undefined,
+        });
+        Object.defineProperty(HTMLElement.prototype, "hidePopover", {
+          value: undefined,
+        });
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await login(page);
+    const launch = page.getByRole("button", { name: "Chat with agents" });
+    await launch.click();
+    const chat = page.getByRole("dialog", { name: "Chat with agents" });
+    const input = chat.getByLabel("Message", { exact: true });
+    await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
+    await input.fill("Keep this draft");
+    const original = (await chat.boundingBox())!;
+    await chat.getByRole("button", { name: "Expand chat" }).click();
+    await expect
+      .poll(() => chat.evaluate((node) => node.matches(":modal")))
+      .toBe(true);
+    const enlarged = (await chat.boundingBox())!;
+    expect(enlarged.width).toBeGreaterThan(original.width);
+    expect(enlarged.x).toBeCloseTo((1440 - enlarged.width) / 2);
+    await expect(input).toHaveValue("Keep this draft");
+    await expect(chat.getByLabel("Agent", { exact: true })).toHaveValue(
+      "chat-test",
+    );
+    const restore = chat.getByRole("button", { name: "Restore chat" });
+    await expect(restore).toBeFocused();
+    await restore.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    // Native dialogs may yield focus to browser chrome at the tab boundary.
+    // Tabbing again must return to the dialog, never to a background control.
+    await page.keyboard.press("Shift+Tab");
+    expect(
+      await chat.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true);
+    // The native modal keeps background controls inert.
+    await launch.evaluate((node) => node.focus());
+    expect(
+      await chat.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true);
+    await page.mouse.click(4, 4);
+    await expect(chat).toBeVisible();
+    await restore.click();
+    await expect(
+      chat.getByRole("button", { name: "Expand chat" }),
+    ).toBeFocused();
+    await expect
+      .poll(() => chat.evaluate((node) => node.matches(":modal")))
+      .toBe(false);
+    expect((await chat.boundingBox())!.width).toBeCloseTo(original.width);
+    await expect(input).toHaveValue("Keep this draft");
+    await chat.getByRole("button", { name: "Expand chat" }).click();
+    await input.press("Enter");
+    await expect(
+      chat.getByText("Reply: Keep this draft", { exact: true }),
+    ).toBeVisible();
+    await input.fill("Saved after Escape");
+    await input.press("Escape");
+    await expect(chat).toBeHidden();
+    await expect(launch).toBeFocused();
+    await launch.click();
+    await expect(
+      chat.getByRole("button", { name: "Expand chat" }),
+    ).toBeVisible();
+    await expect(input).toHaveValue("Saved after Escape");
+    await chat.getByRole("button", { name: "Expand chat" }).click();
+    await chat.getByRole("button", { name: "Close chat" }).click();
+    await expect(chat).toBeHidden();
+    await expect(launch).toBeFocused();
+  });
+}
+
+test("keeps the reading position and latest messages when resizing chat", async ({
+  page,
+}) => {
+  await page.route("**/api/agents/dev/chat*", async (route) => {
+    await route.fulfill({
+      json: {
+        exchanges: Array.from({ length: 35 }, (_, i) => ({
+          id: `resize-${i}`,
+          prompt: `Question ${i}`,
+          channel: "web",
+          status: "completed",
+          createdAt: Date.now(),
+          finishedAt: Date.now(),
+          response: {
+            text: `Reply ${i}. ${"A paragraph with enough words to wrap in the floating chat. ".repeat(8)}`,
+            partial: false,
+          },
+          notices: [],
+          attachment: false,
+        })),
+        nextCursor: null,
+        approvals: [],
+        available: true,
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page);
+  await page.getByRole("button", { name: "Chat with agents" }).click();
+  const chat = page.getByRole("dialog", { name: "Chat with agents" });
+  const transcript = chat.getByRole("region", { name: "Conversation" });
+  await expect(chat.getByText("Question 34", { exact: true })).toBeVisible();
+  const distanceFromBottom = () =>
+    transcript.evaluate(
+      (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+    );
+  await expect.poll(distanceFromBottom).toBeLessThan(2);
+  await chat.getByRole("button", { name: "Expand chat" }).click();
+  await expect.poll(distanceFromBottom).toBeLessThan(2);
+  await chat.getByRole("button", { name: "Restore chat" }).click();
+  await expect.poll(distanceFromBottom).toBeLessThan(2);
+  await transcript.evaluate((node) => {
+    const question = Array.from(node.querySelectorAll(".chat")).find((item) =>
+      item.textContent?.includes("Question 15"),
+    )!;
+    node.scrollTop +=
+      question.getBoundingClientRect().top -
+      node.getBoundingClientRect().top -
+      20;
+  });
+  const readingOffset = () =>
+    chat
+      .getByText("Question 15", { exact: true })
+      .evaluate(
+        (node) =>
+          node.getBoundingClientRect().top -
+          node.closest('[role="region"]')!.getBoundingClientRect().top,
+      );
+  const originalOffset = await readingOffset();
+  await chat.getByRole("button", { name: "Expand chat" }).click();
+  await expect.poll(readingOffset).toBeCloseTo(originalOffset, 0);
+  await chat.getByRole("button", { name: "Restore chat" }).click();
+  await expect.poll(readingOffset).toBeCloseTo(originalOffset, 0);
 });
 
 test("handles approval requests from a web task", async ({ page }) => {
@@ -362,6 +516,7 @@ for (const theme of ["light", "dark"]) {
     for (const width of [320, 375, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(chat).toBeVisible();
+      await chat.getByRole("button", { name: "Expand chat" }).click();
       if (width === 375)
         await page.screenshot({ path: `/tmp/nimbot-chat-mobile-${theme}.png` });
       await expect(
@@ -380,6 +535,14 @@ for (const theme of ["light", "dark"]) {
           (element) => element.scrollWidth > element.clientWidth,
         ),
       ).toBe(false);
+      const box = (await chat.boundingBox())!;
+      if (width < 600) {
+        expect(box.x).toBe(0);
+        expect(box.y).toBe(0);
+        expect(box.width).toBe(width);
+        expect(box.height).toBe(800);
+      }
+      await chat.getByRole("button", { name: "Restore chat" }).click();
     }
     await page.screenshot({ path: `/tmp/nimbot-chat-${theme}.png` });
   });

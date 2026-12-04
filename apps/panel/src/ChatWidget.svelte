@@ -22,9 +22,11 @@
   } = $props();
   let panel: HTMLDialogElement;
   let trigger: HTMLButtonElement;
+  let sizeToggle: HTMLButtonElement;
   let composer: HTMLTextAreaElement;
   let transcript: HTMLDivElement;
   let open = $state(false);
+  let expanded = $state(false);
   let selected = $state("");
   let drafts = $state<Record<string, string>>({});
   let retries: Record<string, { text: string; requestId: string }> = {};
@@ -64,11 +66,50 @@
   });
 
   function close(returnFocus = true) {
-    if (typeof panel.hidePopover === "function") panel.hidePopover();
-    else panel.close();
+    if (panel.open) panel.close();
+    else if (typeof panel.hidePopover === "function") panel.hidePopover();
     open = false;
+    expanded = false;
     controller?.abort();
     if (returnFocus) trigger.focus();
+  }
+  async function toggleSize() {
+    const bottom = atBottom;
+    const top = transcript.scrollTop;
+    const messages = Array.from(transcript.querySelectorAll(".chat"));
+    const viewportTop = transcript.getBoundingClientRect().top;
+    const anchor =
+      messages.find(
+        (node) => node.getBoundingClientRect().top >= viewportTop,
+      ) ??
+      messages.find(
+        (node) => node.getBoundingClientRect().bottom > viewportTop,
+      );
+    const offset = anchor
+      ? anchor.getBoundingClientRect().top -
+        transcript.getBoundingClientRect().top
+      : 0;
+    if (expanded) {
+      panel.close();
+      expanded = false;
+      await tick();
+      if (typeof panel.showPopover === "function") panel.showPopover();
+      else panel.show();
+    } else {
+      expanded = true;
+      if (panel.open) panel.close();
+      else panel.hidePopover();
+      await tick();
+      panel.showModal();
+    }
+    sizeToggle.focus({ preventScroll: true });
+    if (bottom) transcript.scrollTop = transcript.scrollHeight;
+    else if (anchor)
+      transcript.scrollTop +=
+        anchor.getBoundingClientRect().top -
+        transcript.getBoundingClientRect().top -
+        offset;
+    else transcript.scrollTop = top;
   }
   async function show() {
     if (!selected || !agents.some((agent) => agent.id === selected)) {
@@ -232,7 +273,7 @@
       else controller?.abort();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && open) {
+      if (event.key === "Escape" && open && !expanded) {
         event.preventDefault();
         close();
       }
@@ -241,6 +282,7 @@
     const focus = (event: FocusEvent) => {
       if (
         !open ||
+        expanded ||
         !(event.target instanceof HTMLElement) ||
         panel.contains(event.target) ||
         event.target === trigger
@@ -290,6 +332,16 @@
   popover="manual"
   aria-labelledby="agent-chat-title"
   class="chat-window border border-base-300 bg-base-100 text-base-content shadow-xl"
+  onclose={() => {
+    // A mode switch queues a close event, but the same dialog is already open again.
+    if (
+      open &&
+      !panel.open &&
+      (typeof panel.showPopover !== "function" ||
+        !panel.matches(":popover-open"))
+    )
+      close();
+  }}
 >
   <div class="flex min-h-0 flex-1 flex-col">
     <header
@@ -310,6 +362,15 @@
             >{agent.name}</option
           >{/each}
       </select>
+      <button
+        bind:this={sizeToggle}
+        type="button"
+        class="btn btn-circle"
+        aria-label={$messages(expanded ? "Restore chat" : "Expand chat")}
+        title={$messages(expanded ? "Restore chat" : "Expand chat")}
+        onclick={() => void toggleSize()}
+        ><Icon name={expanded ? "shrink" : "expand"} /></button
+      >
       <button
         type="button"
         class="btn btn-circle"
@@ -547,12 +608,35 @@
     min-height: 4.5rem;
     max-height: 8rem;
   }
+  .chat-window:modal {
+    inset: 0;
+    margin: auto;
+    width: min(72rem, calc(100vw - 3rem));
+    max-width: calc(100vw - 3rem);
+    height: calc(100dvh - 3rem);
+    max-height: calc(100dvh - 3rem);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .chat-window::backdrop {
+    background: rgb(0 0 0 / 50%);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
   @media (width < 600px) {
     .chat-window {
       inset: 0.5rem;
       width: auto;
       height: calc(100dvh - 1rem);
       max-height: calc(100dvh - 1rem);
+    }
+    .chat-window:modal {
+      inset: 0;
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
     }
   }
 </style>

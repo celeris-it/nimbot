@@ -1,5 +1,7 @@
 export const icons = {
   chat: "icon-[coolicons--chat-circle-duotone-round]",
+  expand: "icon-[coolicons--expand-duotone-round]",
+  shrink: "icon-[coolicons--shrink-duotone-round]",
   grid: "icon-[coolicons--grid-duotone-round]",
   home: "icon-[coolicons--house-alt-2-duotone-round]",
   notebook: "icon-[coolicons--notebook-duotone-round]",

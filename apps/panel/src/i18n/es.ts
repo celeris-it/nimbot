@@ -2,6 +2,8 @@ export const spanish = {
   Approve: "Aprobar",
   "Chat with agents": "Chatear con agentes",
   "Close chat": "Cerrar chat",
+  "Expand chat": "Ampliar chat",
+  "Restore chat": "Restaurar chat",
   Conversation: "Conversación",
   "Create an agent to start chatting.":
     "Creá un agente para empezar a chatear.",
