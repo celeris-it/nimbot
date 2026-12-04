@@ -8,6 +8,7 @@
   import { ApiError, post, request } from "./api.js";
   import { formattingLocale, messages } from "./i18n/language.js";
   import Icon from "./components/Icon.svelte";
+  import AgentAvatar from "./components/AgentAvatar.svelte";
   import Markdown from "./chat/Markdown.svelte";
   import { prepareMarkdown } from "./chat/markdown.js";
 
@@ -27,7 +28,9 @@
   let transcript: HTMLDivElement;
   let open = $state(false);
   let expanded = $state(false);
+  let richPicker = $state(false);
   let selected = $state("");
+  const selectedAgent = $derived(agents.find((agent) => agent.id === selected));
   let drafts = $state<Record<string, string>>({});
   let retries: Record<string, { text: string; requestId: string }> = {};
   let exchanges = $state<ChatExchange[]>([]);
@@ -265,6 +268,7 @@
     }).format(at);
   }
   onMount(() => {
+    richPicker = CSS.supports("appearance", "base-select");
     const timer = setInterval(() => {
       if (open && !document.hidden) void load();
     }, 2000);
@@ -350,18 +354,6 @@
       <h2 id="agent-chat-title" class="sr-only">
         {$messages("Chat with agents")}
       </h2>
-      <label for="chat-agent" class="sr-only">{$messages("Agent")}</label>
-      <select
-        id="chat-agent"
-        class="select min-w-0 flex-1"
-        bind:value={selected}
-        onchange={() => void load(true)}
-        disabled={!agents.length}
-      >
-        {#each agents as agent (agent.id)}<option value={agent.id}
-            >{agent.name}</option
-          >{/each}
-      </select>
       <button
         bind:this={sizeToggle}
         type="button"
@@ -371,9 +363,66 @@
         onclick={() => void toggleSize()}
         ><Icon name={expanded ? "shrink" : "expand"} /></button
       >
+      <div class="relative min-w-0 flex-1" data-ui="chat-agent-picker">
+        <label for="chat-agent" class="sr-only">{$messages("Agent")}</label>
+        <select
+          id="chat-agent"
+          name="agent"
+          class={[
+            "select w-full min-w-0",
+            !richPicker && selectedAgent && "pl-12",
+          ]}
+          bind:value={selected}
+          onchange={() => void load(true)}
+          disabled={!agents.length}
+        >
+          {#if richPicker}
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+            >
+              {#if selectedAgent}
+                {#key selectedAgent.id}<AgentAvatar
+                    agentId={selectedAgent.id}
+                    name={selectedAgent.name}
+                    small
+                  />{/key}
+                <span class="truncate">{selectedAgent.name}</span>
+              {/if}
+            </button>
+          {/if}
+          {#each agents as agent (agent.id)}
+            <option value={agent.id}>
+              {#if richPicker}<AgentAvatar
+                  agentId={agent.id}
+                  name={agent.name}
+                  small
+                />
+                <span class="min-w-0 truncate">{agent.name}</span>
+              {:else}{agent.name}{/if}
+            </option>
+          {/each}
+        </select>
+        <span
+          class="pointer-events-none absolute inset-y-0 right-3 flex items-center"
+          ><Icon name="chevronDown" size={16} /></span
+        >
+        {#if !richPicker && selectedAgent}
+          <span
+            class="pointer-events-none absolute inset-y-0 left-2 flex items-center"
+            aria-hidden="true"
+          >
+            {#key selectedAgent.id}<AgentAvatar
+                agentId={selectedAgent.id}
+                name={selectedAgent.name}
+                small
+              />{/key}
+          </span>
+        {/if}
+      </div>
       <button
         type="button"
-        class="btn btn-circle"
+        class="btn btn-circle btn-error btn-soft"
         aria-label={$messages("Close chat")}
         onclick={() => close()}><Icon name="close" /></button
       >
@@ -601,12 +650,31 @@
   .chat-window:is([open], :popover-open) {
     display: flex;
   }
+  .chat-window:not(:modal)::backdrop {
+    display: none;
+  }
   .chat-window form {
     display: block;
   }
   .chat-window .textarea {
     min-height: 4.5rem;
     max-height: 8rem;
+  }
+  @supports (appearance: base-select) {
+    #chat-agent:has(> button) {
+      padding: 4px 40px 4px 8px;
+    }
+    #chat-agent::picker(select) {
+      width: anchor-size(width);
+      max-height: min(20rem, 50dvh);
+      overflow-y: auto;
+    }
+    #chat-agent option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+    }
   }
   .chat-window:modal {
     inset: 0;
@@ -618,7 +686,7 @@
     overflow: hidden;
     overscroll-behavior: contain;
   }
-  .chat-window::backdrop {
+  .chat-window:modal::backdrop {
     background: rgb(0 0 0 / 50%);
     overflow: hidden;
     overscroll-behavior: contain;

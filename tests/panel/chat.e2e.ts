@@ -117,9 +117,11 @@ for (const fallback of [false, true]) {
       chat.getByText("<strong>literal HTML</strong>", { exact: false }),
     ).toBeVisible();
     await expect(
-      chat.locator(
-        "script, img, [onerror], a[href^='javascript:'], a[href^='data:']",
-      ),
+      chat
+        .getByRole("region", { name: "Conversation" })
+        .locator(
+          "script, img, [onerror], a[href^='javascript:'], a[href^='data:']",
+        ),
     ).toHaveCount(0);
     expect(
       await page.evaluate(
@@ -221,7 +223,9 @@ test("chats with agents, keeps drafts and escapes text across navigation", async
     }),
   ).toBeVisible();
   await expect(input).toHaveValue("");
-  await expect(chat.locator("img")).toHaveCount(0);
+  await expect(
+    chat.getByRole("region", { name: "Conversation" }).locator("img"),
+  ).toHaveCount(0);
   await input.fill("first line");
   await input.press("Shift+Enter");
   await input.press("a");
@@ -242,6 +246,73 @@ test("chats with agents, keeps drafts and escapes text across navigation", async
   await expect(chat).not.toBeVisible();
   await expect(launch).toBeFocused();
 });
+
+for (const richPicker of [true, false]) {
+  test(`shows agent avatars in chat (${richPicker ? "rich picker" : "native fallback"})`, async ({
+    page,
+  }) => {
+    if (!richPicker) {
+      await page.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = ((...args: string[]) =>
+          args.join(":").includes("base-select")
+            ? false
+            : Reflect.apply(supports, CSS, args)) as typeof CSS.supports;
+      });
+    }
+    await page.route("**/api/agents/dev/avatar", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34"><rect width="34" height="34" fill="blue"/></svg>',
+      }),
+    );
+    await page.route("**/api/agents/chat-test/avatar", (route) =>
+      route.fulfill({ status: 503, body: "Unavailable" }),
+    );
+    await login(page);
+    await page.getByRole("button", { name: "Chat with agents" }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with agents" });
+    const picker = chat.locator('[data-ui="chat-agent-picker"]');
+    const select = chat.getByLabel("Agent", { exact: true });
+    const selectedAvatar = () =>
+      richPicker
+        ? select.locator("button .agent-avatar")
+        : picker.locator(":scope > span .agent-avatar");
+    await expect(selectedAvatar().locator("img")).toBeVisible();
+    await expect(select).toHaveValue("dev");
+    await page.screenshot({
+      path: test.info().outputPath("chat-selected-avatar.png"),
+    });
+    if (richPicker) {
+      await select.click();
+      await expect(select.locator('option[value="dev"] img')).toBeVisible();
+      await expect(
+        select.locator('option[value="chat-test"] .agent-avatar'),
+      ).toHaveText("R");
+      await page.screenshot({
+        path: test.info().outputPath("chat-avatar-options.png"),
+      });
+      await select.locator('option[value="chat-test"]').click();
+    } else await select.selectOption("chat-test");
+    await expect(select).toHaveValue("chat-test");
+    await expect(selectedAvatar()).toHaveText("R");
+    await expect(selectedAvatar().locator("img")).toHaveCount(0);
+    const input = chat.getByLabel("Message", { exact: true });
+    await input.fill("Keep avatar draft");
+    await select.selectOption("dev");
+    await expect(selectedAvatar().locator("img")).toBeVisible();
+    await select.selectOption("chat-test");
+    await expect(input).toHaveValue("Keep avatar draft");
+    await chat.getByRole("button", { name: "Expand chat" }).click();
+    await expect(selectedAvatar()).toHaveText("R");
+    await select.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Enter");
+    await expect(select).toHaveValue("dev");
+    await expect(selectedAvatar().locator("img")).toBeVisible();
+  });
+}
 
 for (const popover of [true, false]) {
   test(`expands chat and preserves its state (${popover ? "popover" : "dialog fallback"})`, async ({
@@ -266,10 +337,23 @@ for (const popover of [true, false]) {
     await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
     await input.fill("Keep this draft");
     const original = (await chat.boundingBox())!;
+    const backdropDisplay = () =>
+      chat.evaluate((node) => getComputedStyle(node, "::backdrop").display);
+    await expect.poll(backdropDisplay).toBe("none");
+    const navigation = page.getByRole("navigation", {
+      name: "Main navigation",
+    });
+    await navigation
+      .getByRole("link", { name: "Settings", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(chat).toBeVisible();
+    await expect(input).toHaveValue("Keep this draft");
     await chat.getByRole("button", { name: "Expand chat" }).click();
     await expect
       .poll(() => chat.evaluate((node) => node.matches(":modal")))
       .toBe(true);
+    await expect.poll(backdropDisplay).not.toBe("none");
     const enlarged = (await chat.boundingBox())!;
     expect(enlarged.width).toBeGreaterThan(original.width);
     expect(enlarged.x).toBeCloseTo((1440 - enlarged.width) / 2);
@@ -302,6 +386,11 @@ for (const popover of [true, false]) {
       .poll(() => chat.evaluate((node) => node.matches(":modal")))
       .toBe(false);
     expect((await chat.boundingBox())!.width).toBeCloseTo(original.width);
+    await expect(input).toHaveValue("Keep this draft");
+    await expect.poll(backdropDisplay).toBe("none");
+    await navigation.getByRole("link", { name: "Agents", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(chat).toBeVisible();
     await expect(input).toHaveValue("Keep this draft");
     await chat.getByRole("button", { name: "Expand chat" }).click();
     await input.press("Enter");
