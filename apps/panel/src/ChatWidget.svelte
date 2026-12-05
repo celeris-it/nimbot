@@ -6,7 +6,11 @@
     ChatPage,
   } from "../../server/src/panel/panel-contracts.js";
   import { ApiError, post, request } from "./api.js";
-  import { formattingLocale, messages } from "./i18n/language.js";
+  import {
+    formattingLocale,
+    messages,
+    translateDescription,
+  } from "./i18n/language.js";
   import Icon from "./components/Icon.svelte";
   import AgentAvatar from "./components/AgentAvatar.svelte";
   import Markdown from "./chat/Markdown.svelte";
@@ -607,7 +611,9 @@
                   aria-hidden="true"
                 ></span>
                 {statuses[item.status]}{:else if item.response?.text}<Markdown
-                  text={item.response.text}
+                  text={item.modeChange
+                    ? translateDescription($messages, item.response.text)
+                    : item.response.text}
                 />{:else if item.response}{$messages(
                   "The task finished without a text response.",
                 )}{:else if item.status === "completed"}{$messages(

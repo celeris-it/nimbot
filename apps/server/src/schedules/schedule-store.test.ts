@@ -758,3 +758,39 @@ it("round-trips cron, recalculates on resume, and enforces the cadence shape", (
     local_time: null,
   });
 });
+
+it("runs schedules and webhooks in Build without changing the agent's Plan chat mode", () => {
+  f.tasks.enqueueWeb("a", "/plan", "a0000000-0000-4000-8000-000000000001");
+  const schedule = f.store.create({
+    ...input,
+    prompt: "/build stays schedule content",
+  });
+  const result = f.fire(schedule);
+  expect(result).toMatchObject({ recorded: true });
+  const task = f.tasks.claimNextTask("a")!;
+  expect(task).toMatchObject({
+    executionMode: "build",
+    scheduleId: schedule.id,
+  });
+  expect(task.prompt).toContain("/build stays schedule content");
+  f.tasks.finish(task.id, "completed");
+  const webhook = f.store.create({
+    ...input,
+    name: "Webhook",
+    cadence: { kind: "webhook" },
+  });
+  const token = f.store.webhookToken(webhook.id)!;
+  expect(
+    f.store.runNow(webhook, "enqueued", origin, { token, payload: "{}" }),
+  ).toMatchObject({ recorded: true });
+  expect(f.tasks.claimNextTask("a")).toMatchObject({
+    executionMode: "build",
+    scheduleId: webhook.id,
+  });
+  const chat = f.tasks.enqueueWeb(
+    "a",
+    "continue discussing",
+    "a0000000-0000-4000-8000-000000000002",
+  );
+  expect(f.tasks.getTask(chat.id)?.executionMode).toBe("plan");
+});

@@ -1,3 +1,4 @@
+import { modeCommand } from "./execution-mode.js";
 import type { createWebChatFiles } from "../chat/web-chat-files.js";
 import { createWebApprovals } from "../approvals/web-approvals.js";
 import type { ApprovalDeliveryContext } from "../approvals/approval-gate.js";
@@ -773,6 +774,11 @@ export function createBotTasks(config: {
         throw new HostTaskError("unavailable");
       taskWithAttachment = undefined;
       let prompt = saved.prompt;
+      if (
+        saved.origin.platform !== "delegated" &&
+        saved.scheduleId === undefined
+      )
+        prompt = modeCommand(prompt)?.prompt ?? prompt;
       let path: string | undefined;
       if ("botId" in saved) {
         const origin = bot;
@@ -913,6 +919,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
             void request.catch(() => {});
           },
           {
+            executionMode: saved.executionMode ?? "build",
             identity: { agentId: saved.agentId, serverTaskId: saved.id },
             ...(saved.origin.platform === "web" &&
             saved.scheduleId === undefined
@@ -1029,7 +1036,20 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
     submitWeb: queue.submitWeb,
     webApprovals,
     submit: queue.submitTelegram,
-    submitDiscord: queue.submitDiscord,
+    submitDiscord(...args: Parameters<typeof queue.submitDiscord>) {
+      const saved = queue.submitDiscord(...args);
+      if (saved.confirmation && !saved.duplicate && config.discord?.sendText) {
+        const destination = { agentId: config.agentId, origin: args[0] };
+        void config.discord
+          .sendText(
+            destination,
+            saved.confirmation,
+            () => !closed && !!config.discord?.admit(destination),
+          )
+          .catch(() => {});
+      }
+      return saved;
+    },
     discordControl: {
       isRunning: (origin: DiscordQueuedTask["origin"]) =>
         queue.isRunning(origin),

@@ -849,3 +849,30 @@ describe("task queue through Telegram", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 });
+
+it("handles owner mode commands with bot suffixes and never runs a control-only message", async () => {
+  const run = vi
+    .fn<Parameters<typeof createBotTasks>[0]["run"]>()
+    .mockResolvedValue("done");
+  const f = setup(run);
+  await f.bot.handleUpdate(message("/plan", 999));
+  await f.bot.handleUpdate(message("/plan@other_bot"));
+  await f.idle();
+  expect(f.sent).toEqual([]);
+  await f.bot.handleUpdate(message("/plan@nimbot_test_bot"));
+  await f.idle();
+  expect(run).not.toHaveBeenCalled();
+  expect(f.sent).toContain("Plan mode enabled. New chat tasks will use Plan.");
+  await f.bot.handleUpdate(
+    message("/plan@nimbot_test_bot inspect the project"),
+  );
+  await f.idle();
+  expect(run.mock.calls[0]?.[0]).toBe("inspect the project");
+  expect(run.mock.calls[0]?.[4]?.executionMode).toBe("plan");
+  await f.bot.handleUpdate(message("/build"));
+  await f.idle();
+  expect(run).toHaveBeenCalledTimes(1);
+  await f.bot.handleUpdate(message("implement the plan"));
+  await f.idle();
+  expect(run.mock.calls[1]?.[4]?.executionMode).toBe("build");
+});

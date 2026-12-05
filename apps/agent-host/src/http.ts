@@ -64,6 +64,7 @@ const taskRequest = z
         .optional(),
       tools: z.unknown().optional(),
       sessionMode: z.unknown().optional(),
+      executionMode: z.enum(["plan", "build"]).default("build"),
       attachmentMode: z.literal("multiple").optional(),
       admission: modelAdmission.optional(),
     },
@@ -290,7 +291,8 @@ export function createHostApi(
       malformed: "Invalid JSON",
     });
     if (parsed.response) return parsed.response;
-    const { execution, tools, sessionMode, admission } = parsed.data;
+    const { execution, tools, sessionMode, admission, executionMode } =
+      parsed.data;
     if (admission && (runner!.isBusy() || !models?.accept(admission)))
       return c.json({ error: "Model admission expired" }, 412);
     const id = await runner!.submit(
@@ -300,6 +302,7 @@ export function createHostApi(
       sessionMode as "fresh" | undefined,
       admission?.model,
       parsed.data.attachmentMode,
+      executionMode,
     );
     return id
       ? c.json({ id, status: "accepted" }, 202)

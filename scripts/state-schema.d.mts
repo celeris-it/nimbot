@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 export const mcpAttemptsSchema: string;
 export const taskExecutionSchema: string;
+export const executionModeSchema: string;
 
 export function prepareStateSchema(
   path: string | DatabaseSync,

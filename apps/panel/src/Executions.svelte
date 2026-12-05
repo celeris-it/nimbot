@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { formattingLocale, messages } from "./i18n/language.js";
+  import {
+    formattingLocale,
+    messages,
+    translateDescription,
+  } from "./i18n/language.js";
   import type {
     ExecutionDetail,
     ExecutionEntry,
@@ -218,7 +222,9 @@
           : $messages("Response")}
       </h2>
       {#if detail.response?.text}
-        <pre>{detail.response.text}</pre>
+        <pre>{detail.modeChange
+            ? translateDescription($messages, detail.response.text)
+            : detail.response.text}</pre>
       {:else if detail.response}
         <p>{$messages("The execution finished with an empty response.")}</p>
       {:else}

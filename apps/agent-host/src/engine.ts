@@ -7,6 +7,7 @@ import type {
 
 /** Runtime identity and optional tool access stay separate from the model's prompt. */
 export interface EngineTaskContext {
+  executionMode?: "plan" | "build";
   hostTaskId: string;
   attachmentMode?: "multiple";
   identity?: TaskIdentity;

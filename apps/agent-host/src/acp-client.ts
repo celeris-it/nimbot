@@ -180,6 +180,19 @@ export class AcpClient {
     );
   }
 
+  async setMode(sessionId: string, value: "plan" | "build"): Promise<void> {
+    const result = (await this.request("session/set_config_option", {
+      sessionId,
+      configId: "mode",
+      value,
+    })) as { configOptions?: { id: string; currentValue: string }[] };
+    if (
+      result.configOptions?.find((option) => option.id === "mode")
+        ?.currentValue !== value
+    )
+      throw new Error("OpenCode could not select the execution mode");
+  }
+
   /** Sends a text prompt; resolves with the stop reason once the turn ends. */
   async prompt(sessionId: string, text: string): Promise<string> {
     const result = (await this.request("session/prompt", {

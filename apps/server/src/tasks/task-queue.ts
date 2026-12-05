@@ -1,6 +1,8 @@
+import { modeCommand, modeConfirmations } from "./execution-mode.js";
 import type { McpToolDiagnostic } from "../mcp/mcp-diagnostics.js";
 import {
   taskExecutionSchema,
+  executionModeSchema,
   webChatSchema,
   webChatFilesSchema,
 } from "../../../../scripts/state-schema.mjs";
@@ -27,6 +29,7 @@ export type TaskStatus =
   "queued" | "running" | "completed" | "failed" | "interrupted" | "cancelled";
 
 export interface QueuedTask {
+  executionMode?: "plan" | "build";
   id: string;
   agentId: string;
   botId: number;
@@ -96,6 +99,7 @@ export interface DelegatedTask {
   };
 }
 export type RoutedTask = (ChatTask | DelegatedTask) & {
+  executionMode?: "plan" | "build";
   scheduleId?: string;
   scheduleName?: string;
   scheduledFor?: number;
@@ -313,6 +317,13 @@ export function openTaskStore(path: string) {
       CHECK ((platform = 'delegated' AND delegation_id IS NOT NULL AND parent_task_id IS NOT NULL AND source_agent_id IS NOT NULL AND source_agent_id != agent_id AND parent_task_id != id AND schedule_id IS NULL AND schedule_name IS NULL AND scheduled_for IS NULL)
         OR (platform != 'delegated' AND delegation_id IS NULL AND parent_task_id IS NULL AND source_agent_id IS NULL))
     )`);
+    if (
+      !db
+        .prepare("PRAGMA table_info(tasks)")
+        .all()
+        .some((column) => column.name === "execution_mode")
+    )
+      db.exec(executionModeSchema);
     db.exec(taskExecutionSchema);
     db.exec(webChatSchema);
     db.exec(webChatFilesSchema);
@@ -379,8 +390,39 @@ export function openTaskStore(path: string) {
     db.close();
     throw error;
   }
+  // Called inside admission's transaction, only after deduplication and validation.
+  function admitMode(
+    id: string,
+    agentId: string,
+    prompt: string,
+    attached: boolean,
+  ) {
+    const command = modeCommand(prompt);
+    if (command)
+      db.prepare(
+        "INSERT INTO agent_execution_modes (agent_id, mode) VALUES (?, ?) ON CONFLICT(agent_id) DO UPDATE SET mode = excluded.mode",
+      ).run(agentId, command.mode);
+    const mode = String(
+      db
+        .prepare("SELECT mode FROM agent_execution_modes WHERE agent_id = ?")
+        .get(agentId)?.mode ?? "build",
+    );
+    db.prepare("UPDATE tasks SET execution_mode = ? WHERE id = ?").run(
+      mode,
+      id,
+    );
+    if (command && !command.prompt && !attached) {
+      const confirmation = modeConfirmations[mode as "plan" | "build"];
+      db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(id);
+      db.prepare(
+        "INSERT INTO task_execution_details (task_id, response_text, delivery) SELECT id, ?, CASE WHEN platform = 'web' THEN 'delivered' ELSE NULL END FROM tasks WHERE id = ?",
+      ).run(confirmation, id);
+      return confirmation;
+    }
+    return undefined;
+  }
   const columns =
-    "id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment";
+    "execution_mode, id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment";
   function scheduleMetadata(row: Record<string, unknown>) {
     return row.scheduleId == null
       ? {}
@@ -397,6 +439,7 @@ export function openTaskStore(path: string) {
       id: String(row.id),
       agentId: String(row.agentId),
       prompt: String(row.prompt),
+      executionMode: row.execution_mode as "plan" | "build",
       ...scheduleMetadata(row),
     };
     if (row.platform === "web")
@@ -984,8 +1027,16 @@ export function openTaskStore(path: string) {
               )
               .run(id, ordinal, String(file.id)),
           );
+        const confirmation = existing
+          ? undefined
+          : admitMode(id, agentId, prompt, !!fileIds.length);
         db.exec("COMMIT");
-        return { id, ahead, duplicate: !!existing };
+        return {
+          id,
+          ahead,
+          duplicate: !!existing,
+          ...(confirmation ? { confirmation } : {}),
+        };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
@@ -1164,6 +1215,7 @@ export function openTaskStore(path: string) {
       id: string;
       ahead: number;
       duplicate: boolean;
+      confirmation?: string;
     } {
       const id = randomUUID();
       const now = Date.now();
@@ -1200,8 +1252,19 @@ export function openTaskStore(path: string) {
           task.telegramDocument?.messageId ?? null,
           task.replyDocumentId ?? null,
         );
+        const confirmation = admitMode(
+          id,
+          task.agentId,
+          task.prompt,
+          !!(task.telegramDocument || task.replyDocumentId),
+        );
         db.exec("COMMIT");
-        return { id, ahead, duplicate: false };
+        return {
+          id,
+          ahead,
+          duplicate: false,
+          ...(confirmation ? { confirmation } : {}),
+        };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
@@ -1295,7 +1358,12 @@ export function openTaskStore(path: string) {
         ? `attachments/${String(row.id)}/${document.name}`
         : null;
     },
-    enqueueDiscord(task: Omit<DiscordQueuedTask, "id">) {
+    enqueueDiscord(task: Omit<DiscordQueuedTask, "id">): {
+      id: string;
+      ahead: number;
+      duplicate: boolean;
+      confirmation?: string;
+    } {
       const origin = task.origin;
       const messageId = origin.messageId;
       const attachment = task.discordAttachment
@@ -1351,8 +1419,23 @@ export function openTaskStore(path: string) {
           now,
           now,
         );
+        const confirmation = admitMode(
+          id,
+          task.agentId,
+          task.prompt,
+          !!(
+            task.discordAttachment?.document ||
+            task.discordAttachment?.replyMessageId ||
+            task.discordAttachment?.error
+          ),
+        );
         db.exec("COMMIT");
-        return { id, ahead, duplicate: false };
+        return {
+          id,
+          ahead,
+          duplicate: false,
+          ...(confirmation ? { confirmation } : {}),
+        };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
@@ -1586,6 +1669,7 @@ export function openTaskStore(path: string) {
         botId: Number(row.botId),
         chatId: Number(row.chatId),
         prompt: String(row.prompt),
+        executionMode: row.execution_mode as "plan" | "build",
         status: row.status as TaskStatus,
         ...scheduleMetadata(row),
       };

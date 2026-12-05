@@ -338,3 +338,30 @@ describe("AcpClient", () => {
     expect(await new AcpClient(input, output).newSession("/w")).toBe("s1");
   });
 });
+
+it("selects an ACP mode and rejects missing or mismatched confirmation", async () => {
+  let response: unknown = {
+    configOptions: [{ id: "mode", currentValue: "plan" }],
+  };
+  const requests: Rpc[] = [];
+  const { input, output } = fakeAgent((msg, send) => {
+    requests.push(msg);
+    send({ id: msg.id, result: response });
+  });
+  const client = new AcpClient(input, output);
+  await client.setMode("s1", "plan");
+  expect(requests[0]).toMatchObject({
+    method: "session/set_config_option",
+    params: { sessionId: "s1", configId: "mode", value: "plan" },
+  });
+  await expect(client.setMode("s1", "build")).rejects.toThrow(
+    "could not select the execution mode",
+  );
+  response = {};
+  await expect(client.setMode("s1", "plan")).rejects.toThrow(
+    "could not select the execution mode",
+  );
+  response = { configOptions: [{ id: "mode", currentValue: "build" }] };
+  await client.setMode("s1", "build");
+  client.close();
+});

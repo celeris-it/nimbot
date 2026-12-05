@@ -1,4 +1,8 @@
 export const spanish = {
+  "Plan mode enabled. New chat tasks will use Plan.":
+    "Modo Plan activado. Las nuevas tareas del chat usarán Plan.",
+  "Build mode enabled. New chat tasks will use Build.":
+    "Modo Build activado. Las nuevas tareas del chat usarán Build.",
   "Could not use these attachments. Select the files again and retry.":
     "No se pudieron usar estos adjuntos. Selecciona los archivos de nuevo y reintenta.",
   "Files must be 10 MiB or smaller.":

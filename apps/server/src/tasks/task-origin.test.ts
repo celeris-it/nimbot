@@ -50,7 +50,11 @@ it("persists exact Discord origins and deduplicates separately from Telegram", a
     expect(store.claimNext("a")).toBeUndefined();
     store.close();
     store = openTaskStore(path);
-    expect(store.claimNextTask("a")).toEqual({ ...discord, id: saved.id });
+    expect(store.claimNextTask("a")).toEqual({
+      ...discord,
+      id: saved.id,
+      executionMode: "build",
+    });
     store.markRunningInterrupted();
     expect(store.claimNextTask("a")).toBeUndefined();
   } finally {

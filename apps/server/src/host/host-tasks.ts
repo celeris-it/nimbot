@@ -40,6 +40,7 @@ export interface HostApproval {
 
 /** Server-resolved correlation and optional task-scoped tool access. */
 export interface HostTaskExecution {
+  executionMode?: "plan" | "build";
   identity: { agentId: string; serverTaskId: string };
   tools?: TaskCapability;
   /** Server-selected isolation for a delegated turn; never inferred from prompt text. */
@@ -231,6 +232,9 @@ export function createHostTasks(
           ...(execution?.admission ? { admission: execution.admission } : {}),
           ...(execution?.attachmentMode
             ? { attachmentMode: execution.attachmentMode }
+            : {}),
+          ...(execution?.executionMode
+            ? { executionMode: execution.executionMode }
             : {}),
           ...(execution?.sessionMode
             ? { sessionMode: execution.sessionMode }

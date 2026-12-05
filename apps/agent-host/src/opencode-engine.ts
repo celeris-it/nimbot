@@ -176,6 +176,10 @@ export function createOpenCodeEngine(
               // Losing continuity must not fail the task.
               await sessionStore?.write(session).catch(() => undefined);
             }
+            await engine.client.setMode(
+              session,
+              context?.executionMode ?? "build",
+            );
             if (context?.model)
               await engine.client.setModel(
                 session,

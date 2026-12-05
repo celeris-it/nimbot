@@ -53,6 +53,7 @@ export function createTaskRunner(
       sessionMode?: "fresh",
       model?: ModelSelection,
       attachmentMode?: "multiple",
+      executionMode: "plan" | "build" = "build",
     ): Promise<string | undefined> {
       if (identity !== undefined && !isTaskIdentity(identity))
         throw new Error("Invalid task identity");
@@ -65,6 +66,8 @@ export function createTaskRunner(
         (attachmentMode !== "multiple" || !identity || !tools)
       )
         throw new Error("Invalid attachment mode");
+      if (executionMode !== "plan" && executionMode !== "build")
+        throw new Error("Invalid execution mode");
       if (model && !identity) throw new Error("Invalid task model");
       model = model === undefined ? undefined : modelSelection.parse(model);
       // Copy before the first await: caller mutation cannot change the running turn.
@@ -82,6 +85,7 @@ export function createTaskRunner(
           executionIdentity,
           sessionMode,
           model,
+          executionMode,
         );
         await inserting;
       } catch (error) {
@@ -193,6 +197,7 @@ export function createTaskRunner(
               requestApproval,
               {
                 hostTaskId: id,
+                executionMode,
                 ...(sessionMode ? { sessionMode } : {}),
                 ...(model
                   ? {

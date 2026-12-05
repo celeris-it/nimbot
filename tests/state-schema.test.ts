@@ -66,7 +66,7 @@ it.each([
       prepareStateSchema(path, kind);
       prepareStateSchema(path, kind);
       expect(read(path, "PRAGMA user_version")).toEqual({
-        user_version: kind === "server" ? 3 : 1,
+        user_version: kind === "server" ? 3 : kind === "tasks" ? 2 : 1,
       });
     }
     expect(read(database, select)).toEqual({ data: "saved" });
@@ -106,7 +106,7 @@ it("migrates subprocess state with saved Telegram and Discord connections to opt
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(
     read(path, "SELECT owner_id, bot_id, credential_ref FROM agents"),
@@ -232,7 +232,7 @@ it("upgrades subprocess v2 schedules and run history to the fresh v3 schema", ()
   const run = read(migrated, "SELECT * FROM schedule_runs");
   for (const path of [migrated, fresh]) {
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
     expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   }
   expect(read(migrated, "SELECT * FROM schedules")).toEqual({
@@ -269,9 +269,10 @@ it("migrates version 3 task history without changing execution identity or infer
   );
   const previous = read(path, "SELECT * FROM tasks");
   prepareStateSchema(path, kind);
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "SELECT * FROM tasks")).toEqual({
     ...previous,
+    execution_mode: "build",
     web_request_id: null,
   });
   expect(read(path, "SELECT * FROM task_execution_details")).toBeUndefined();
@@ -315,7 +316,7 @@ it("retires the memory switch in fresh and upgraded Server state while preservin
   for (const path of [existing, fixture(kind)]) {
     prepareStateSchema(path, kind);
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
     expect(
       read(
         path,
@@ -367,7 +368,7 @@ it("adds an empty rule list to fresh and upgraded Server state while preserving 
           name: "Agent A",
           instructions: "Be brief",
         });
-      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
       expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
       expect(registry.get("a")?.instructions).toBe("Be brief");
       expect(registry.rules.list(null)).toEqual([]);
@@ -474,7 +475,7 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   `,
   );
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(
     read(
       path,
@@ -505,7 +506,7 @@ it("migrates the previous subprocess schema while retaining existing installatio
   );
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "SELECT count(*) AS count FROM git_credentials")).toEqual({
     count: 0,
   });
@@ -522,7 +523,7 @@ it("migrates version 10 to MCP history while preserving Git credentials and invo
     PRAGMA user_version = 10;`);
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "SELECT secret_ref FROM git_credentials")).toEqual({
     secret_ref: "saved-ref",
   });
@@ -562,7 +563,7 @@ it("migrates version 11 preserving MCP tools, access and private bindings", () =
     enabled: 0,
     scope: "saved-scope",
   });
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
 });
 
 it("upgrades version 12 to web chat without losing referenced tasks, indexes or sequence allocation", () => {
@@ -601,7 +602,7 @@ it("upgrades version 12 to web chat without losing referenced tasks, indexes or 
   const path = fixture("server-process", sql);
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "SELECT prompt, web_request_id FROM tasks")).toEqual({
     prompt: "Retained message",
@@ -686,7 +687,7 @@ it("migrates version 13 web messages and schedules without losing results, notic
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "PRAGMA integrity_check")).toEqual({
     integrity_check: "ok",
@@ -748,7 +749,7 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
   try {
-    db.exec(`DROP TABLE web_chat_exports; DROP TABLE web_chat_files; PRAGMA user_version = 14;
+    db.exec(`DROP TABLE web_chat_exports; DROP TABLE web_chat_files; DROP TABLE agent_execution_modes; ALTER TABLE tasks DROP COLUMN execution_mode; PRAGMA user_version = 14;
       INSERT INTO tasks(id,agent_id,platform,web_request_id,prompt,status,created_at,updated_at) VALUES ('saved-web','a','web','saved-request','Saved message','completed',1,2);
       INSERT INTO task_execution_details(task_id,response_text,delivery) VALUES ('saved-web','Saved result','delivered');`);
   } finally {
@@ -756,7 +757,7 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
   }
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 15 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
   expect(read(path, "SELECT prompt FROM tasks WHERE id='saved-web'")).toEqual({
     prompt: "Saved message",
   });
@@ -770,4 +771,58 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
     count: 0,
   });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
+});
+
+it("upgrades version 15 Server tasks to Build without losing history and persists agent modes", () => {
+  const path = fixture("server-process");
+  prepareStateSchema(path, "server-process");
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`ALTER TABLE tasks DROP COLUMN execution_mode;
+      DROP TABLE agent_execution_modes;
+      PRAGMA user_version = 15;
+      INSERT INTO tasks(id,agent_id,platform,web_request_id,prompt,status,created_at,updated_at)
+      VALUES ('old','a','web','request','Retained task','queued',1,1);`);
+  } finally {
+    db.close();
+  }
+  prepareStateSchema(path, "server-process");
+  expect(
+    read(path, "SELECT prompt, execution_mode FROM tasks WHERE id = 'old'"),
+  ).toEqual({ prompt: "Retained task", execution_mode: "build" });
+  const updated = new DatabaseSync(path);
+  updated
+    .prepare(
+      "INSERT INTO agent_execution_modes(agent_id,mode) VALUES ('a','plan')",
+    )
+    .run();
+  updated.close();
+  prepareStateSchema(path, "server-process");
+  expect(
+    read(path, "SELECT mode FROM agent_execution_modes WHERE agent_id = 'a'"),
+  ).toEqual({ mode: "plan" });
+});
+
+it("upgrades version 1 Host tasks transactionally and keeps the saved execution identity", () => {
+  const path = fixture(
+    "tasks",
+    `${legacy("tasks")}
+    PRAGMA user_version = 1;
+    INSERT INTO tasks(id,prompt,agent_id,server_task_id,status,output) VALUES ('old','Retained task','a','server-task','completed','Retained answer');`,
+  );
+  prepareStateSchema(path, "tasks");
+  prepareStateSchema(path, "tasks");
+  expect(
+    read(
+      path,
+      "SELECT prompt, agent_id, server_task_id, output, execution_mode FROM tasks",
+    ),
+  ).toEqual({
+    prompt: "Retained task",
+    agent_id: "a",
+    server_task_id: "server-task",
+    output: "Retained answer",
+    execution_mode: "build",
+  });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 2 });
 });

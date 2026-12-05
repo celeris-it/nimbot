@@ -111,6 +111,7 @@ it("caps accepted children per parent while allowing identical replays at the li
 
 it("commits parent completion and child FIFO admission together, preserving only the brief and internal provenance", () => {
   const f = setup();
+  f.store.enqueueWeb("b", "/plan", randomUUID());
   const first = f.store.enqueue({
     agentId: "b",
     botId: 2,
@@ -138,6 +139,7 @@ it("commits parent completion and child FIFO admission together, preserving only
   const child = f.store.claimNextTask("b")!;
   expect(child).toEqual({
     id: admitted.childTaskId,
+    executionMode: "build",
     agentId: "b",
     prompt: f.input.brief,
     origin: {

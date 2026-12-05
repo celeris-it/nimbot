@@ -66,6 +66,7 @@ it("persists exact web origins, deduplicates retries, and preserves mixed-channe
     reopened.finish(telegram.id, "completed");
     expect(reopened.claimNextTask("a")).toEqual({
       id: web.id,
+      executionMode: "build",
       agentId: "a",
       prompt: "web",
       origin: { platform: "web", agentId: "a" },

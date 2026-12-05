@@ -71,9 +71,15 @@ const mcpPublicEnvironment = readFileSync(
   new URL("./state-schema/mcp-public-environment.sql", import.meta.url),
   "utf8",
 );
+export const executionModeSchema = readFileSync(
+  new URL("./state-schema/execution-mode.sql", import.meta.url),
+  "utf8",
+);
+const hostExecutionModeSchema =
+  "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const definitions = {
   "server-process": {
-    version: 15,
+    version: 16,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -94,6 +100,7 @@ const definitions = {
         serverProcessV14,
         webChatSchema,
         webChatFilesSchema,
+        executionModeSchema,
       ].join("\n");
     },
     migrations: {
@@ -142,6 +149,9 @@ const definitions = {
       15(db) {
         db.exec(webChatFilesSchema);
       },
+      16(db) {
+        db.exec(executionModeSchema);
+      },
     },
   },
   server: {
@@ -158,7 +168,15 @@ const definitions = {
       },
     },
   },
-  tasks: { version: 1, migrations: {} },
+  tasks: {
+    version: 2,
+    current: baseline("tasks") + "\n" + hostExecutionModeSchema,
+    migrations: {
+      2(db) {
+        db.exec(hostExecutionModeSchema);
+      },
+    },
+  },
   memory: { version: 1, migrations: {} },
 };
 

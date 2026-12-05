@@ -76,6 +76,10 @@ lines.on("line", (line) => {
   }
   if ((m.method === "session/new" || m.method === "session/load") && process.env.FAKE_MCP_LOG) fs.appendFileSync(process.env.FAKE_MCP_LOG, JSON.stringify(m.params.mcpServers) + "\\n");
   if (m.method === "initialize") send({ id: m.id, result: { agentCapabilities: { loadSession: process.env.FAKE_NO_LOAD !== "1", mcpCapabilities: { http: process.env.FAKE_NO_MCP !== "1" } } } });
+  else if (m.method === "session/set_config_option") {
+    if (process.env.FAKE_MODE_LOG) fs.appendFileSync(process.env.FAKE_MODE_LOG, m.params.value + "\\n");
+    send({ id: m.id, result: { configOptions: [{ id: "mode", currentValue: process.env.FAKE_REJECT_MODE ? "unknown" : m.params.value }] } });
+  }
   else if (m.method === "session/new") { fs.appendFileSync(process.env.FAKE_LOG, "new\\n"); send({ id: m.id, result: { sessionId: "fresh-" + process.pid } }); }
   else if (m.method === "session/load") {
     fs.appendFileSync(process.env.FAKE_LOG, "load:" + m.params.sessionId + "\\n");
@@ -292,6 +296,37 @@ describe("session continuity", () => {
     expect(JSON.parse(await readFile(file, "utf8")).openai.refresh).toBe(
       "rotated-rotated-initial",
     );
+  });
+
+  it("selects Plan on a new session and Build when restoring the same conversation", async () => {
+    const { sessions } = await setup();
+    vi.stubEnv("FAKE_MODE_LOG", join(dir, "modes"));
+    const engine = createOpenCodeEngine(dir, sessions, []);
+    const planned = await run(engine, {
+      hostTaskId: "plan-task",
+      executionMode: "plan",
+    });
+    const session = await sessions.read();
+    vi.stubEnv("FAKE_KNOWN_SESSION", session!);
+    const built = await run(engine, {
+      hostTaskId: "build-task",
+      executionMode: "build",
+    });
+    expect(built).toBe(planned);
+    expect(await readFile(join(dir, "modes"), "utf8")).toBe("plan\nbuild\n");
+  });
+
+  it("fails a rejected mode before sending any prompt", async () => {
+    const { sessions } = await setup({ FAKE_REJECT_MODE: "1" });
+    const onText = vi.fn();
+    const engine = createOpenCodeEngine(dir, sessions, []);
+    await expect(
+      engine.run("implement", onText, undefined, undefined, {
+        hostTaskId: "plan-task",
+        executionMode: "plan",
+      }),
+    ).rejects.toThrow("could not select the execution mode");
+    expect(onText).not.toHaveBeenCalled();
   });
 
   it("creates and remembers a session, then loads it for the next task without replayed history", async () => {

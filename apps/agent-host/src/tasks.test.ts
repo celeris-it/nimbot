@@ -96,7 +96,11 @@ it("persists task correlation before execution and keeps it out of the prompt", 
   expect(response.status).toBe(202);
   const { id } = await response.json();
   expect((await settled(f.store, id)).status).toBe("completed");
-  expect(observed).toEqual({ hostTaskId: id, identity });
+  expect(observed).toEqual({
+    hostTaskId: id,
+    identity,
+    executionMode: "build",
+  });
   expect(await (await f.request(`/tasks/${id}`)).json()).toMatchObject({
     id,
     ...identity,
@@ -119,7 +123,7 @@ it("gives prompt-only submissions no execution identity even if the prompt claim
     agentId: null,
     serverTaskId: null,
   });
-  expect(observed).toEqual({ hostTaskId: id });
+  expect(observed).toEqual({ hostTaskId: id, executionMode: "build" });
 });
 
 it("snapshots correlation and does not execute a duplicate Server task", async () => {
@@ -719,4 +723,33 @@ it("logs the task lifecycle with the task ID and without prompt or output", asyn
     store.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it("validates and persists execution mode before invoking the engine", async () => {
+  const run = vi
+    .fn<Engine["run"]>()
+    .mockImplementation(
+      async (_prompt, _text, _progress, _approval, context) => {
+        expect(await f.store.get(context!.hostTaskId)).toMatchObject({
+          executionMode: "plan",
+          status: "running",
+        });
+        expect(context?.executionMode).toBe("plan");
+        return "end_turn";
+      },
+    );
+  const f = await setup({ run, async stop() {} });
+  for (const executionMode of [null, "unknown", {}, 1]) {
+    expect(
+      (await f.request("/tasks", { prompt: "inspect", executionMode })).status,
+    ).toBe(400);
+  }
+  expect(run).not.toHaveBeenCalled();
+  const response = await f.request("/tasks", {
+    prompt: "inspect",
+    executionMode: "plan",
+  });
+  const { id } = await response.json();
+  expect((await settled(f.store, id)).status).toBe("completed");
+  expect(run.mock.calls[0]?.[0]).toBe("inspect");
 });

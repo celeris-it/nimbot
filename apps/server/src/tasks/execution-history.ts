@@ -1,3 +1,4 @@
+import { modeCommand, modeConfirmations } from "./execution-mode.js";
 import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -37,6 +38,7 @@ export interface ExecutionPage {
 type ExecutionResponse = { text: string; partial: boolean };
 
 export interface ExecutionDetail extends ExecutionEntry {
+  modeChange?: "plan" | "build";
   prompt: string;
   response: ExecutionResponse | null;
   failureReason: string | null;
@@ -104,7 +106,17 @@ export function createExecutionHistory(store: TaskStore, stateDir: string) {
             : hostTaskId
               ? readHostResponse(stateDir, agentId, taskId, hostTaskId)
               : null;
-      return { ...detail, response };
+      const command = modeCommand(detail.prompt);
+      const modeChange =
+        command &&
+        !command.prompt &&
+        detail.status === "completed" &&
+        detail.startedAt === null &&
+        !hostTaskId &&
+        responseText === modeConfirmations[command.mode]
+          ? command.mode
+          : undefined;
+      return { ...detail, response, ...(modeChange ? { modeChange } : {}) };
     },
   };
 }

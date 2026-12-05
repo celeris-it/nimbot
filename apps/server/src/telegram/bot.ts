@@ -93,7 +93,7 @@ export type SubmitTask = (
   prompt: string,
   updateId: number,
   attachment?: { document?: TelegramDocument; replyDocumentId?: number },
-) => { ahead: number; duplicate?: boolean };
+) => { ahead: number; duplicate?: boolean; confirmation?: string };
 
 /** What one agent bot needs: its own token and the one owner it serves. */
 export interface BotConfig {
@@ -237,7 +237,7 @@ export function createBot(
       ? ' Ask in this chat to create a schedule, for example "Remind me every Monday at 9 AM to review invoices."'
       : "";
     await ctx.reply(
-      `${config.agent.name}: your user is authorized. Use /status to check the status, /schedules to list scheduled tasks, and /stop to cancel the running task. ${execute && (!access || access.canExecute(ctx.me.id, ctx.from!.id, ctx.chat.id)) ? "Send text to run a task. Send one document up to 10 MiB with instructions, or send it alone to save it. Send one photo up to 10 MiB to analyze it, with optional instructions. Reply to a saved document or photo to use it. Ask me to return a file in this chat. Tasks are processed one at a time." : "I cannot run tasks yet."}${createSchedule}`,
+      `${config.agent.name}: your user is authorized. Use /plan to plan and /build to execute; either command can include a task. The mode is shared across chats. Use /status to check the status, /schedules to list scheduled tasks, and /stop to cancel the running task. ${execute && (!access || access.canExecute(ctx.me.id, ctx.from!.id, ctx.chat.id)) ? "Send text to run a task. Send one document up to 10 MiB with instructions, or send it alone to save it. Send one photo up to 10 MiB to analyze it, with optional instructions. Reply to a saved document or photo to use it. Ask me to return a file in this chat. Tasks are processed one at a time." : "I cannot run tasks yet."}${createSchedule}`,
     );
   });
   bot.command("schedules", async (ctx) => {
@@ -309,6 +309,12 @@ export function createBot(
 Open and inspect the supplied image to answer the owner's request. If you cannot read it, explain that limitation.`
         : "Open and inspect the supplied image. Interpret it using the conversation context and respond in the owner's language. If you cannot read it, explain that limitation.";
     }
+    const addressedMode = /^\/(?:plan|build)@(\w+)(?:\s|$)/.exec(prompt.trim());
+    if (
+      addressedMode &&
+      addressedMode[1]!.toLowerCase() !== ctx.me.username.toLowerCase()
+    )
+      return;
     const replied = message.reply_to_message;
     const replyDocument =
       replied?.document || replied?.photo ? replied.message_id : undefined;
@@ -318,7 +324,11 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
       );
       return;
     }
-    if (!document && prompt.startsWith("/")) {
+    if (
+      !document &&
+      prompt.startsWith("/") &&
+      !/^\/(plan|build)(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(prompt)
+    ) {
       await ctx.reply("Command not available. Use /help to see the options.");
       return;
     }
@@ -348,6 +358,7 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
       );
       return;
     }
+    let confirmation: string | undefined;
     let ahead: number;
     let duplicate: boolean | undefined;
     try {
@@ -356,7 +367,7 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
         await ctx.reply(incomplete);
         return;
       }
-      ({ ahead, duplicate } = execute(
+      ({ ahead, duplicate, confirmation } = execute(
         ctx.me.id,
         ctx.chat.id,
         prompt,
@@ -385,6 +396,10 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
     }
     // Telegram redelivered an update that was already saved: nothing new to do.
     if (duplicate) return;
+    if (confirmation) {
+      await ctx.reply(confirmation);
+      return;
+    }
     if (ahead > 0)
       await ctx.reply(
         `Queued: ${ahead} earlier task${ahead === 1 ? "" : "s"} will finish first.`,
