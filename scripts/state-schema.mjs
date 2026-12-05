@@ -34,6 +34,10 @@ export const webChatSchema = readFileSync(
   new URL("./state-schema/web-chat.sql", import.meta.url),
   "utf8",
 );
+export const webChatFilesSchema = readFileSync(
+  new URL("./state-schema/web-chat-files.sql", import.meta.url),
+  "utf8",
+);
 const serverProcessV6 = readFileSync(
   new URL("./state-schema/server-process-v6.sql", import.meta.url),
   "utf8",
@@ -69,7 +73,7 @@ const mcpPublicEnvironment = readFileSync(
 );
 const definitions = {
   "server-process": {
-    version: 14,
+    version: 15,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -89,6 +93,7 @@ const definitions = {
         serverProcessV13,
         serverProcessV14,
         webChatSchema,
+        webChatFilesSchema,
       ].join("\n");
     },
     migrations: {
@@ -133,6 +138,9 @@ const definitions = {
       },
       14(db) {
         migrateReferencedTable(db, serverProcessV14 + webChatSchema);
+      },
+      15(db) {
+        db.exec(webChatFilesSchema);
       },
     },
   },

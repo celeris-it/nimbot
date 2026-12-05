@@ -50,6 +50,7 @@ export function createAgentTaskServices(
             : {}),
         });
         loaded.set(id, service);
+        void service.recoverWebFiles()?.catch(() => {});
         return service;
       });
     services.set(id, pending);

@@ -1,4 +1,19 @@
 export const spanish = {
+  "Could not use these attachments. Select the files again and retry.":
+    "No se pudieron usar estos adjuntos. Selecciona los archivos de nuevo y reintenta.",
+  "Files must be 10 MiB or smaller.":
+    "Los archivos deben tener un tamaño máximo de 10 MiB.",
+  "The attachment is unavailable.": "El adjunto no está disponible.",
+  "Select up to 5 files, 10 MiB each and 25 MiB total.":
+    "Selecciona hasta 5 archivos, de hasta 10 MiB cada uno y 25 MiB en total.",
+  "Uploading file {0} of {1}…": "Cargando archivo {0} de {1}…",
+  "Attachments (optional)": "Adjuntos (opcional)",
+  "Up to 5 files · 10 MiB each · 25 MiB total":
+    "Hasta 5 archivos · 10 MiB cada uno · 25 MiB en total",
+  "Selected files": "Archivos seleccionados",
+  "Remove {0}": "Quitar {0}",
+  "Some files are still being transferred. The text response is saved.":
+    "Aún se están transfiriendo algunos archivos. La respuesta de texto está guardada.",
   Approve: "Aprobar",
   "Chat with agents": "Chatear con agentes",
   "Close chat": "Cerrar chat",

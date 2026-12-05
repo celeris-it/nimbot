@@ -335,7 +335,8 @@ for (const popover of [true, false]) {
     const chat = page.getByRole("dialog", { name: "Chat with agents" });
     const input = chat.getByLabel("Message", { exact: true });
     await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
-    await input.fill("Keep this draft");
+    const draft = `Keep this draft (${popover ? "popover" : "fallback"})`;
+    await input.fill(draft);
     const original = (await chat.boundingBox())!;
     const backdropDisplay = () =>
       chat.evaluate((node) => getComputedStyle(node, "::backdrop").display);
@@ -348,7 +349,7 @@ for (const popover of [true, false]) {
       .click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(chat).toBeVisible();
-    await expect(input).toHaveValue("Keep this draft");
+    await expect(input).toHaveValue(draft);
     await chat.getByRole("button", { name: "Expand chat" }).click();
     await expect
       .poll(() => chat.evaluate((node) => node.matches(":modal")))
@@ -357,7 +358,7 @@ for (const popover of [true, false]) {
     const enlarged = (await chat.boundingBox())!;
     expect(enlarged.width).toBeGreaterThan(original.width);
     expect(enlarged.x).toBeCloseTo((1440 - enlarged.width) / 2);
-    await expect(input).toHaveValue("Keep this draft");
+    await expect(input).toHaveValue(draft);
     await expect(chat.getByLabel("Agent", { exact: true })).toHaveValue(
       "chat-test",
     );
@@ -386,16 +387,16 @@ for (const popover of [true, false]) {
       .poll(() => chat.evaluate((node) => node.matches(":modal")))
       .toBe(false);
     expect((await chat.boundingBox())!.width).toBeCloseTo(original.width);
-    await expect(input).toHaveValue("Keep this draft");
+    await expect(input).toHaveValue(draft);
     await expect.poll(backdropDisplay).toBe("none");
     await navigation.getByRole("link", { name: "Agents", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(chat).toBeVisible();
-    await expect(input).toHaveValue("Keep this draft");
+    await expect(input).toHaveValue(draft);
     await chat.getByRole("button", { name: "Expand chat" }).click();
     await input.press("Enter");
     await expect(
-      chat.getByText("Reply: Keep this draft", { exact: true }),
+      chat.getByText(`Reply: ${draft}`, { exact: true }),
     ).toBeVisible();
     await input.fill("Saved after Escape");
     await input.press("Escape");
@@ -636,3 +637,113 @@ for (const theme of ["light", "dark"]) {
     await page.screenshot({ path: `/tmp/nimbot-chat-${theme}.png` });
   });
 }
+
+test("sends multiple files without text, preserves drafts and downloads attachments on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await login(page);
+  await page.getByRole("button", { name: "Chat with agents" }).click();
+  const chat = page.getByRole("dialog", { name: "Chat with agents" });
+  await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
+  const input = chat.getByLabel("Attachments (optional)");
+  await input.setInputFiles([
+    { name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("first") },
+    {
+      name: "remove.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("remove"),
+    },
+    {
+      name: "second.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("second"),
+    },
+  ]);
+  await chat.getByRole("button", { name: "Remove remove.txt" }).click();
+  await expect(
+    chat.getByRole("list", { name: "Selected files" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  await chat.getByLabel("Agent", { exact: true }).selectOption("dev");
+  await expect(chat.getByRole("list", { name: "Selected files" })).toHaveCount(
+    0,
+  );
+  await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
+  await chat.getByRole("button", { name: "Expand chat" }).click();
+  await expect(
+    chat.getByRole("list", { name: "Selected files" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  const sends: unknown[] = [];
+  let uploads = 0;
+  await page.route("**/api/agents/chat-test/chat/files", async (route) => {
+    uploads++;
+    await route.continue();
+  });
+  await page.route("**/api/agents/chat-test/chat", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    sends.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    if (sends.length === 1) await route.abort("failed");
+    else await route.fulfill({ response });
+  });
+  await chat.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(
+    chat.getByRole("button", { name: "Retry sending" }),
+  ).toBeVisible();
+  await expect(
+    chat.getByRole("list", { name: "Selected files" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  await chat.getByRole("button", { name: "Retry sending" }).click();
+  await expect(chat.getByRole("list", { name: "Selected files" })).toHaveCount(
+    0,
+  );
+  expect(sends[1]).toEqual(sends[0]);
+  expect(uploads).toBe(2);
+  const link = chat.getByRole("link", { name: /first.txt.*Download/ }).last();
+  await expect(link).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await link.click();
+  expect((await downloaded).suggestedFilename()).toBe("first.txt");
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+    ).toBe(false);
+    expect(
+      await chat.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    ).toBe(false);
+  }
+  await page.screenshot({ path: "/tmp/nimbot-chat-attachments.png" });
+});
+
+test("explains file limits and allows removing a selected file with the keyboard", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("button", { name: "Chat with agents" }).click();
+  const chat = page.getByRole("dialog", { name: "Chat with agents" });
+  const input = chat.getByLabel("Attachments (optional)");
+  await input.setInputFiles(
+    Array.from({ length: 6 }, (_, i) => ({
+      name: `${i}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from("x"),
+    })),
+  );
+  await expect(chat.getByRole("alert")).toContainText("Select up to 5 files");
+  await input.setInputFiles({
+    name: "keep.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("x"),
+  });
+  const remove = chat.getByRole("button", { name: "Remove keep.txt" });
+  await remove.focus();
+  await remove.press("Enter");
+  await expect(chat.getByRole("list", { name: "Selected files" })).toHaveCount(
+    0,
+  );
+});

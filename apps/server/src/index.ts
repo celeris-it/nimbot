@@ -1,3 +1,4 @@
+import { createWebChatFiles } from "./chat/web-chat-files.js";
 import { createWebChat } from "./chat/web-chat.js";
 import { openSkills } from "./skills/skills.js";
 import { createMcpSessions } from "./mcp/mcp-sessions.js";
@@ -198,6 +199,8 @@ async function openRuntime(
     });
     throw error;
   }
+  const webChatFiles = createWebChatFiles(taskStore, stateDir);
+  const fileRecoveryBefore = Date.now();
   let storesClosed = false;
   const closeStores = () => {
     if (storesClosed) return;
@@ -397,6 +400,7 @@ async function openRuntime(
             () => registry.taskInstructions(id),
           ),
           attachments: createTelegramAttachments(host),
+          webFiles: webChatFiles.forHost(id, host),
           decide: createHostApprovals(host),
           access: agentAccess(id),
           discord: {
@@ -765,6 +769,16 @@ async function openRuntime(
     const refreshQueues = () => {
       if (stopping) return;
       track(taskServices.wake(usageStore.queuedAgents()).catch(() => {}));
+      track(webChatFiles.cleanup().catch(() => {}));
+      for (const id of taskStore.pendingWebExportAgents()) {
+        if (registry.get(id) && runtimeReady(id))
+          track(
+            taskServices
+              .get(id)
+              .then((service) => service.recoverWebFiles())
+              .catch(() => {}),
+          );
+      }
       if (recoveringUsage) return;
       recoveringUsage = true;
       track(
@@ -808,6 +822,11 @@ async function openRuntime(
     const start = () =>
       (started ??= (async () => {
         if (stopping) throw new Error("Runtime is closing.");
+        await webChatFiles.cleanup();
+        for (const id of registry.listIds())
+          await webChatFiles
+            .cleanupPartials(id, fileRecoveryBefore)
+            .catch(() => {});
         await localRuntime.reconcile();
         const restored = await processAgents.restore();
         for (const result of restored)

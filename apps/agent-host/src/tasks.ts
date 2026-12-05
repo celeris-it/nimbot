@@ -52,6 +52,7 @@ export function createTaskRunner(
       tools?: TaskToolAccess,
       sessionMode?: "fresh",
       model?: ModelSelection,
+      attachmentMode?: "multiple",
     ): Promise<string | undefined> {
       if (identity !== undefined && !isTaskIdentity(identity))
         throw new Error("Invalid task identity");
@@ -59,6 +60,11 @@ export function createTaskRunner(
         throw new Error("Invalid task tool access");
       if (sessionMode !== undefined && (sessionMode !== "fresh" || !identity))
         throw new Error("Invalid session mode");
+      if (
+        attachmentMode !== undefined &&
+        (attachmentMode !== "multiple" || !identity || !tools)
+      )
+        throw new Error("Invalid attachment mode");
       if (model && !identity) throw new Error("Invalid task model");
       model = model === undefined ? undefined : modelSelection.parse(model);
       // Copy before the first await: caller mutation cannot change the running turn.
@@ -196,6 +202,7 @@ export function createTaskRunner(
                       recordUsage: (usage) => store.recordUsage(id, usage),
                     }
                   : {}),
+                ...(attachmentMode ? { attachmentMode } : {}),
                 ...(executionIdentity
                   ? { identity: { ...executionIdentity } }
                   : {}),

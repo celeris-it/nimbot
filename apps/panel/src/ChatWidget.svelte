@@ -32,7 +32,18 @@
   let selected = $state("");
   const selectedAgent = $derived(agents.find((agent) => agent.id === selected));
   let drafts = $state<Record<string, string>>({});
-  let retries: Record<string, { text: string; requestId: string }> = {};
+  type SelectedFile = {
+    key: string;
+    file: File;
+    uploaded?: { id: string; name: string; size: number };
+  };
+  let attachments = $state<Record<string, SelectedFile[]>>({});
+  let uploadStatus = $state("");
+  let selectionError = $state("");
+  let retries: Record<
+    string,
+    { text: string; requestId: string; files: string[] }
+  > = {};
   let exchanges = $state<ChatExchange[]>([]);
   let approvals = $state<ChatPage["approvals"]>([]);
   let before = $state<string | null>(null);
@@ -138,6 +149,7 @@
       approvals = [];
       error = undefined;
       sendError = undefined;
+      selectionError = "";
       before = null;
       available = false;
     }
@@ -211,24 +223,99 @@
       }
     }
   }
+  function selectFiles(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    const current = attachments[selected] ?? [];
+    input.value = "";
+    if (
+      current.length + files.length > 5 ||
+      files.some((file) => file.size > 10 * 1024 * 1024) ||
+      [...current.map((item) => item.file), ...files].reduce(
+        (n, file) => n + file.size,
+        0,
+      ) >
+        25 * 1024 * 1024
+    ) {
+      selectionError = $messages(
+        "Select up to 5 files, 10 MiB each and 25 MiB total.",
+      );
+      return;
+    }
+    selectionError = "";
+    sendError = undefined;
+    attachments[selected] = [
+      ...current,
+      ...files.map((file) => ({ key: crypto.randomUUID(), file })),
+    ];
+  }
+  function removeFile(key: string) {
+    attachments[selected] = (attachments[selected] ?? []).filter(
+      (item) => item.key !== key,
+    );
+    selectionError = "";
+    sendError = undefined;
+  }
+  function fileSize(bytes: number) {
+    if (bytes < 1024)
+      return new Intl.NumberFormat($formattingLocale).format(bytes) + " B";
+    return (
+      new Intl.NumberFormat($formattingLocale, {
+        maximumFractionDigits: 1,
+      }).format(bytes / 1024) + " KiB"
+    );
+  }
   async function send() {
     const id = selected;
     const text = drafts[id] ?? "";
-    if (!text.trim() || sending || !available) return;
-    const retry =
-      retries[id]?.text === text
-        ? retries[id]!
-        : { text, requestId: crypto.randomUUID() };
-    retries[id] = retry;
+    const files = attachments[id] ?? [];
+    if ((!text.trim() && !files.length) || sending || !available) return;
     sending = true;
     error = undefined;
     sendError = undefined;
+    selectionError = "";
     try {
+      for (const [index, item] of files.entries()) {
+        if (item.uploaded) continue;
+        uploadStatus = $messages(
+          "Uploading file {0} of {1}…",
+          index + 1,
+          files.length,
+        );
+        const uploaded = await request<{
+          id: string;
+          name: string;
+          size: number;
+        }>(`/api/agents/${encodeURIComponent(id)}/chat/files`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-Attachment-Name": encodeURIComponent(item.file.name),
+          },
+          body: item.file,
+        });
+        const selectedFile = attachments[id]?.find(
+          (file) => file.key === item.key,
+        );
+        if (selectedFile) selectedFile.uploaded = uploaded;
+        item.uploaded = uploaded;
+      }
+      uploadStatus = "";
+      const fileIds = files.map((item) => item.uploaded!.id);
+      const retry =
+        retries[id]?.text === text &&
+        JSON.stringify(retries[id]?.files) === JSON.stringify(fileIds)
+          ? retries[id]!
+          : { text, files: fileIds, requestId: crypto.randomUUID() };
+      retries[id] = retry;
       await post(
         `/api/agents/${encodeURIComponent(id)}/chat`,
         JSON.stringify(retry),
       );
       if (drafts[id] === text) drafts[id] = "";
+      attachments[id] = (attachments[id] ?? []).filter(
+        (item) => !files.some((sent) => sent.key === item.key),
+      );
       delete retries[id];
       if (id === selected) {
         announcement = $messages("Message queued.");
@@ -237,7 +324,12 @@
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onExpired();
       else if (id === selected) sendError = cause;
+      // A removed/expired staged upload requires fresh uploads on the next attempt.
+      if (cause instanceof ApiError && cause.code === "chat_files_invalid") {
+        for (const file of attachments[id] ?? []) file.uploaded = undefined;
+      }
     } finally {
+      uploadStatus = "";
       sending = false;
     }
   }
@@ -485,7 +577,18 @@
               <div
                 class="chat-bubble chat-bubble-primary max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
               >
-                {item.prompt}{#if item.attachment}<span class="block"
+                {item.prompt}
+                {#each (item.files ?? []).filter((file) => file.direction === "input") as file (file.id)}
+                  <a
+                    class="block underline [overflow-wrap:anywhere]"
+                    href={file.url}
+                    download
+                    >{file.name} · {fileSize(file.size)} · {$messages(
+                      "Download",
+                    )}</a
+                  >
+                {/each}
+                {#if item.attachment}<span class="block"
                     >{$messages("[Attachment]")}</span
                   >{/if}
               </div>
@@ -511,6 +614,21 @@
                   "Saved response is unavailable.",
                 )}{:else}{statuses[item.status]}{/if}
             </div>
+            {#each (item.files ?? []).filter((file) => file.direction === "output") as file (file.id)}
+              <a
+                class="mb-1 block max-w-full underline [overflow-wrap:anywhere]"
+                href={file.url}
+                download
+                >{file.name} · {fileSize(file.size)} · {$messages(
+                  "Download",
+                )}</a
+              >
+            {/each}
+            {#if item.filesPending}<p class="text-sm" role="status">
+                {$messages(
+                  "Some files are still being transferred. The text response is saved.",
+                )}
+              </p>{/if}
             {#if item.finishedAt}<div class="chat-footer">
                 {timestamp(item.finishedAt)}{#if item.response?.partial}
                   · {$messages("Partial response")}{/if}
@@ -593,6 +711,55 @@
         >
           {$messages("Start the agent to send messages.")}
         </p>{/if}
+      <label for="chat-files" class="mb-1 block text-sm"
+        >{$messages("Attachments (optional)")}</label
+      >
+      <input
+        id="chat-files"
+        name="files"
+        type="file"
+        multiple
+        class="file-input file-input-sm mb-2 w-full"
+        disabled={!selected || sending}
+        onchange={selectFiles}
+        aria-describedby={selectionError
+          ? "chat-files-hint chat-files-status chat-files-error"
+          : "chat-files-hint chat-files-status"}
+        aria-invalid={!!selectionError}
+      />
+      <p id="chat-files-hint" class="mb-2 text-xs">
+        {$messages("Up to 5 files · 10 MiB each · 25 MiB total")}
+      </p>
+      {#if selectionError}<p
+          id="chat-files-error"
+          role="alert"
+          class="mb-2 text-sm"
+        >
+          {selectionError}
+        </p>{/if}
+      {#if (attachments[selected] ?? []).length}
+        <ul
+          class="mb-2 max-h-28 space-y-1 overflow-y-auto"
+          aria-label={$messages("Selected files")}
+        >
+          {#each attachments[selected] ?? [] as item (item.key)}
+            <li class="flex items-center gap-2 text-sm">
+              <span class="min-w-0 flex-1 [overflow-wrap:anywhere]"
+                >{item.file.name} · {fileSize(item.file.size)}</span
+              >
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                disabled={sending}
+                aria-label={$messages("Remove {0}", item.file.name)}
+                onclick={() => removeFile(item.key)}
+                >{$messages("Remove")}</button
+              >
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <p id="chat-files-status" class="text-sm" role="status">{uploadStatus}</p>
       <label for="chat-message" class="mb-1 block text-sm"
         >{$messages("Message")}</label
       >
@@ -624,7 +791,10 @@
           type="submit"
           class="btn"
           aria-label={$messages("Send message")}
-          disabled={sending || !available || !drafts[selected]?.trim()}
+          disabled={sending ||
+            !available ||
+            (!drafts[selected]?.trim() &&
+              !(attachments[selected] ?? []).length)}
           >{#if sending}<span
               class="loading loading-spinner loading-sm"
               aria-hidden="true"

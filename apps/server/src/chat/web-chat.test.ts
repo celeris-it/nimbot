@@ -499,3 +499,128 @@ it("paginates web schedule and webhook results with direct messages and keeps th
   expect(older.nextCursor).toBeNull();
   expect(chat.list("b").exchanges).toEqual([]);
 });
+
+it("authenticates file uploads and downloads, scopes files to agents and accepts files without text", async () => {
+  const { dir, store } = fixture();
+  let available = true;
+  const services = createAgentTaskServices(async (id) => ({
+    agentId: id,
+    ownerId: () => 0,
+    store,
+    webAvailable: () => available,
+    run: async () => "done",
+  }));
+  cleanup.push(() => services.close());
+  const chat = createWebChat(store, dir, services, () => available);
+  const config = readPanelConfig({
+    PANEL_PASSWORD_HASH: await hashPassword("test-password"),
+  });
+  const app = createPanel(config, {
+    chat,
+    getAgentSetup: (id) =>
+      ["a", "b"].includes(id)
+        ? { name: id, botUsername: null, provisioning: "ready" }
+        : undefined,
+  });
+  const base = "/api/agents/a/chat";
+  expect(
+    (
+      await app.request(`${base}/files`, {
+        method: "POST",
+        headers: { Origin: config.origin },
+        body: "file",
+      })
+    ).status,
+  ).toBe(401);
+  const login = await app.request("/api/login", {
+    method: "POST",
+    headers: {
+      Origin: config.origin,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: "password=test-password",
+  });
+  const cookie = login.headers.get("Set-Cookie")!.split(";")[0]!;
+  const headers = {
+    Cookie: cookie,
+    Origin: config.origin,
+    "X-Attachment-Name": encodeURIComponent("../report.html"),
+  };
+  expect(
+    (
+      await app.request(`${base}/files`, {
+        method: "POST",
+        headers: { ...headers, Origin: "https://wrong.test" },
+        body: "file",
+      })
+    ).status,
+  ).toBe(403);
+  const upload = await app.request(`${base}/files`, {
+    method: "POST",
+    headers,
+    body: "<html>report</html>",
+  });
+  expect(upload.status).toBe(201);
+  const file = (await upload.json()) as { id: string; name: string };
+  expect(file.name).toBe("report.html");
+  const url = `${base}/files/${file.id}`;
+  expect((await app.request(url)).status).toBe(401);
+  expect((await app.request(url, { headers })).status).toBe(404);
+  const send = (agent: string, files: string[]) =>
+    app.request(`/api/agents/${agent}/chat`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "", requestId: randomUUID(), files }),
+    });
+  expect((await send("b", [file.id])).status).toBe(400);
+  expect((await send("a", [file.id])).status).toBe(202);
+  await (await services.get("a")).idle();
+  available = false;
+  const download = await app.request(url, { headers });
+  expect(download.status).toBe(200);
+  expect(download.headers.get("Content-Type")).toBe("application/octet-stream");
+  expect(download.headers.get("Content-Disposition")).toBe(
+    'attachment; filename="report.html"',
+  );
+  expect(download.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(await download.text()).toBe("<html>report</html>");
+  expect(
+    (await app.request(`/api/agents/b/chat/files/${file.id}`, { headers }))
+      .status,
+  ).toBe(404);
+  expect(chat.list("a").exchanges.at(-1)?.files).toMatchObject([
+    { name: "report.html", direction: "input" },
+  ]);
+  expect(
+    (
+      await app.request(`${base}/files`, {
+        method: "POST",
+        headers,
+        body: "file",
+      })
+    ).status,
+  ).toBe(503);
+  available = true;
+  const empty = await app.request(`${base}/files`, {
+    method: "POST",
+    headers: { ...headers, "Content-Length": "0" },
+  });
+  expect(empty.status).toBe(201);
+  expect(await empty.json()).toMatchObject({ size: 0 });
+  const large = await app.request(`${base}/files`, {
+    method: "POST",
+    headers,
+    body: new Uint8Array(10 * 1024 * 1024 + 1),
+  });
+  expect(large.status).toBe(413);
+  // The streaming upload route bypasses the normal 64 KiB JSON limit.
+  expect(
+    (
+      await app.request(`${base}/files`, {
+        method: "POST",
+        headers,
+        body: new Uint8Array(128 * 1024),
+      })
+    ).status,
+  ).toBe(201);
+});

@@ -2,6 +2,7 @@ import type { McpToolDiagnostic } from "../mcp/mcp-diagnostics.js";
 import {
   taskExecutionSchema,
   webChatSchema,
+  webChatFilesSchema,
 } from "../../../../scripts/state-schema.mjs";
 import type {
   DeliveryOutcome,
@@ -58,6 +59,16 @@ export interface DiscordQueuedTask extends DiscordDestination {
   scheduleId?: string;
   scheduleName?: string;
   scheduledFor?: number;
+}
+export interface ChatFile {
+  id: string;
+  agentId: string;
+  taskId: string | null;
+  direction: "input" | "output";
+  name: string;
+  size: number;
+  ordinal: number;
+  createdAt: number;
 }
 export interface WebQueuedTask {
   id: string;
@@ -304,6 +315,7 @@ export function openTaskStore(path: string) {
     )`);
     db.exec(taskExecutionSchema);
     db.exec(webChatSchema);
+    db.exec(webChatFilesSchema);
     db.exec(
       "CREATE INDEX IF NOT EXISTS tasks_agent_queue ON tasks (agent_id, status, seq)",
     );
@@ -898,9 +910,14 @@ export function openTaskStore(path: string) {
     },
     /** Rechecks the grant and source origin in the same transaction as parent completion and child admission. */
     finishWithDelegations,
-    enqueueWeb(agentId: string, prompt: string, requestId: string) {
+    enqueueWeb(
+      agentId: string,
+      prompt: string,
+      requestId: string,
+      fileIds: readonly string[] = [],
+    ) {
       if (
-        !prompt.trim() ||
+        (!prompt.trim() && !fileIds.length) ||
         prompt.length > 16_000 ||
         !/^[a-f0-9-]{36}$/i.test(requestId)
       )
@@ -912,8 +929,41 @@ export function openTaskStore(path: string) {
             "SELECT id, prompt FROM tasks WHERE agent_id = ? AND platform = 'web' AND web_request_id = ?",
           )
           .get(agentId, requestId);
-        if (existing && existing.prompt !== prompt)
+        const previous = existing
+          ? db
+              .prepare(
+                "SELECT id FROM web_chat_files WHERE task_id = ? AND direction = 'input' ORDER BY ordinal",
+              )
+              .all(String(existing.id))
+              .map((row) => String(row.id))
+          : [];
+        if (
+          existing &&
+          (existing.prompt !== prompt ||
+            JSON.stringify(previous) !== JSON.stringify(fileIds))
+        )
           throw new Error("Web message request conflict");
+        if (fileIds.length > 5 || new Set(fileIds).size !== fileIds.length)
+          throw new Error("Invalid chat attachments");
+        const files = fileIds.map((fileId) => {
+          const row = db
+            .prepare(
+              "SELECT * FROM web_chat_files WHERE id = ? AND agent_id = ? AND direction = 'input'",
+            )
+            .get(fileId, agentId);
+          if (
+            !row ||
+            (existing ? row.task_id !== existing.id : row.task_id !== null) ||
+            (!existing && Number(row.created_at) < Date.now() - 86_400_000)
+          )
+            throw new Error("Invalid chat attachments");
+          return row;
+        });
+        if (
+          files.reduce((sum, file) => sum + Number(file.size), 0) >
+          25 * 1024 * 1024
+        )
+          throw new Error("Invalid chat attachments");
         const ahead = Number(
           db
             .prepare(
@@ -926,8 +976,135 @@ export function openTaskStore(path: string) {
           db.prepare(
             "INSERT INTO tasks (id, agent_id, platform, web_request_id, prompt, status, created_at, updated_at) VALUES (?, ?, 'web', ?, ?, 'queued', ?, ?)",
           ).run(id, agentId, requestId, prompt, Date.now(), Date.now());
+        if (!existing)
+          files.forEach((file, ordinal) =>
+            db
+              .prepare(
+                "UPDATE web_chat_files SET task_id = ?, ordinal = ? WHERE id = ?",
+              )
+              .run(id, ordinal, String(file.id)),
+          );
         db.exec("COMMIT");
         return { id, ahead, duplicate: !!existing };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    addChatFile(file: {
+      id: string;
+      agentId: string;
+      taskId?: string;
+      direction: "input" | "output";
+      name: string;
+      size: number;
+      ordinal?: number;
+    }) {
+      db.prepare(
+        "INSERT INTO web_chat_files (id, agent_id, task_id, direction, name, size, ordinal, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(
+        file.id,
+        file.agentId,
+        file.taskId ?? null,
+        file.direction,
+        file.name,
+        file.size,
+        file.ordinal ?? 0,
+        Date.now(),
+      );
+    },
+    commitChatOutputs(
+      files: {
+        id: string;
+        agentId: string;
+        taskId: string;
+        name: string;
+        size: number;
+      }[],
+    ) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        files.forEach((file, ordinal) =>
+          db
+            .prepare(
+              "INSERT INTO web_chat_files (id, agent_id, task_id, direction, name, size, ordinal, created_at) VALUES (?, ?, ?, 'output', ?, ?, ?, ?)",
+            )
+            .run(
+              file.id,
+              file.agentId,
+              file.taskId,
+              file.name,
+              file.size,
+              ordinal,
+              Date.now(),
+            ),
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    chatFiles(agentId: string, taskId?: string): ChatFile[] {
+      return db
+        .prepare(
+          `SELECT id, agent_id AS agentId, task_id AS taskId, direction, name, size, ordinal, created_at AS createdAt FROM web_chat_files WHERE agent_id = ? ${taskId === undefined ? "" : "AND task_id = ?"} ORDER BY ordinal`,
+        )
+        .all(
+          agentId,
+          ...(taskId === undefined ? [] : [taskId]),
+        ) as unknown as ChatFile[];
+    },
+    getChatFile(agentId: string, id: string): ChatFile | undefined {
+      return db
+        .prepare(
+          "SELECT id, agent_id AS agentId, task_id AS taskId, direction, name, size, ordinal, created_at AS createdAt FROM web_chat_files WHERE agent_id = ? AND id = ?",
+        )
+        .get(agentId, id) as unknown as ChatFile | undefined;
+    },
+    expiredChatFiles(before: number): ChatFile[] {
+      return db
+        .prepare(
+          "SELECT id, agent_id AS agentId, task_id AS taskId, direction, name, size, ordinal, created_at AS createdAt FROM web_chat_files WHERE task_id IS NULL AND created_at < ?",
+        )
+        .all(before) as unknown as ChatFile[];
+    },
+    removeChatUpload(id: string) {
+      db.prepare(
+        "DELETE FROM web_chat_files WHERE id = ? AND task_id IS NULL",
+      ).run(id);
+    },
+    expectWebExports(taskId: string) {
+      db.prepare(
+        "INSERT OR IGNORE INTO web_chat_exports (task_id) VALUES (?)",
+      ).run(taskId);
+    },
+    pendingWebExports(agentId: string): string[] {
+      return db
+        .prepare(
+          "SELECT e.task_id FROM web_chat_exports e JOIN tasks t ON t.id = e.task_id WHERE t.agent_id = ? AND t.status = 'completed' AND e.acknowledged = 0",
+        )
+        .all(agentId)
+        .map((row) => String(row.task_id));
+    },
+    pendingWebExportAgents(): string[] {
+      return db
+        .prepare(
+          "SELECT DISTINCT t.agent_id FROM web_chat_exports e JOIN tasks t ON t.id = e.task_id WHERE t.status = 'completed' AND e.acknowledged = 0",
+        )
+        .all()
+        .map((row) => String(row.agent_id));
+    },
+    acknowledgeWebExports(taskId: string) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare(
+          "UPDATE web_chat_exports SET acknowledged = 1 WHERE task_id = ?",
+        ).run(taskId);
+        db.prepare(
+          "UPDATE task_execution_details SET delivery = 'delivered' WHERE task_id = ? AND EXISTS (SELECT 1 FROM web_chat_exports WHERE task_id = ? AND acknowledged = 1)",
+        ).run(taskId, taskId);
+        db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
@@ -1777,9 +1954,18 @@ export function createRoutedTaskQueue(
   });
   return {
     ...queue,
-    submitWeb(prompt: string, requestId: string) {
+    submitWeb(
+      prompt: string,
+      requestId: string,
+      fileIds: readonly string[] = [],
+    ) {
       if (!config.store.enqueueWeb) throw new Error("Web chat unavailable");
-      const saved = config.store.enqueueWeb(config.agentId, prompt, requestId);
+      const saved = config.store.enqueueWeb(
+        config.agentId,
+        prompt,
+        requestId,
+        fileIds,
+      );
       queue.kick();
       return saved;
     },

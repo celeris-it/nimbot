@@ -8,6 +8,7 @@ import type {
 /** Runtime identity and optional tool access stay separate from the model's prompt. */
 export interface EngineTaskContext {
   hostTaskId: string;
+  attachmentMode?: "multiple";
   identity?: TaskIdentity;
   tools?: TaskToolAccess;
   /** A separate conversation that must never read or replace the saved owner session. */

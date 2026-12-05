@@ -16,7 +16,7 @@ export interface ToolInvocation {
   context: Required<
     Pick<EngineTaskContext, "hostTaskId" | "identity" | "tools">
   > &
-    Pick<EngineTaskContext, "requestTool">;
+    Pick<EngineTaskContext, "requestTool" | "attachmentMode">;
   invocationId: string;
   signal: AbortSignal;
 }
@@ -66,6 +66,9 @@ export async function createToolBridge(
     hostTaskId: context.hostTaskId,
     identity: { ...context.identity },
     tools: structuredClone(context.tools),
+    ...(context.attachmentMode
+      ? { attachmentMode: context.attachmentMode }
+      : {}),
     ...(context.requestTool ? { requestTool: context.requestTool } : {}),
   };
   const tools = new Map<string, BridgeTool>();

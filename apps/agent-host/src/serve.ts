@@ -36,7 +36,7 @@ try {
   prepareStateSchema(memoryPath, "memory");
   const store = await openTaskStore(pathToFileURL(tasksPath).href);
   const memory = openMemoryStore(memoryPath);
-  const attachments = createAttachments(config.workspace);
+  const attachments = createAttachments(config.workspace, stateDir);
   const openCode = createOpenCodeReadApi(config.workspace);
   const usage = createOpenCodeUsage(openCode.request);
   for (const { id, baseline } of await store.unfinishedUsage())

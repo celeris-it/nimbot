@@ -1,3 +1,4 @@
+import { createWebChatFiles } from "./web-chat-files.js";
 import type { WebApproval } from "../approvals/web-approvals.js";
 import type { createAgentTaskServices } from "../tasks/agent-task-services.js";
 import {
@@ -8,6 +9,8 @@ import type { TaskStore } from "../tasks/task-queue.js";
 
 export interface ChatExchange extends ExecutionDetail {
   attachment: boolean;
+  filesPending: boolean;
+  files: ReturnType<ReturnType<typeof createWebChatFiles>["list"]>;
   notices: { id: string; text: string; createdAt: number }[];
 }
 export interface ChatPage {
@@ -25,10 +28,18 @@ export function createWebChat(
   >,
   available: (agentId: string) => boolean,
 ) {
+  const files = createWebChatFiles(store, stateDir);
   const history = createExecutionHistory(store, stateDir);
   return {
     available,
+    files,
     list(agentId: string, before?: number): ChatPage {
+      const pendingExports = new Set(store.pendingWebExports(agentId));
+      if (available(agentId) && pendingExports.size)
+        void services
+          .get(agentId)
+          .then((service) => service.recoverWebFiles())
+          .catch(() => {});
       const page = store.listChatTasks(agentId, before);
       return {
         exchanges: page.ids.flatMap((id) => {
@@ -38,6 +49,8 @@ export function createWebChat(
           return [
             {
               ...detail,
+              files: files.list(agentId, id),
+              filesPending: pendingExports.has(id),
               attachment:
                 !!task &&
                 (("telegramDocument" in task && !!task.telegramDocument) ||
@@ -51,8 +64,13 @@ export function createWebChat(
         available: available(agentId),
       };
     },
-    async submit(agentId: string, text: string, requestId: string) {
-      return (await services.get(agentId)).submitWeb(text, requestId);
+    async submit(
+      agentId: string,
+      text: string,
+      requestId: string,
+      fileIds: readonly string[] = [],
+    ) {
+      return (await services.get(agentId)).submitWeb(text, requestId, fileIds);
     },
     answer: services.answerWebApproval,
   };

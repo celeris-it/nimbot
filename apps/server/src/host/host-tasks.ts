@@ -44,6 +44,7 @@ export interface HostTaskExecution {
   tools?: TaskCapability;
   /** Server-selected isolation for a delegated turn; never inferred from prompt text. */
   sessionMode?: "fresh";
+  attachmentMode?: "multiple";
   admission?: ModelAdmission;
   onUsage?(hostTaskId: string, usage: TaskUsage): void;
   /**
@@ -228,6 +229,9 @@ export function createHostTasks(
           ...(execution ? { execution: execution.identity } : {}),
           ...(execution?.tools ? { tools: execution.tools } : {}),
           ...(execution?.admission ? { admission: execution.admission } : {}),
+          ...(execution?.attachmentMode
+            ? { attachmentMode: execution.attachmentMode }
+            : {}),
           ...(execution?.sessionMode
             ? { sessionMode: execution.sessionMode }
             : {}),

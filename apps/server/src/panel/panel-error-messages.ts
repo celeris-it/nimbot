@@ -1,4 +1,8 @@
 export const panelErrorMessages = {
+  chat_files_invalid:
+    "Could not use these attachments. Select the files again and retry.",
+  chat_file_too_large: "Files must be 10 MiB or smaller.",
+  chat_file_missing: "The attachment is unavailable.",
   skills_invalid:
     "Invalid skill package. Use a portable identifier and a SKILL.md with name and description. Check file paths and avoid links.",
   skills_missing:

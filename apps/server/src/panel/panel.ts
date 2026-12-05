@@ -351,6 +351,8 @@ export function createPanel(
     // Uploads count bytes while streaming to disk. bodyLimit buffers chunked bodies.
     if (
       (c.req.path === "/api/backups/upload" && c.req.method === "POST") ||
+      (c.req.method === "POST" &&
+        /^\/api\/agents\/[^/]+\/chat\/files$/.test(c.req.path)) ||
       (deps.skills &&
         /^\/api\/(?:agents\/[^/]+\/)?skills(?:\/|$)/.test(c.req.path))
     )

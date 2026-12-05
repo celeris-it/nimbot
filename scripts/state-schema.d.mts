@@ -18,3 +18,5 @@ export function prepareStateSchema(
 ): void;
 
 export const webChatSchema: string;
+
+export const webChatFilesSchema: string;

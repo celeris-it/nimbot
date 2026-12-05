@@ -64,6 +64,7 @@ const taskRequest = z
         .optional(),
       tools: z.unknown().optional(),
       sessionMode: z.unknown().optional(),
+      attachmentMode: z.literal("multiple").optional(),
       admission: modelAdmission.optional(),
     },
     { error: PROMPT_ERROR },
@@ -79,6 +80,8 @@ const taskRequest = z
       (request.sessionMode !== "fresh" || !request.execution)
     )
       ctx.addIssue({ code: "custom", message: "Invalid session mode" });
+    if (request.attachmentMode && (!request.execution || !request.tools))
+      ctx.addIssue({ code: "custom", message: "Invalid attachment mode" });
     if (request.admission && !request.execution)
       ctx.addIssue({ code: "custom", message: "Invalid model admission" });
   });
@@ -182,11 +185,53 @@ export function createHostApi(
           new ReadableStream({ start: (controller) => controller.close() }),
         Number(size),
         AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(60_000)]),
+        c.req.header("X-Attachment-Idempotent") === "true",
       );
       return c.body(null, 204);
     } catch {
       return c.json({ error: "Attachment could not be saved" }, 400);
     }
+  });
+  app.get("/tasks/:id/attachments", async (c) => {
+    const id = c.req.param("id");
+    if (
+      !attachments ||
+      !attachmentTaskId.test(id) ||
+      (await runner?.get(id))?.status !== "completed"
+    )
+      return c.notFound();
+    return c.json(await attachments.list(id));
+  });
+  app.get("/tasks/:id/attachments/:name", async (c) => {
+    const id = c.req.param("id");
+    if (
+      !attachments ||
+      !attachmentTaskId.test(id) ||
+      (await runner?.get(id))?.status !== "completed"
+    )
+      return c.notFound();
+    try {
+      const file = await attachments.read(id, c.req.param("name"));
+      return file
+        ? c.body(new Uint8Array(file.bytes), 200, {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": String(file.bytes.length),
+          })
+        : c.notFound();
+    } catch {
+      return c.notFound();
+    }
+  });
+  app.delete("/tasks/:id/attachments", async (c) => {
+    const id = c.req.param("id");
+    if (
+      !attachments ||
+      !attachmentTaskId.test(id) ||
+      (await runner?.get(id))?.status !== "completed"
+    )
+      return c.notFound();
+    await attachments.acknowledge(id);
+    return c.body(null, 204);
   });
   app.post("/tasks/:id/attachment", async (c) => {
     const id = c.req.param("id");
@@ -254,6 +299,7 @@ export function createHostApi(
       tools as TaskToolAccess | undefined,
       sessionMode as "fresh" | undefined,
       admission?.model,
+      parsed.data.attachmentMode,
     );
     return id
       ? c.json({ id, status: "accepted" }, 202)
@@ -321,7 +367,7 @@ export function createHostApi(
         id,
         events,
         ...(events.some((event) => event.status === "completed") &&
-        attachments?.has(id)
+        (await attachments?.has(id))
           ? { attachment: true }
           : {}),
       });
