@@ -27,6 +27,8 @@ export interface ExecutionEntry {
   startedAt: number | null;
   finishedAt: number | null;
   delivery: DeliveryOutcome | "pending" | "unknown" | "not_applicable";
+  /** Model-reported cost; null while running or when the provider reports none. */
+  costUsd: number | null;
 }
 
 export interface ExecutionPage {
@@ -91,13 +93,32 @@ function readHostResponse(
   }
 }
 
-export function createExecutionHistory(store: TaskStore, stateDir: string) {
+export type ExecutionCosts = (taskIds: string[]) => Map<string, number | null>;
+
+export function createExecutionHistory(
+  store: TaskStore,
+  stateDir: string,
+  costs: ExecutionCosts = () => new Map(),
+) {
   return {
-    list: store.listExecutions,
+    list(...args: Parameters<TaskStore["listExecutions"]>): ExecutionPage {
+      const page = store.listExecutions(...args);
+      const known = costs([...page.active, ...page.history].map((e) => e.id));
+      const withCost = (entry: ExecutionEntry) => ({
+        ...entry,
+        costUsd: known.get(entry.id) ?? null,
+      });
+      return {
+        ...page,
+        active: page.active.map(withCost),
+        history: page.history.map(withCost),
+      };
+    },
     detail(agentId: string, taskId: string): ExecutionDetail | undefined {
       const record = store.getExecution(agentId, taskId);
       if (!record) return undefined;
-      const { hostTaskId, responseText, ...detail } = record;
+      const { hostTaskId, responseText, ...rest } = record;
+      const detail = { ...rest, costUsd: costs([taskId]).get(taskId) ?? null };
       const response =
         detail.finishedAt === null
           ? null

@@ -268,6 +268,7 @@ function executionEntry(row: Record<string, unknown>): ExecutionEntry {
       channel === null
         ? "not_applicable"
         : ((row.delivery ?? "unknown") as ExecutionEntry["delivery"]),
+    costUsd: null,
   };
 }
 

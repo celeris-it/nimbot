@@ -647,7 +647,9 @@ async function openRuntime(
           taskServices,
           (id) => !!registry.get(id) && runtimeReady(id),
         ),
-        executions: createExecutionHistory(taskStore, stateDir),
+        executions: createExecutionHistory(taskStore, stateDir, (ids) =>
+          usageStore.costs(ids),
+        ),
         usage: { ...usage, wake: (id) => taskServices.wake([id]) },
         approvals: { rules: approvalRules, history: approvalStore },
         delegations: {

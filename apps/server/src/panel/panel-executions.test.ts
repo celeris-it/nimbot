@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { prepareStateSchema } from "../../../../scripts/state-schema.mjs";
 import { agentProcessDirectories } from "../processes/agent-process-config.js";
+import { openAgentUsage } from "../providers/agent-usage.js";
 import { createExecutionHistory } from "../tasks/execution-history.js";
 import { openTaskStore } from "../tasks/task-queue.js";
 import { hashPassword } from "./panel-auth.js";
@@ -216,6 +217,68 @@ it("shows schedule, webhook, and delegation sources and recovers unsettled deliv
     ]);
   } finally {
     db.close();
+    tasks.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("adds reported task costs to the execution list and detail", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbot-execution-costs-"));
+  const path = join(dir, "server.sqlite");
+  const tasks = openTaskStore(path);
+  const usage = openAgentUsage(path);
+  try {
+    const run = (prompt: string, costUsd: number | null | undefined) => {
+      const id = tasks.enqueue({
+        agentId: "a",
+        botId: 1,
+        chatId: 2,
+        prompt,
+      }).id;
+      expect(tasks.claimNextTask("a")?.id).toBe(id);
+      const hostId = randomUUID();
+      expect(tasks.bindHostTask("a", id, hostId)).toBe(true);
+      if (costUsd !== undefined)
+        usage.record("a", id, hostId, {
+          model: { providerId: "opencode", modelId: "fixture" },
+          state: "reported",
+          tokens: null,
+          costUsd,
+        });
+      tasks.finish(id, "completed");
+      return id;
+    };
+    const paid = run("paid", 0.0125);
+    const free = run("free", 0);
+    const unreported = run("unreported", null);
+    const missing = run("missing", undefined);
+    const queued = tasks.enqueue({
+      agentId: "a",
+      botId: 1,
+      chatId: 2,
+      prompt: "queued",
+    }).id;
+
+    const history = createExecutionHistory(tasks, dir, usage.costs);
+    const page = history.list("a");
+    const costs = Object.fromEntries(
+      [...page.active, ...page.history].map((e) => [e.id, e.costUsd]),
+    );
+    expect(costs).toEqual({
+      [paid]: 0.0125,
+      [free]: 0,
+      [unreported]: null,
+      [missing]: null,
+      [queued]: null,
+    });
+    expect(history.detail("a", paid)?.costUsd).toBe(0.0125);
+    expect(history.detail("a", missing)?.costUsd).toBeNull();
+    expect(usage.costs([])).toEqual(new Map());
+    expect(
+      createExecutionHistory(tasks, dir).list("a").history[0]?.costUsd,
+    ).toBeNull();
+  } finally {
+    usage.close();
     tasks.close();
     rmSync(dir, { recursive: true, force: true });
   }

@@ -529,6 +529,7 @@ export const spanish = {
   "This month (UTC)": "Este mes (UTC)",
   Tokens: "Tokens",
   "Reported cost (USD)": "Costo informado (USD)",
+  "Cost (USD)": "Costo (USD)",
   Tasks: "Tareas",
   "with incomplete usage ·": "con uso incompleto ·",
   "without cost": "sin costo informado",

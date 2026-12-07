@@ -126,6 +126,22 @@ export function openAgentUsage(path: string, now = Date.now) {
         hostTaskId,
       );
     },
+    costs(taskIds: string[]) {
+      const costs = new Map<string, number | null>();
+      if (!taskIds.length) return costs;
+      const rows = db
+        .prepare(
+          `SELECT task_id, cost_usd FROM task_usage
+        WHERE task_id IN (${taskIds.map(() => "?").join(", ")})`,
+        )
+        .all(...taskIds);
+      for (const row of rows)
+        costs.set(
+          String(row.task_id),
+          row.cost_usd === null ? null : Number(row.cost_usd),
+        );
+      return costs;
+    },
     pendingRecovery() {
       // Read-only recovery of recent terminal tasks whose Host event was missed.
       return db

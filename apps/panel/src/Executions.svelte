@@ -78,6 +78,7 @@
     { label: $messages("Execution") },
     { label: $messages("Created") },
     { label: $messages("Duration") },
+    { label: $messages("Cost (USD)"), numeric: true },
     { label: $messages("Chat delivery") },
     { label: $messages("Details") },
   ]);
@@ -87,6 +88,20 @@
       timeStyle: "medium",
     }),
   );
+  const usd = $derived(
+    new Intl.NumberFormat($formattingLocale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    }),
+  );
+  const money = (value: number | null) =>
+    value === null
+      ? "—"
+      : value > 0 && value < 0.000001
+        ? `< ${usd.format(0.000001)}`
+        : usd.format(value);
   let base = $derived(`/agents/${encodeURIComponent(agentId)}/executions`);
 
   function href(cursor: string | null, task: string | null = null) {
@@ -143,6 +158,7 @@
   </td>
   <td>{@render timestamp(entry.createdAt)}</td>
   <td>{duration(entry)}</td>
+  <td data-numeric>{money(entry.costUsd)}</td>
   <td>{entry.finishedAt === null ? "—" : deliveries[entry.delivery]}</td>
   <td>
     <ActionButton
@@ -197,6 +213,10 @@
       <div>
         <dt>{$messages("Duration")}</dt>
         <dd>{duration(detail)}</dd>
+      </div>
+      <div>
+        <dt>{$messages("Cost (USD)")}</dt>
+        <dd>{money(detail.costUsd)}</dd>
       </div>
       {#if detail.failureReason}
         <div class="col-span-full">
