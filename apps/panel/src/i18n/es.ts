@@ -11,7 +11,7 @@ export const spanish = {
   "Select up to 5 files, 10 MiB each and 25 MiB total.":
     "Selecciona hasta 5 archivos, de hasta 10 MiB cada uno y 25 MiB en total.",
   "Uploading file {0} of {1}…": "Cargando archivo {0} de {1}…",
-  "Attachments (optional)": "Adjuntos (opcional)",
+  "Attach files": "Adjuntar archivos",
   "Up to 5 files · 10 MiB each · 25 MiB total":
     "Hasta 5 archivos · 10 MiB cada uno · 25 MiB en total",
   "Selected files": "Archivos seleccionados",

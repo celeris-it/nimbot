@@ -29,6 +29,7 @@
   let trigger: HTMLButtonElement;
   let sizeToggle: HTMLButtonElement;
   let composer: HTMLTextAreaElement;
+  let fileInput: HTMLInputElement;
   let transcript: HTMLDivElement;
   let open = $state(false);
   let expanded = $state(false);
@@ -717,23 +718,18 @@
         >
           {$messages("Start the agent to send messages.")}
         </p>{/if}
-      <label for="chat-files" class="mb-1 block text-sm"
-        >{$messages("Attachments (optional)")}</label
-      >
       <input
+        bind:this={fileInput}
         id="chat-files"
         name="files"
         type="file"
         multiple
-        class="file-input file-input-sm mb-2 w-full"
+        hidden
+        tabindex="-1"
         disabled={!selected || sending}
         onchange={selectFiles}
-        aria-describedby={selectionError
-          ? "chat-files-hint chat-files-status chat-files-error"
-          : "chat-files-hint chat-files-status"}
-        aria-invalid={!!selectionError}
       />
-      <p id="chat-files-hint" class="mb-2 text-xs">
+      <p id="chat-files-hint" class="sr-only">
         {$messages("Up to 5 files · 10 MiB each · 25 MiB total")}
       </p>
       {#if selectionError}<p
@@ -793,19 +789,38 @@
               void send();
             }
           }}></textarea>
-        <button
-          type="submit"
-          class="btn"
-          aria-label={$messages("Send message")}
-          disabled={sending ||
-            !available ||
-            (!drafts[selected]?.trim() &&
-              !(attachments[selected] ?? []).length)}
-          >{#if sending}<span
-              class="loading loading-spinner loading-sm"
-              aria-hidden="true"
-            ></span>{:else}<Icon name="send" />{/if}</button
-        >
+        <div class="flex flex-col gap-2">
+          <button
+            type="button"
+            class="btn btn-ghost relative"
+            aria-label={$messages("Attach files")}
+            title={`${$messages("Attach files")} · ${$messages("Up to 5 files · 10 MiB each · 25 MiB total")}`}
+            aria-describedby={selectionError
+              ? "chat-files-hint chat-files-status chat-files-error"
+              : "chat-files-hint chat-files-status"}
+            disabled={!selected || sending}
+            onclick={() => fileInput?.click()}
+            ><Icon
+              name="attach"
+            />{#if (attachments[selected] ?? []).length}<span
+                class="badge badge-xs badge-primary absolute -top-1 -right-1"
+                aria-hidden="true">{(attachments[selected] ?? []).length}</span
+              >{/if}</button
+          >
+          <button
+            type="submit"
+            class="btn"
+            aria-label={$messages("Send message")}
+            disabled={sending ||
+              !available ||
+              (!drafts[selected]?.trim() &&
+                !(attachments[selected] ?? []).length)}
+            >{#if sending}<span
+                class="loading loading-spinner loading-sm"
+                aria-hidden="true"
+              ></span>{:else}<Icon name="send" />{/if}</button
+          >
+        </div>
       </div>
     </form>
     <p class="sr-only" role="status">{announcement}</p>

@@ -49,6 +49,7 @@ export const icons = {
   server: "icon-[coolicons--server-duotone-round]",
   cpu: "icon-[coolicons--cpu-duotone-round]",
   send: "icon-[coolicons--paper-plane-duotone-round]",
+  attach: "icon-[coolicons--paperclip-duotone-round]",
   trash: "icon-[coolicons--trash-duotone-round]",
   play: "icon-[coolicons--play-duotone-round]",
   pause: "icon-[coolicons--pause-duotone-round]",

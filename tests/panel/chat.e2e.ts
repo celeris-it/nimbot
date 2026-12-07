@@ -646,7 +646,10 @@ test("sends multiple files without text, preserves drafts and downloads attachme
   await page.getByRole("button", { name: "Chat with agents" }).click();
   const chat = page.getByRole("dialog", { name: "Chat with agents" });
   await chat.getByLabel("Agent", { exact: true }).selectOption("chat-test");
-  const input = chat.getByLabel("Attachments (optional)");
+  const chooser = page.waitForEvent("filechooser");
+  await chat.getByRole("button", { name: "Attach files" }).click();
+  expect((await chooser).isMultiple()).toBe(true);
+  const input = chat.locator("#chat-files");
   await input.setInputFiles([
     { name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("first") },
     {
@@ -726,7 +729,7 @@ test("explains file limits and allows removing a selected file with the keyboard
   await login(page);
   await page.getByRole("button", { name: "Chat with agents" }).click();
   const chat = page.getByRole("dialog", { name: "Chat with agents" });
-  const input = chat.getByLabel("Attachments (optional)");
+  const input = chat.locator("#chat-files");
   await input.setInputFiles(
     Array.from({ length: 6 }, (_, i) => ({
       name: `${i}.txt`,
