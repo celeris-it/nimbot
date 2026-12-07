@@ -1,0 +1,153 @@
+# TODO
+
+## Global listening mode (customer-facing agents)
+
+Let an agent answer any user who writes to its bot, with each customer's
+conversation isolated from the others. The agent gets no shell, no workspace
+access, and no MCP tools by default. Customers only talk to it.
+
+Isolation comes from the Server choosing the session for each contact, not
+from the prompt. The agent has no tool that could read another session.
+
+### Agent setting
+
+- [ ] Add a "Global listening" setting to the agent (panel: "Allow replies to all users").
+- [ ] When enabled, all MCP integrations for the agent are disabled by default. The owner can enable individual tools explicitly.
+- [ ] Decide whether existing personal agents can switch to global listening. Their workspace, memory, and instructions may contain the owner's private data. Options: only allow it at creation, or allow it only when the agent has no workspace or memory data.
+- [ ] Versioned SQLite migration for the new setting. Update the current schema for fresh installations.
+
+### Access (Server, Telegram and Discord)
+
+- [ ] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
+- [ ] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
+- [ ] Per-contact rate limit (messages per minute and per day).
+- [ ] Block and unblock contacts.
+- [ ] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
+
+### Per-contact conversation (Agent Host)
+
+- [ ] Store a session map `contactKey -> OpenCode session ID` instead of the single ordinary session.
+- [ ] The Server sends the contact key as task metadata outside the prompt, like `sessionMode`.
+- [ ] Store customer attachments per contact, outside the shared workspace.
+
+### Tool lockdown
+
+Turning off shell is not enough. OpenCode's built-in file tools can read `/data`, including other customers' sessions and Server secrets.
+
+- [ ] Deny every OpenCode built-in tool in global listening tasks: `bash`, `read`, `edit`, `write`, `grep`, `glob`, `list`, `webfetch`, and any others. Set this through the generated OpenCode config, not through instructions.
+- [ ] Grant no application capabilities: no memory (it is shared per agent), no peers or notes, no delegation, no schedules, no attachments beyond the contact's own.
+- [ ] MCP: disabled by default. Explicitly enabled tools run without approval prompts to the customer.
+- [ ] Never show approval buttons to a customer. Deny the request or route it to the owner.
+- [ ] Tests that verify a global listening task receives no tools and no capabilities.
+
+### Business knowledge
+
+- [ ] Let the owner provide business information (instructions plus optional reference text) that the Server injects into the prompt. The agent gets no filesystem access to it.
+- [ ] Explain in the panel that everything in the instructions and reference text is visible to every customer.
+
+### Concurrency and cost
+
+- [ ] Today each agent runs one turn at a time in FIFO order, which does not scale to many customers. Investigate running conversations in parallel (several ACP sessions in one OpenCode process, or several processes).
+- [ ] Per-contact and per-agent daily token or cost budget. Stop answering, with a polite message, when the budget is exhausted.
+- [ ] Show per-contact usage in the panel.
+
+### Panel
+
+- [ ] Global listening toggle with a clear warning about what the setting does.
+- [ ] Contacts page: list contacts, view each conversation, block, and delete a contact's conversation and files.
+- [ ] Conversation retention setting (automatic deletion after N days).
+- [ ] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
+- [ ] Translations in the panel catalogs.
+
+### Documentation
+
+- [ ] Update README.md scope. This changes the "owner-bound private chat" constraint in AGENTS.md.
+- [ ] Update ARCHITECTURE.md: contact sessions, tool lockdown, and an accurate description of what is isolated (conversation history) and what is not (instructions, reference text, and anything an enabled MCP tool returns).
+- [ ] User documentation in `nimbot-docs`.
+
+### Out of scope for now
+
+- Customers with shell or workspace access. This would need a real per-customer sandbox, which conflicts with the current constraints (no Docker socket, no per-agent OS users).
+
+## WhatsApp channel (official Cloud API)
+
+Add WhatsApp as a third chat channel next to Telegram and Discord, using
+Meta's official WhatsApp Cloud API. Each agent connects its own WhatsApp
+Business phone number and is bound to one owner (`wa_id`) in a private chat,
+like the other channels.
+
+Unlike Telegram and Discord, Meta delivers messages to an inbound webhook, so
+the installation needs a public HTTPS URL. Free-form messages are only allowed
+within 24 hours of the owner's last message. Nimbot does not use templates:
+when the window is closed, it does not reply on WhatsApp.
+
+### Connection and secrets (Server)
+
+- [ ] `apps/server/src/whatsapp/` module, mirroring the Discord layout.
+- [ ] `whatsapp-secret.ts`: store the access token and App Secret in the Server's private credential storage. Never pass them to Agent Hosts, model context, task events, or logs.
+- [ ] `whatsapp-identity.ts`: verify the Phone Number ID and access token against the Graph API when saving the connection.
+- [ ] `whatsapp-configuration.ts`: configure, replace, and remove the connection (phone number ID, display number, owner `wa_id`, credential ref, verify token). Reject a phone number already assigned to another agent.
+- [ ] Evaluate `@solvejet/whatsapp-cloud-api` (no runtime dependencies, signature verification, test helpers) against plain `fetch` before adding it.
+
+### Inbound webhook
+
+- [ ] Public Hono route (for example `/whatsapp/webhook/:agentId`), outside panel authentication.
+- [ ] GET handshake with a per-agent verify token.
+- [ ] Verify `X-Hub-Signature-256` with the App Secret over the raw body; reject unsigned or invalid deliveries.
+- [ ] Bound the request body size.
+- [ ] Accept only private messages from the bound owner; ignore every other sender and status updates that do not apply.
+- [ ] Deduplicate by `wamid` (Meta redelivers webhooks) and persist the message as a task before acknowledging with 200.
+- [ ] Record the time of the owner's last inbound message to track the 24-hour window.
+- [ ] Recognize `/plan` and `/build`, like Telegram and Discord.
+
+### Outbound replies
+
+- [ ] `whatsapp-notifications.ts`: send replies in chunks of at most 4096 characters, with send-side deduplication.
+- [ ] Do not send when the 24-hour window is closed. Treat error `131047` as a closed window, never retry it, and mark the delivery as not delivered in the panel. The reply stays available in the panel chat.
+- [ ] Back off on rate limit errors (429).
+- [ ] `whatsapp-markdown.ts`: convert Markdown to WhatsApp formatting (`*bold*`, `_italic_`, `~strike~`, monospace blocks), with plain-text fallback.
+
+### Approvals
+
+- [ ] `whatsapp-approvals.ts`: approval requests as interactive reply buttons (approve / deny), bound to the owner and the pending approval.
+
+### Attachments
+
+- [ ] `whatsapp-attachments.ts`: download inbound media by media ID and upload outbound files, with the same per-file and per-message limits as the other channels.
+
+### Schedules and notifications
+
+- [ ] Allow `whatsapp` as a schedule delivery channel and notification channel. Deliver only within the 24-hour window; otherwise record the delivery as skipped.
+
+### Persistence
+
+- [ ] Versioned, transactional SQLite migrations: extend the `CHECK` constraints for `tasks.platform` (`task-queue.ts`), `schedules.delivery_channel` (`schedule-store.ts`), and `notifications.channel` (`notification-store.ts`). These require table rebuilds in SQLite.
+- [ ] Store the WhatsApp connection and the owner's last inbound message time in the agent registry.
+- [ ] Update the current schema for fresh installations.
+- [ ] Deleting an agent or removing the connection must not silently delete persistent data.
+
+### Agent Host
+
+- [ ] Add `whatsapp` to the delivery channel enum in `apps/agent-host/src/schedule-tools.ts`. Keep WhatsApp-specific code out of the agent runtime.
+
+### Panel
+
+- [ ] WhatsApp card in **Channels**: phone number ID, access token, App Secret, owner number, generated verify token, and the webhook URL to copy into Meta.
+- [ ] Connection status, last inbound message, and whether the 24-hour window is open.
+- [ ] Show that the webhook requires a public HTTPS URL (`PANEL_URL` or a dedicated setting).
+- [ ] Translations in the panel catalogs.
+
+### Tests
+
+- [ ] Signature verification, GET handshake, owner filtering, `wamid` deduplication, persist-before-ack, closed-window behaviour, message chunking, approvals, attachments, and migrations.
+
+### Documentation
+
+- [ ] Update README.md scope and AGENTS.md channel constraints ("Telegram, Discord, or both").
+- [ ] Update ARCHITECTURE.md: inbound webhook, public HTTPS requirement, and the 24-hour window.
+- [ ] Setup guide in `nimbot-docs`: Meta Business account, app, phone number, permanent token, App Secret, and webhook configuration.
+
+### Out of scope
+
+- Unofficial WhatsApp Web clients (Baileys, QR linking).
+- Template messages outside the 24-hour window.
