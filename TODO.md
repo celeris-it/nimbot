@@ -65,13 +65,13 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 - [x] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
   Decision: a Server-side `request_human` tool, the only application tool a global task receives. It reads no data.
   The owner replies and resumes the agent from the contact's conversation. The agent does not see the person's messages.
-- [ ] Translations in the panel catalogs.
+- [x] Translations in the panel catalogs.
 
 ### Documentation
 
-- [ ] Update README.md scope. This changes the "owner-bound private chat" constraint in AGENTS.md.
-- [ ] Update ARCHITECTURE.md: contact sessions, tool lockdown, and an accurate description of what is isolated (conversation history) and what is not (instructions, reference text, and anything an enabled MCP tool returns).
-- [ ] User documentation in `nimbot-docs`.
+- [x] Update README.md scope. This changes the "owner-bound private chat" constraint in AGENTS.md.
+- [x] Update ARCHITECTURE.md: contact sessions, tool lockdown, and an accurate description of what is isolated (conversation history) and what is not (instructions, reference text, and anything an enabled MCP tool returns).
+- [x] User documentation in `nimbot-docs`.
 
 ### Out of scope for now
 
