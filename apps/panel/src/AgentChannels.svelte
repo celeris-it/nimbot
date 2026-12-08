@@ -8,6 +8,7 @@
     TextField,
   } from "./components/index.js";
   import DiscordSettings from "./DiscordSettings.svelte";
+  import WhatsAppSettings from "./WhatsAppSettings.svelte";
   import type { ApiError } from "./api.js";
   import {
     botLabel,
@@ -22,6 +23,7 @@
     refresh,
     connectTelegram,
     discordAction,
+    whatsappAction,
     syncAvatar,
   }: {
     agent: AgentDetail;
@@ -30,6 +32,11 @@
     syncAvatar: () => Promise<void>;
     connectTelegram: (fields: Record<string, string>) => Promise<void>;
     discordAction: (
+      kind: "save" | "remove" | "test",
+      fields: Record<string, string>,
+      handleSaveError?: (error: ApiError) => boolean,
+    ) => Promise<boolean | undefined>;
+    whatsappAction: (
       kind: "save" | "remove" | "test",
       fields: Record<string, string>,
       handleSaveError?: (error: ApiError) => boolean,
@@ -186,6 +193,14 @@
         {agent}
         {busy}
         action={discordAction}
+      />{/key}
+  {/if}
+
+  {#if agent.whatsapp}
+    {#key agent.id}<WhatsAppSettings
+        {agent}
+        {busy}
+        action={whatsappAction}
       />{/key}
   {/if}
 </div>

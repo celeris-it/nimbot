@@ -577,7 +577,9 @@
                   ? $messages("Web")
                   : item.channel === "discord"
                     ? "Discord"
-                    : "Telegram"}
+                    : item.channel === "whatsapp"
+                      ? "WhatsApp"
+                      : "Telegram"}
               </div>
               <div
                 class="chat-bubble chat-bubble-primary max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"

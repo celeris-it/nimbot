@@ -28,6 +28,7 @@
   const origins = $derived({
     telegram: "Telegram",
     discord: "Discord",
+    whatsapp: "WhatsApp",
     web: $messages("Web"),
     schedule: $messages("Schedule"),
     webhook: $messages("Webhook"),

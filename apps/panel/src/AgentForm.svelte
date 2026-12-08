@@ -36,7 +36,7 @@
   <h1 tabindex="-1">{$messages("Create agent.")}</h1>
   <p>
     {$messages(
-      "Connect Telegram or Discord from Channels after creating the agent.",
+      "Connect Telegram, Discord or WhatsApp from Channels after creating the agent.",
     )}
   </p>
 {:else if mode === "settings"}

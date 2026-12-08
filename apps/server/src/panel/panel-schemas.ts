@@ -44,6 +44,25 @@ export const discordConfigureForm = z.object({
     .regex(/^[A-Za-z0-9._-]{1,256}$/),
 });
 
+export const whatsappConfigureForm = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d{4,19}$/),
+  ownerNumber: z
+    .string()
+    .trim()
+    .regex(/^\+?[\d\s().-]{5,30}$/),
+  accessToken: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9._|-]{16,2048}$/),
+  appSecret: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9]{16,128}$/),
+});
+
 export const discordTestForm = z.strictObject({
   requestId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });

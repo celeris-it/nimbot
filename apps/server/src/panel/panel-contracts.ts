@@ -76,6 +76,7 @@ export interface ScheduleList {
   limits: typeof SCHEDULE_LIMITS;
   ownerLinked: boolean;
   discordOwnerLinked: boolean;
+  whatsappLinked: boolean;
   defaultTimeZone: string;
 }
 
@@ -113,7 +114,27 @@ export interface DiscordConversationStatus {
   state: "connecting" | "ready" | "reconnecting" | "failed" | "stopped";
   ownerLinked: boolean;
 }
+export interface WhatsAppConnectionStatus {
+  state: "connected" | "stopped";
+  /** Last owner message, in milliseconds; WhatsApp replies only within 24 hours of it. */
+  lastInboundAt: number | null;
+  windowOpen: boolean;
+}
+export interface WhatsAppPanelDetail {
+  connection: {
+    phoneNumberId: string;
+    displayNumber: string;
+    ownerId: string;
+    verifyToken: string;
+  } | null;
+  status?: WhatsAppConnectionStatus;
+  /** The URL to enter as the callback in Meta's webhook settings. */
+  webhookUrl: string;
+  /** Meta delivers only to a public HTTPS URL; loopback HTTP cannot work. */
+  publicHttps: boolean;
+}
 export interface AgentDetail extends AgentSummary {
+  whatsapp?: WhatsAppPanelDetail;
   discord?: {
     conversation?: DiscordConversationStatus;
     connection: { botId: string; botUsername: string; ownerId: string } | null;
@@ -134,6 +155,7 @@ export interface AgentDirectoryEntry extends AgentSummary {
     connection: { botUsername: string } | null;
     conversation?: DiscordConversationStatus;
   };
+  whatsapp?: { connection: { displayNumber: string } | null };
   optionCapabilities: {
     edit: boolean;
     discord: boolean;

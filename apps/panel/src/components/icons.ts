@@ -33,6 +33,7 @@ export const icons = {
   logout: "icon-[coolicons--log-out-duotone-round]",
   telegram: "icon-[simple-icons--telegram]",
   discord: "icon-[simple-icons--discord]",
+  whatsapp: "icon-[simple-icons--whatsapp]",
   deepseek: "icon-[simple-icons--deepseek]",
   nvidia: "icon-[simple-icons--nvidia]",
   xiaomi: "icon-[simple-icons--xiaomi]",

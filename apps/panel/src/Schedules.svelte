@@ -91,11 +91,16 @@
   const channelLabel = $derived({
     telegram: "Telegram",
     discord: "Discord",
+    whatsapp: "WhatsApp",
     web: $messages("Web"),
   });
   const linked = (channel: ScheduleSettings["deliveryChannel"]) =>
     channel === "web" ||
-    (channel === "telegram" ? data.ownerLinked : data.discordOwnerLinked);
+    (channel === "telegram"
+      ? data.ownerLinked
+      : channel === "whatsapp"
+        ? data.whatsappLinked
+        : data.discordOwnerLinked);
   const text = $derived(scheduleText($messages));
   let invalid = $state<"weekdays" | "zone" | undefined>();
   const localError = $derived(
@@ -166,7 +171,9 @@
         ? "telegram"
         : data.discordOwnerLinked
           ? "discord"
-          : "web");
+          : data.whatsappLinked
+            ? "whatsapp"
+            : "web");
     timeZone = schedule?.timeZone ?? data.defaultTimeZone;
 
     invalid = undefined;
@@ -313,12 +320,17 @@
           >
             <option value="telegram">Telegram</option>
             <option value="discord">Discord</option>
+            <option value="whatsapp">WhatsApp</option>
             <option value="web">{$messages("Web")}</option>
           </Select>
           <p id="schedule-delivery-help">
-            {$messages(
-              "Web results are saved in this agent’s panel chat, even when your browser is closed.",
-            )}
+            {deliveryChannel === "whatsapp"
+              ? $messages(
+                  "WhatsApp delivers only within 24 hours of your last WhatsApp message to this agent. Otherwise the result stays in the panel.",
+                )
+              : $messages(
+                  "Web results are saved in this agent’s panel chat, even when your browser is closed.",
+                )}
           </p>
           {#if !linked(deliveryChannel)}
             <p role="status" data-ui="schedule-warning">

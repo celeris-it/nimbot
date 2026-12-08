@@ -417,8 +417,8 @@ export const spanish = {
   "Replace bot token": "Reemplazar token del bot",
   "Telegram is unavailable.": "Telegram no está disponible.",
   "Create agent.": "Crea un agente.",
-  "Connect Telegram or Discord from Channels after creating the agent.":
-    "Después de crear el agente, conecta Telegram o Discord desde Canales.",
+  "Connect Telegram, Discord or WhatsApp from Channels after creating the agent.":
+    "Después de crear el agente, conecta Telegram, Discord o WhatsApp desde Canales.",
   "Edit agent.": "Edita el agente.",
   "Changes apply to upcoming tasks. The name is local to Nimbot; it does not change the bot's profile on Telegram.":
     "Los cambios se aplican a las próximas tareas. El nombre se usa en Nimbot y no cambia el perfil del bot en Telegram.",
@@ -907,6 +907,91 @@ export const spanish = {
   "to confirm removal": "para confirmar la eliminación",
   "Remove Discord connection": "Eliminar conexión de Discord",
   "Discord is not configured.": "Discord no está configurado.",
+  ", create a Business app, add WhatsApp, and copy the Phone number ID from API Setup.":
+    ", crea una aplicación de tipo Business, agrega WhatsApp y copia el identificador del número de teléfono (Phone number ID) desde API Setup.",
+  "24-hour window": "Ventana de 24 horas",
+  "Access token": "Token de acceso",
+  "Agent stopped": "Agente detenido",
+  "App Secret": "App Secret",
+  "Callback URL": "URL de devolución de llamada",
+  "Change WhatsApp credentials": "Cambiar credenciales de WhatsApp",
+  "channels phone number webhook owner":
+    "canales número teléfono webhook propietario",
+  Closed: "Cerrada",
+  "Connect WhatsApp": "Conectar WhatsApp",
+  "Copy callback URL": "Copiar URL de devolución de llamada",
+  "Copy the App Secret from App settings > Basic.":
+    "Copia el App Secret desde Configuración de la app > Básica.",
+  "Copy verify token": "Copiar token de verificación",
+  "Create a system user in Meta Business Settings and generate a permanent token with whatsapp_business_messaging permission.":
+    "Crea un usuario del sistema en la configuración del negocio de Meta y genera un token permanente con el permiso whatsapp_business_messaging.",
+  "Disconnect WhatsApp": "Desconectar WhatsApp",
+  "Disconnecting WhatsApp keeps the agent, its files and its history. Remove the webhook in Meta as well.":
+    "Si desconectas WhatsApp, el agente, sus archivos y su historial se conservan. Elimina también el webhook en Meta.",
+  "Include the country code. Nimbot accepts messages from this number only.":
+    "Incluye el código de país. Nimbot solo acepta mensajes de este número.",
+  "Last message from owner": "Último mensaje del propietario",
+  "Meta delivers webhooks only to a public HTTPS URL. Set PANEL_URL to this installation's public HTTPS address before subscribing.":
+    "Meta solo entrega webhooks a una URL HTTPS pública. Configura PANEL_URL con la dirección HTTPS pública de esta instalación antes de suscribirte.",
+  "Meta for Developers": "Meta for Developers",
+  "Meta rejected the test. Check the access token and its WhatsApp permissions.":
+    "Meta rechazó la prueba. Revisa el token de acceso y sus permisos de WhatsApp.",
+  "None yet": "Ninguno todavía",
+  "Owner's WhatsApp number": "Número de WhatsApp del propietario",
+  "Phone number ID": "Identificador del número de teléfono",
+  "Receiving messages": "Recibiendo mensajes",
+  "Remove WhatsApp connection": "Eliminar conexión de WhatsApp",
+  "Replace WhatsApp connection": "Reemplazar conexión de WhatsApp",
+  "Save the connection here, then enter the callback URL and verify token in WhatsApp > Configuration and subscribe to the messages field.":
+    "Guarda la conexión aquí y luego ingresa la URL de devolución de llamada y el token de verificación en WhatsApp > Configuración, y suscríbete al campo messages.",
+  "Send any message to the agent's WhatsApp number from the owner's phone to open the window.":
+    "Envía cualquier mensaje al número de WhatsApp del agente desde el teléfono del propietario para abrir la ventana.",
+  "Send WhatsApp test": "Enviar prueba de WhatsApp",
+  "Set up the WhatsApp Cloud API": "Configurar la API de WhatsApp Cloud",
+  "The 24-hour window is closed. Send a message to the agent on WhatsApp first.":
+    "La ventana de 24 horas está cerrada. Primero envía un mensaje al agente por WhatsApp.",
+  "Verify token": "Token de verificación",
+  "WhatsApp connection": "Conexión de WhatsApp",
+  "WhatsApp connection saved.": "Se guardó la conexión de WhatsApp.",
+  "WhatsApp delivers only within 24 hours of your last WhatsApp message to this agent. Otherwise the result stays in the panel.":
+    "WhatsApp solo entrega dentro de las 24 horas posteriores a tu último mensaje de WhatsApp a este agente. Si no, el resultado queda en el panel.",
+  "WhatsApp delivery is uncertain. Check your chat before sending a new test.":
+    "No se pudo confirmar la entrega en WhatsApp. Revisa tu chat antes de enviar otra prueba.",
+  "WhatsApp is not configured.": "WhatsApp no está configurado.",
+  "WhatsApp number": "Número de WhatsApp",
+  "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.":
+    "WhatsApp solo permite respuestas dentro de las 24 horas posteriores a tu último mensaje al agente. Fuera de esa ventana, Nimbot no responde por WhatsApp; los resultados quedan en el panel.",
+  "WhatsApp owner": "Propietario de WhatsApp",
+  "WhatsApp removed.": "Se eliminó la conexión de WhatsApp.",
+  "WhatsApp test delivered.": "Se entregó el mensaje de prueba de WhatsApp.",
+  "WhatsApp test failed. Check the saved connection.":
+    "La prueba de WhatsApp falló. Revisa la conexión guardada.",
+  "WhatsApp test is still sending. Check its status again.":
+    "El mensaje de prueba de WhatsApp todavía se está enviando. Vuelve a consultar su estado.",
+  "WhatsApp test was rate limited. Wait before sending a new test.":
+    "WhatsApp limitó el envío de la prueba. Espera antes de volver a enviarla.",
+  "You'll need a Meta business app with a WhatsApp phone number, a permanent access token, the App Secret, and a public HTTPS URL for this installation.":
+    "Necesitas una aplicación de negocio de Meta con un número de WhatsApp, un token de acceso permanente, el App Secret y una URL HTTPS pública para esta instalación.",
+  "Copy the Phone number ID from WhatsApp > API Setup in your Meta app.":
+    "Copia el identificador del número de teléfono desde WhatsApp > API Setup en tu aplicación de Meta.",
+  "Enter the owner's WhatsApp number with its country code.":
+    "Ingresa el número de WhatsApp del propietario con su código de país.",
+  "Paste a permanent access token for your Meta system user.":
+    "Pega un token de acceso permanente de tu usuario del sistema de Meta.",
+  "Copy the App Secret from App settings > Basic in your Meta app.":
+    "Copia el App Secret desde Configuración de la app > Básica en tu aplicación de Meta.",
+  "Meta rejected the phone number ID or access token. Check both values and the token's WhatsApp permissions.":
+    "Meta rechazó el identificador del número de teléfono o el token de acceso. Revisa ambos valores y los permisos de WhatsApp del token.",
+  "This WhatsApp number is linked to another agent. Use a different number or disconnect it from the other agent first.":
+    "Este número de WhatsApp está vinculado a otro agente. Usa otro número o desvincúlalo primero del otro agente.",
+  "The owner's number must differ from the agent's WhatsApp number.":
+    "El número del propietario debe ser distinto del número de WhatsApp del agente.",
+  "Could not save WhatsApp. Wait a moment and try again.":
+    "No se pudo guardar la conexión de WhatsApp. Espera un momento y vuelve a intentarlo.",
+  "Confirm the agent ID to remove WhatsApp.":
+    "Confirma el ID del agente para eliminar la conexión de WhatsApp.",
+  "Could not remove WhatsApp. Refresh and try again.":
+    "No se pudo eliminar la conexión de WhatsApp. Actualiza y vuelve a intentarlo.",
   "View execution {0}": "Ver ejecución {0}",
   View: "Ver",
   "Execution details": "Detalles de la ejecución",
@@ -1175,8 +1260,8 @@ export const spanish = {
   "{0} of {1} schedules": "{0} de {1} programaciones",
   "Schedule limit reached. Delete a schedule to create another.":
     "Se alcanzó el límite de programaciones. Elimina una para crear otra.",
-  "Every run uses this agent's AI provider credits. Results are saved in the panel chat for Web, or sent to the owner's private chat for Telegram and Discord.":
-    "Cada ejecución usa créditos del proveedor de IA de este agente. Los resultados se guardan en el chat del panel para Web o se envían al chat privado del propietario para Telegram y Discord.",
+  "Every run uses this agent's AI provider credits. Results are saved in the panel chat for Web, or sent to the owner's private chat for Telegram, Discord and WhatsApp.":
+    "Cada ejecución usa créditos del proveedor de IA de este agente. Los resultados se guardan en el chat del panel para Web o se envían al chat privado del propietario para Telegram, Discord y WhatsApp.",
   "Stopped or unavailable agents are skipped; schedules never start agents automatically. Runs more than 10 minutes late are missed, and overlapping timed or manual runs are skipped. Webhook requests queue instead.":
     "Se omiten los agentes detenidos o no disponibles. Las programaciones nunca inician agentes automáticamente. Se omiten las ejecuciones con más de 10 minutos de retraso y las ejecuciones manuales o programadas que se superponen. Las solicitudes de webhook se ponen en cola.",
   "Describe what the agent should do. Scheduled runs share its existing conversation context.":
@@ -1431,8 +1516,8 @@ export const spanish = {
     "El nombre debe tener entre 1 y 60 caracteres.",
   "Prompt must contain 1 to 4000 characters.":
     "Las instrucciones deben tener entre 1 y 4000 caracteres.",
-  "Choose Telegram, Discord or Web for delivery.":
-    "Elige Telegram, Discord o Web para la entrega.",
+  "Choose Telegram, Discord, WhatsApp or Web for delivery.":
+    "Elige Telegram, Discord, WhatsApp o Web para la entrega.",
   "Limit must be a positive integer.":
     "El límite debe ser un número entero positivo.",
   "Scheduled tasks require a linked owner chat on the delivery channel.":

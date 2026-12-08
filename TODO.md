@@ -134,10 +134,10 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Panel
 
-- [ ] WhatsApp card in **Channels**: phone number ID, access token, App Secret, owner number, generated verify token, and the webhook URL to copy into Meta.
-- [ ] Connection status, last inbound message, and whether the 24-hour window is open.
-- [ ] Show that the webhook requires a public HTTPS URL (`PANEL_URL` or a dedicated setting).
-- [ ] Translations in the panel catalogs.
+- [x] WhatsApp card in **Channels**: phone number ID, access token, App Secret, owner number, generated verify token, and the webhook URL to copy into Meta.
+- [x] Connection status, last inbound message, and whether the 24-hour window is open.
+- [x] Show that the webhook requires a public HTTPS URL (`PANEL_URL` or a dedicated setting).
+- [x] Translations in the panel catalogs.
 
 ### Tests
 

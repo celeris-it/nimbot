@@ -765,6 +765,7 @@ async function openRuntime(
           runNow: scheduler.runNow,
           ownerLinked: (id) => registry.getOwnerChat(id) !== undefined,
           discordOwnerLinked: (id) => !!linkedDiscord(id),
+          whatsappLinked: (id) => !!linkedWhatsApp(id),
         },
         providers,
         chat: createWebChat(
@@ -874,6 +875,41 @@ async function openRuntime(
           },
         },
         listAgentIds: () => registry.listIds(),
+        whatsapp: {
+          status: (id) => {
+            const lastInboundAt =
+              registry.getWhatsAppConnection(id)?.lastInboundAt ?? null;
+            return {
+              state: registeredWhatsApp.getState(id),
+              lastInboundAt,
+              windowOpen: whatsappDelivery.windowOpen(id),
+            };
+          },
+          get: (id) => {
+            const connection = registry.getWhatsAppConnection(id);
+            return connection
+              ? {
+                  phoneNumberId: connection.phoneNumberId,
+                  displayNumber: connection.displayNumber,
+                  ownerId: connection.ownerId,
+                  verifyToken: connection.verifyToken,
+                }
+              : undefined;
+          },
+          configure: async (id, settings) => {
+            const result = await whatsapp.configure(id, settings);
+            if (runtimeReady(id)) await registeredWhatsApp.start(id);
+            return result;
+          },
+          remove: (id) => whatsapp.remove(id),
+          test: (id, requestId) =>
+            notifications.send(
+              id,
+              requestId,
+              "whatsapp",
+              "Nimbot WhatsApp notification test.",
+            ),
+        },
         whatsappWebhook,
         deleteAgent: async (id, deleteData) => {
           requireAgent(id);

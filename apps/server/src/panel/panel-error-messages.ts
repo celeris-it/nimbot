@@ -107,6 +107,25 @@ export const panelErrorMessages = {
     "Delivery could not be confirmed. Retry with the same request ID to check its status.",
   discord_remove_confirmation: "Confirm the agent ID to remove Discord.",
   discord_remove_failed: "Could not remove Discord. Refresh and try again.",
+  whatsapp_phone_number_id_invalid:
+    "Copy the Phone number ID from WhatsApp > API Setup in your Meta app.",
+  whatsapp_owner_invalid:
+    "Enter the owner's WhatsApp number with its country code.",
+  whatsapp_access_token_invalid:
+    "Paste a permanent access token for your Meta system user.",
+  whatsapp_app_secret_invalid:
+    "Copy the App Secret from App settings > Basic in your Meta app.",
+  whatsapp_credentials_rejected:
+    "Meta rejected the phone number ID or access token. Check both values and the token's WhatsApp permissions.",
+  whatsapp_number_already_assigned:
+    "This WhatsApp number is linked to another agent. Use a different number or disconnect it from the other agent first.",
+  whatsapp_owner_is_agent_number:
+    "The owner's number must differ from the agent's WhatsApp number.",
+  whatsapp_save_failed: "Could not save WhatsApp. Wait a moment and try again.",
+  whatsapp_delivery_unconfirmed:
+    "Delivery could not be confirmed. Retry with the same request ID to check its status.",
+  whatsapp_remove_confirmation: "Confirm the agent ID to remove WhatsApp.",
+  whatsapp_remove_failed: "Could not remove WhatsApp. Refresh and try again.",
   invalid_telegram_credentials:
     "Enter a valid Telegram owner ID and bot token.",
   telegram_connect_failed:
@@ -160,7 +179,8 @@ export const panelErrorMessages = {
     "Enter a bearer credential without whitespace.",
   invalid_schedule_name: "Name must contain 1 to 60 characters.",
   invalid_schedule_prompt: "Prompt must contain 1 to 4000 characters.",
-  invalid_schedule_channel: "Choose Telegram, Discord or Web for delivery.",
+  invalid_schedule_channel:
+    "Choose Telegram, Discord, WhatsApp or Web for delivery.",
   invalid_limit: "Limit must be a positive integer.",
   schedule_owner_chat_required:
     "Scheduled tasks require a linked owner chat on the delivery channel.",

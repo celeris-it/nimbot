@@ -915,6 +915,67 @@
       handleSaveError,
     );
   }
+  async function whatsappAction(
+    kind: "save" | "remove" | "test",
+    fields: Record<string, string>,
+    handleSaveError?: (error: ApiError) => boolean,
+  ) {
+    if (!agent) return;
+    if (kind === "test") {
+      await mutate<
+        import("../../server/src/notifications/notification-store.js").NotificationRecord
+      >(
+        `/api/agents/${encodeURIComponent(agent.id)}/whatsapp/test`,
+        fields,
+        (result) => {
+          noticeMessage = () =>
+            result.status === "delivered"
+              ? $messages("WhatsApp test delivered.")
+              : result.status === "sending"
+                ? $messages(
+                    "WhatsApp test is still sending. Check its status again.",
+                  )
+                : result.status === "uncertain"
+                  ? $messages(
+                      "WhatsApp delivery is uncertain. Check your chat before sending a new test.",
+                    )
+                  : result.reason === "window_closed"
+                    ? $messages(
+                        "The 24-hour window is closed. Send a message to the agent on WhatsApp first.",
+                      )
+                    : result.reason === "rate_limited"
+                      ? $messages(
+                          "WhatsApp test was rate limited. Wait before sending a new test.",
+                        )
+                      : result.reason === "rejected"
+                        ? $messages(
+                            "Meta rejected the test. Check the access token and its WhatsApp permissions.",
+                          )
+                        : $messages(
+                            "WhatsApp test failed. Check the saved connection.",
+                          );
+        },
+      );
+      return;
+    }
+    return mutate<{ cleanupPending: boolean }>(
+      `/api/agents/${encodeURIComponent(agent.id)}/whatsapp${kind === "remove" ? "/remove" : ""}`,
+      fields,
+      (result) => {
+        noticeMessage = () =>
+          (kind === "remove"
+            ? $messages("WhatsApp removed.")
+            : $messages("WhatsApp connection saved.")) +
+          (result.cleanupPending
+            ? $messages(
+                " An unused credential file could not be erased. Check server storage permissions.",
+              )
+            : "");
+        void load();
+      },
+      handleSaveError,
+    );
+  }
   async function action(kind: "start" | "restart" | "stop" | "delete") {
     if (!agent) return;
     const id = encodeURIComponent(agent.id);
@@ -1912,6 +1973,7 @@
               {agent}
               {busy}
               {discordAction}
+              {whatsappAction}
               {syncAvatar}
               {connectTelegram}
               refresh={() => load()}

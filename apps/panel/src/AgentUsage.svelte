@@ -121,6 +121,7 @@
   const origins: Record<string, string> = $derived({
     telegram: "Telegram",
     discord: "Discord",
+    whatsapp: "WhatsApp",
     delegated: $messages("Delegation"),
     schedule: $messages("Schedule"),
     webhook: $messages("Webhook"),

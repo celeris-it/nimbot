@@ -143,6 +143,13 @@ export function configurationOptions(
         t("channels bot token owner"),
       );
     }
+    if (agent.whatsapp) {
+      addAgentOption(
+        t("WhatsApp connection"),
+        "channels#whatsapp-connection",
+        t("channels phone number webhook owner"),
+      );
+    }
     addAgentOption(
       t("Model"),
       "usage#model-heading",

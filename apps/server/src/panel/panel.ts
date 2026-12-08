@@ -50,6 +50,7 @@ import {
   delegationParams,
   discordConfigureForm,
   discordTestForm,
+  whatsappConfigureForm,
   loginAttemptParams,
   peerGrantForm,
   scheduleForm,
@@ -64,6 +65,12 @@ import { createMcpPanel, type McpPanelDeps } from "../mcp/mcp-panel.js";
 import { agentRules, RuleLimitError } from "../agents/agent-rules.js";
 import { DiscordBotAlreadyAssigned } from "../agents/agent-registry.js";
 import { InvalidDiscordBotToken } from "../discord/discord-identity.js";
+import { WhatsAppNumberAlreadyAssigned } from "../agents/agent-registry.js";
+import { InvalidWhatsAppCredentials } from "../whatsapp/whatsapp-identity.js";
+import {
+  WhatsAppOwnerIsAgentNumber,
+  type WhatsAppSettings,
+} from "../whatsapp/whatsapp-configuration.js";
 import { BackupError, type createBackups } from "../backups/service.js";
 import { Readable } from "node:stream";
 
@@ -111,6 +118,7 @@ export interface PanelDeps {
     ): Promise<ScheduleRunNowResult>;
     ownerLinked(agentId: string): boolean;
     discordOwnerLinked?(agentId: string): boolean;
+    whatsappLinked?(agentId: string): boolean;
   };
   providers?: Omit<
     ReturnType<
@@ -198,6 +206,28 @@ export interface PanelDeps {
   /** Re-applies the saved avatar to the agent's connected bots, replacing their current photos. */
   refreshAvatar?: (id: string) => Promise<void>;
   deleteAgent?: (agentId: string, deleteData: boolean) => Promise<void>;
+  whatsapp?: {
+    status(id: string): import("./panel-contracts.js").WhatsAppConnectionStatus;
+    get(id: string):
+      | {
+          phoneNumberId: string;
+          displayNumber: string;
+          ownerId: string;
+          verifyToken: string;
+        }
+      | undefined;
+    configure(
+      id: string,
+      settings: WhatsAppSettings,
+    ): Promise<{ cleanupPending: boolean }>;
+    remove(id: string): Promise<{ cleanupPending: boolean }>;
+    test?(
+      id: string,
+      requestId: string,
+    ): Promise<
+      import("../notifications/notification-store.js").NotificationRecord
+    >;
+  };
   /** Public Meta webhook routes, authenticated by signature rather than panel sessions. */
   whatsappWebhook?: Hono;
 }
@@ -750,6 +780,7 @@ export function createPanel(
       limits: SCHEDULE_LIMITS,
       ownerLinked: deps.schedules!.ownerLinked(id),
       discordOwnerLinked: deps.schedules!.discordOwnerLinked?.(id) ?? false,
+      whatsappLinked: deps.schedules!.whatsappLinked?.(id) ?? false,
       defaultTimeZone: store.getDefaultTimeZone(),
     } satisfies ScheduleList);
   });
@@ -1169,6 +1200,7 @@ export function createPanel(
       id,
       ...setup,
       settings,
+      whatsapp: deps.whatsapp ? whatsappDetail(id) : undefined,
       discord: deps.discord
         ? {
             conversation: deps.discord.status?.(id),
@@ -1217,6 +1249,103 @@ export function createPanel(
       return c.json({ saved: true });
     } catch {
       return c.json(panelError("agent_save_failed"), 500);
+    }
+  });
+  function whatsappDetail(
+    id: string,
+  ): import("./panel-contracts.js").WhatsAppPanelDetail {
+    const connection = deps.whatsapp!.get(id);
+    const origin = new URL(config.origin);
+    return {
+      connection: connection
+        ? {
+            phoneNumberId: connection.phoneNumberId,
+            displayNumber: connection.displayNumber,
+            ownerId: connection.ownerId,
+            verifyToken: connection.verifyToken,
+          }
+        : null,
+      ...(connection ? { status: deps.whatsapp!.status(id) } : {}),
+      webhookUrl: `${config.origin}/whatsapp/webhook/${encodeURIComponent(id)}`,
+      publicHttps:
+        origin.protocol === "https:" &&
+        !["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname),
+    };
+  }
+  app.get("/api/agents/:id/whatsapp", (c) => {
+    const id = c.req.param("id");
+    if (!deps.whatsapp || !getAgentSetup?.(id))
+      return c.json(panelError("agent_not_found"), 404);
+    return c.json(whatsappDetail(id));
+  });
+  app.post("/api/agents/:id/whatsapp", async (c) => {
+    const id = c.req.param("id");
+    if (!deps.whatsapp || !getAgentSetup?.(id))
+      return c.json(panelError("agent_not_found"), 404);
+    const form = whatsappConfigureForm.safeParse(
+      await c.req.parseBody({ all: true }),
+    );
+    if (!form.success) {
+      const field = form.error.issues[0]?.path[0];
+      return c.json(
+        panelError(
+          field === "phoneNumberId"
+            ? "whatsapp_phone_number_id_invalid"
+            : field === "ownerNumber"
+              ? "whatsapp_owner_invalid"
+              : field === "appSecret"
+                ? "whatsapp_app_secret_invalid"
+                : "whatsapp_access_token_invalid",
+        ),
+        400,
+      );
+    }
+    try {
+      const result = await deps.whatsapp.configure(id, form.data);
+      return c.json({ saved: true, cleanupPending: result.cleanupPending });
+    } catch (error) {
+      if (error instanceof InvalidWhatsAppCredentials)
+        return c.json(panelError("whatsapp_credentials_rejected"), 400);
+      if (error instanceof WhatsAppNumberAlreadyAssigned)
+        return c.json(panelError("whatsapp_number_already_assigned"), 409);
+      if (error instanceof WhatsAppOwnerIsAgentNumber)
+        return c.json(panelError("whatsapp_owner_is_agent_number"), 400);
+      if (error instanceof Error && error.message === "Invalid WhatsApp owner")
+        return c.json(panelError("whatsapp_owner_invalid"), 400);
+      return c.json(panelError("whatsapp_save_failed"), 400);
+    }
+  });
+  app.post("/api/agents/:id/whatsapp/test", async (c) => {
+    const id = c.req.param("id");
+    if (!deps.whatsapp?.test || !getAgentSetup?.(id))
+      return c.json(panelError("agent_not_found"), 404);
+    const form = await parseForm(
+      c,
+      discordTestForm,
+      "invalid_notification_request_id",
+    );
+    if (form.response) return form.response;
+    try {
+      return c.json(await deps.whatsapp.test(id, form.data.requestId));
+    } catch {
+      return c.json(panelError("whatsapp_delivery_unconfirmed"), 500);
+    }
+  });
+  app.post("/api/agents/:id/whatsapp/remove", async (c) => {
+    const id = c.req.param("id");
+    if (!deps.whatsapp || !getAgentSetup?.(id))
+      return c.json(panelError("agent_not_found"), 404);
+    const form = await parseForm(
+      c,
+      confirmForm(id),
+      "whatsapp_remove_confirmation",
+    );
+    if (form.response) return form.response;
+    try {
+      const result = await deps.whatsapp.remove(id);
+      return c.json({ removed: true, cleanupPending: result.cleanupPending });
+    } catch {
+      return c.json(panelError("whatsapp_remove_failed"), 500);
     }
   });
   app.get("/api/agents/:id/discord", (c) => {
@@ -1392,6 +1521,16 @@ export function createPanel(
                   conversation: discordConnection
                     ? deps.discord.status?.(id)
                     : undefined,
+                }
+              : undefined,
+            whatsapp: deps.whatsapp
+              ? {
+                  connection: (() => {
+                    const connection = deps.whatsapp.get(id);
+                    return connection
+                      ? { displayNumber: connection.displayNumber }
+                      : null;
+                  })(),
                 }
               : undefined,
             optionCapabilities: {

@@ -116,6 +116,7 @@
   --chart-magenta: oklch(0.7 0.14 330);
   --telegram-icon: #27a7e7;
   --discord-icon: #8c96ff;
+  --whatsapp-icon: #3fd46b;
   --screen-gutter: 16px;
   --pane-gap: 16px;
   --prose-width: 42ch;
@@ -140,6 +141,7 @@
   --chart-magenta: #9b3b7c;
   --telegram-icon: #146787;
   --discord-icon: #4555a5;
+  --whatsapp-icon: #12783a;
 }
 @media (width >= 600px) {
   :root {
@@ -1963,6 +1965,9 @@ main:focus {
 }
 .section-title[data-brand="discord"] > [data-ui="icon"] {
   color: var(--discord-icon);
+}
+.section-title[data-brand="whatsapp"] > [data-ui="icon"] {
+  color: var(--whatsapp-icon);
 }
 [data-tone="danger"] .section-title > [data-ui="icon"] {
   color: var(--color-error);
