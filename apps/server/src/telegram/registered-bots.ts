@@ -16,6 +16,8 @@ import { withAgentInstructions } from "../agents/agent-instructions.js";
 import { DEFAULT_RETRY_DELAYS_MS, retryTransient } from "../retry.js";
 import { createTelegramNotifications } from "./telegram-notifications.js";
 import { syncTelegramAvatar } from "./telegram-avatar.js";
+import type { ContactStore } from "../contacts/contact-store.js";
+import type { TelegramContacts } from "./bot.js";
 
 export interface RegisteredBotState {
   status:
@@ -50,6 +52,8 @@ export function createRegisteredBots(
     taskWaitMs?: number;
     /** Shared agent runner owned outside the Telegram polling lifecycle. */
     tasks?: (agentId: string) => Promise<ReturnType<typeof createBotTasks>>;
+    /** Present when global listening agents may answer anyone. */
+    contacts?: Pick<ContactStore, "admit" | "isActive">;
   },
   secrets: Pick<Awaited<ReturnType<typeof openBotSecrets>>, "read">,
   hosts: { read(id: string): Promise<AgentHostConfig> },
@@ -86,8 +90,11 @@ export function createRegisteredBots(
       credentialsLoaded = true;
       if (connection.controller.signal.aborted) return;
       binding = openChatBinding(config.statePath, { ...agent, ownerId });
-      const access = createAgentAccess(registry, id, () =>
-        config.runtimeReady(id),
+      const access = createAgentAccess(
+        registry,
+        id,
+        () => config.runtimeReady(id),
+        config.contacts,
       );
       const tasks = config.tasks
         ? await config.tasks(id)
@@ -104,9 +111,36 @@ export function createRegisteredBots(
             access,
           });
       connection.tasks = tasks;
+      const contactStore = config.contacts;
+      const admitContact = (user: { id: number; name: string }) =>
+        contactStore!.admit({
+          agentId: id,
+          channel: "telegram",
+          platformUserId: String(user.id),
+          displayName: user.name,
+        });
+      const contacts: TelegramContacts | undefined =
+        agent.globalListening && contactStore
+          ? {
+              admit: (user) => admitContact(user).status,
+              submit(botId, chatId, userId, name, prompt, updateId) {
+                const admission = admitContact({ id: userId, name });
+                if (admission.status !== "accepted") return admission.status;
+                return tasks.submit(
+                  botId,
+                  chatId,
+                  prompt,
+                  updateId,
+                  undefined,
+                  admission.contact.id,
+                );
+              },
+            }
+          : undefined;
       const bot = makeBot(
         {
           telegramBotToken: token,
+          contacts,
           schedules: config.schedules
             ? () => config.schedules!.listByAgent(id)
             : undefined,

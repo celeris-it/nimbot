@@ -9,7 +9,7 @@ import type { ChatBinding } from "./chat-binding.js";
 import { splitTelegramText } from "./telegram-text.js";
 import { formatTelegramMarkdown } from "./telegram-markdown.js";
 import type { TaskOutcome } from "../tasks/task-queue.js";
-import { Bot, GrammyError, type Api } from "grammy";
+import { Bot, GrammyError, type Api, type Context } from "grammy";
 import type { DeliveryOutcome } from "../tasks/execution-history.js";
 import type { BotAccess } from "../agents/agent-access.js";
 import {
@@ -95,10 +95,30 @@ export type SubmitTask = (
   attachment?: { document?: TelegramDocument; replyDocumentId?: number },
 ) => { ahead: number; duplicate?: boolean; confirmation?: string };
 
+/**
+ * Private chats from anyone other than the owner, for a global listening agent.
+ * The Server records the contact and chooses its isolated conversation.
+ */
+export interface TelegramContacts {
+  admit(user: {
+    id: number;
+    name: string;
+  }): "accepted" | "blocked" | "rate_limited";
+  submit(
+    botId: number,
+    chatId: number,
+    userId: number,
+    name: string,
+    prompt: string,
+    updateId: number,
+  ): { ahead: number; duplicate?: boolean } | "blocked" | "rate_limited";
+}
+
 /** What one agent bot needs: its own token and the one owner it serves. */
 export interface BotConfig {
   telegramBotToken: string;
   agent: { id: string; name: string; ownerId: number };
+  contacts?: TelegramContacts;
   /** Server-owned, scoped to this agent. Prompts are never included in replies. */
   schedules?: () => ListedSchedule[];
   answerSchedule?(
@@ -136,6 +156,16 @@ export function createBot(
 
   // Reject before any handler. Group chats are outside the MVP's scope.
   bot.use(async (ctx, next) => {
+    if (
+      config.contacts &&
+      ctx.chat?.type === "private" &&
+      ctx.from &&
+      !ctx.from.is_bot &&
+      ctx.from.id !== config.agent.ownerId
+    ) {
+      await answerContact(ctx, config.contacts);
+      return;
+    }
     if (
       ctx.chat?.type !== "private" ||
       !ctx.from ||
@@ -405,6 +435,76 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
         `Queued: ${ahead} earlier task${ahead === 1 ? "" : "s"} will finish first.`,
       );
   });
+
+  async function answerContact(ctx: Context, contacts: TelegramContacts) {
+    if (ctx.callbackQuery) {
+      await ctx
+        .answerCallbackQuery({ text: "Not authorized.", show_alert: true })
+        .catch(() => {});
+      return;
+    }
+    const message = ctx.message;
+    if (!message || !ctx.chat || !ctx.from) return;
+    const user = {
+      id: ctx.from.id,
+      name: [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" "),
+    };
+    const text = message.text?.trim();
+    const command = text?.match(/^\/([A-Za-z]+)(?:@(\w+))?(?:\s|$)/);
+    if (command && command[2] && command[2] !== ctx.me.username) return;
+    if (command?.[1] === "start" || command?.[1] === "stop") {
+      // Commands do not create tasks, but a blocked contact still gets no answer.
+      if (contacts.admit(user) !== "accepted") return;
+      if (command[1] === "start")
+        await ctx.reply(`${config.agent.name}: send a message to start.`);
+      else if (stopTask?.isRunning(ctx.me.id, ctx.chat.id)) {
+        await ctx.reply("Stopping the current answer.");
+        stopTask.stop(ctx.me.id, ctx.chat.id);
+      } else await ctx.reply("Nothing is running.");
+      return;
+    }
+    if (!text) {
+      if (contacts.admit(user) === "accepted")
+        await ctx.reply("I can only read text messages.");
+      return;
+    }
+    if (command) {
+      if (contacts.admit(user) === "accepted")
+        await ctx.reply("Command not available. Send a text message.");
+      return;
+    }
+    if (hostStatus && (await hostStatus()) === "unavailable") {
+      if (contacts.admit(user) === "accepted")
+        await ctx.reply("I am not available right now. Try again later.");
+      return;
+    }
+    let result: ReturnType<TelegramContacts["submit"]>;
+    try {
+      result = contacts.submit(
+        ctx.me.id,
+        ctx.chat.id,
+        user.id,
+        user.name,
+        text,
+        ctx.update.update_id,
+      );
+    } catch {
+      await ctx.reply("I could not receive your message. Try again.");
+      return;
+    }
+    if (
+      result === "blocked" ||
+      (typeof result === "object" && result.duplicate)
+    )
+      return;
+    if (result === "rate_limited") {
+      await ctx.reply(
+        "You are sending messages too quickly. Wait a moment and try again.",
+      );
+      return;
+    }
+    if (result.ahead > 0) await ctx.reply("Received. I will answer shortly.");
+  }
 
   // Never log Telegram errors verbatim: they may contain tokens or message text.
   bot.catch(() =>

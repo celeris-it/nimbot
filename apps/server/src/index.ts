@@ -56,6 +56,10 @@ import { createNotifications } from "./notifications/notifications.js";
 import { createDiscordNotifications } from "./discord/discord-notifications.js";
 import { log } from "./logger.js";
 import { createRegisteredBots } from "./telegram/registered-bots.js";
+import {
+  openContactStore,
+  type ContactStore,
+} from "./contacts/contact-store.js";
 import { createAgentAccess } from "./agents/agent-access.js";
 import { createAgentAvatars } from "./agents/agent-avatars.js";
 import {
@@ -125,6 +129,7 @@ async function openRuntime(
   let operationalAlertStore;
   let discordInbox!: ReturnType<typeof openDiscordInbox>;
   let whatsappInbox!: ReturnType<typeof openWhatsAppInbox>;
+  let contactStore!: ContactStore;
   let registry!: ReturnType<typeof openAgentRegistry>;
   let botSecrets;
   let discordSecrets;
@@ -177,6 +182,7 @@ async function openRuntime(
     notificationStore = openNotificationStore(statePath);
     operationalAlertStore = openOperationalAlertStore(statePath);
     taskStore = openTaskStore(statePath);
+    contactStore = openContactStore(statePath);
     usageStore = openAgentUsage(statePath);
     scheduleStore = openScheduleStore(statePath);
     approvalStore = openApprovalStore(statePath);
@@ -205,6 +211,7 @@ async function openRuntime(
     approvalStore?.close();
     scheduleStore?.close();
     taskStore?.close();
+    contactStore?.close();
     usageStore?.close();
     discordInbox?.close();
     whatsappInbox?.close();
@@ -240,6 +247,7 @@ async function openRuntime(
     operationalAlertStore.close();
     notificationStore.close();
     taskStore.close();
+    contactStore.close();
     usageStore.close();
     registry.close();
     processStore?.close();
@@ -250,7 +258,7 @@ async function openRuntime(
     const hosts = { read: (id: string) => processAgents!.readHost(id) };
     const runtimeReady = (id: string) => processAgents?.ready(id) ?? false;
     const agentAccess = (id: string) =>
-      createAgentAccess(registry, id, () => runtimeReady(id));
+      createAgentAccess(registry, id, () => runtimeReady(id), contactStore);
     const allowsWork = runtimeReady;
     async function inspectHost(id: string) {
       try {
@@ -362,11 +370,17 @@ async function openRuntime(
                 ? discordAdmit(task as DiscordQueuedTask)
                 : task.origin.platform === "whatsapp"
                   ? whatsappAdmit(task as WhatsAppQueuedTask)
-                  : agentAccess(task.agentId).canExecute(
-                      task.origin.botId,
-                      registry.get(task.agentId)?.ownerId ?? 0,
-                      task.origin.chatId,
-                    );
+                  : task.contactId !== undefined
+                    ? agentAccess(task.agentId).canServeContact(
+                        task.origin.botId,
+                        task.origin.chatId,
+                        task.contactId,
+                      )
+                    : agentAccess(task.agentId).canExecute(
+                        task.origin.botId,
+                        registry.get(task.agentId)?.ownerId ?? 0,
+                        task.origin.chatId,
+                      );
         const peerTools = createPeerTools({
           agentId: id,
           grants: agentGrants,
@@ -541,6 +555,7 @@ async function openRuntime(
             taskStore,
             schedules: scheduleStore,
             tasks: (id) => taskServices.get(id),
+            contacts: contactStore,
             taskWaitMs: taskWaitMs(taskTimeoutSeconds),
             allowsWork,
             runtimeReady,

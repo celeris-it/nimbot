@@ -20,9 +20,10 @@ from the prompt. The agent has no tool that could read another session.
 ### Access (Server, Telegram and Discord)
 
 - [ ] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
+  Progress: Telegram done. Discord and WhatsApp pending.
   Decision: Telegram, Discord, and WhatsApp. On WhatsApp, each contact's own 24-hour window applies.
-- [ ] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
-- [ ] Per-contact rate limit (messages per minute and per day).
+- [x] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
+- [x] Per-contact rate limit (messages per minute and per day).
 - [ ] Block and unblock contacts.
 - [ ] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
   Decision: the same restricted mode. A global agent never has shell, workspace, memory, or application tools, in any chat.
@@ -30,7 +31,7 @@ from the prompt. The agent has no tool that could read another session.
 ### Per-contact conversation (Agent Host)
 
 - [x] Store a session map `contactKey -> OpenCode session ID` instead of the single ordinary session.
-- [ ] The Server sends the contact key as task metadata outside the prompt, like `sessionMode`.
+- [x] The Server sends the contact key as task metadata outside the prompt, like `sessionMode`.
 - [ ] Store customer attachments per contact, outside the shared workspace.
 
 ### Tool lockdown

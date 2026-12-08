@@ -5,6 +5,7 @@ import {
   executionModeSchema,
   webChatSchema,
   webChatFilesSchema,
+  taskContactsSchema,
 } from "../../../../scripts/state-schema.mjs";
 import type {
   DeliveryOutcome,
@@ -130,6 +131,8 @@ export interface DelegatedTask {
 }
 export type RoutedTask = (ChatTask | DelegatedTask) & {
   executionMode?: "plan" | "build";
+  /** A global listening contact; the Server picks its isolated conversation. */
+  contactId?: string;
   scheduleId?: string;
   scheduleName?: string;
   scheduledFor?: number;
@@ -362,11 +365,21 @@ export function openTaskStore(path: string) {
         .some((column) => column.name === "execution_mode")
     )
       db.exec(executionModeSchema);
+    if (
+      !db
+        .prepare("PRAGMA table_info(tasks)")
+        .all()
+        .some((column) => column.name === "contact_id")
+    )
+      db.exec(taskContactsSchema);
     db.exec(taskExecutionSchema);
     db.exec(webChatSchema);
     db.exec(webChatFilesSchema);
     db.exec(
       "CREATE INDEX IF NOT EXISTS tasks_agent_queue ON tasks (agent_id, status, seq)",
+    );
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS tasks_contact ON tasks (contact_id, created_at) WHERE contact_id IS NOT NULL",
     );
     db.exec(
       "CREATE INDEX IF NOT EXISTS tasks_schedule_outcomes ON tasks (agent_id, schedule_id, status, seq) WHERE schedule_id IS NOT NULL",
@@ -463,7 +476,7 @@ export function openTaskStore(path: string) {
     return undefined;
   }
   const columns =
-    "execution_mode, id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment";
+    "execution_mode, contact_id, id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment";
   function scheduleMetadata(row: Record<string, unknown>) {
     return row.scheduleId == null
       ? {}
@@ -481,6 +494,9 @@ export function openTaskStore(path: string) {
       agentId: String(row.agentId),
       prompt: String(row.prompt),
       executionMode: row.execution_mode as "plan" | "build",
+      ...(typeof row.contact_id === "string"
+        ? { contactId: row.contact_id }
+        : {}),
       ...scheduleMetadata(row),
     };
     if (row.platform === "web")
@@ -1270,6 +1286,7 @@ export function openTaskStore(path: string) {
         "id" | "scheduleId" | "scheduleName" | "scheduledFor"
       > & {
         updateId?: number;
+        contactId?: string;
       },
     ): {
       id: string;
@@ -1298,7 +1315,7 @@ export function openTaskStore(path: string) {
             .get(task.agentId)!.n,
         );
         db.prepare(
-          "INSERT INTO tasks (id, agent_id, bot_id, chat_id, prompt, status, created_at, updated_at, update_id, telegram_document, telegram_document_id, reply_document_id) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO tasks (id, agent_id, bot_id, chat_id, prompt, status, created_at, updated_at, update_id, telegram_document, telegram_document_id, reply_document_id, contact_id) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
         ).run(
           id,
           task.agentId,
@@ -1311,13 +1328,17 @@ export function openTaskStore(path: string) {
           task.telegramDocument ? JSON.stringify(task.telegramDocument) : null,
           task.telegramDocument?.messageId ?? null,
           task.replyDocumentId ?? null,
+          task.contactId ?? null,
         );
-        const confirmation = admitMode(
-          id,
-          task.agentId,
-          task.prompt,
-          !!(task.telegramDocument || task.replyDocumentId),
-        );
+        // A contact never changes the agent-wide mode; its tasks use Build.
+        const confirmation = task.contactId
+          ? undefined
+          : admitMode(
+              id,
+              task.agentId,
+              task.prompt,
+              !!(task.telegramDocument || task.replyDocumentId),
+            );
         db.exec("COMMIT");
         return {
           id,
@@ -2231,6 +2252,7 @@ export function createRoutedTaskQueue(
       prompt: string,
       updateId?: number,
       attachment?: { document?: TelegramDocument; replyDocumentId?: number },
+      contactId?: string,
     ) {
       const saved = config.store.enqueue({
         agentId: config.agentId,
@@ -2240,6 +2262,7 @@ export function createRoutedTaskQueue(
         telegramDocument: attachment?.document,
         replyDocumentId: attachment?.replyDocumentId,
         ...(updateId === undefined ? {} : { updateId }),
+        ...(contactId === undefined ? {} : { contactId }),
       });
       if (!saved.duplicate)
         (config.log ?? defaultLog).info("task.queued", {

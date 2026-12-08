@@ -1,0 +1,122 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { CONTACT_RATE_LIMITS, openContactStore } from "./contact-store.js";
+import { openTaskStore } from "../tasks/task-queue.js";
+import { openAgentRegistry } from "../agents/agent-registry.js";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+async function fixture() {
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-contacts-"));
+  const path = join(dir, "server.sqlite");
+  const registry = openAgentRegistry(path);
+  registry.createPending({ id: "shop", name: "Shop", globalListening: true });
+  const tasks = openTaskStore(path);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const clock = {
+    set at(value: number) {
+      vi.setSystemTime(value);
+    },
+    get at() {
+      return Date.now();
+    },
+  };
+  clock.at = 1_000_000;
+  const contacts = openContactStore(path);
+  cleanups.push(async () => {
+    contacts.close();
+    tasks.close();
+    registry.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const admit = (userId = "42", displayName = "Ana") =>
+    contacts.admit({
+      agentId: "shop",
+      channel: "telegram",
+      platformUserId: userId,
+      displayName,
+    });
+  const send = (contactId: string, updateId: number) => {
+    tasks.enqueue({
+      agentId: "shop",
+      botId: 1,
+      chatId: 42,
+      prompt: "hello",
+      updateId,
+      contactId,
+    });
+  };
+  return { contacts, tasks, clock, admit, send };
+}
+
+it("records each contact once with a random key and keeps the latest name", async () => {
+  const f = await fixture();
+  const first = f.admit();
+  if (first.status !== "accepted") throw new Error("not accepted");
+  expect(first.contact.id).toMatch(/^contact-[a-f0-9]{24}$/);
+  expect(first.contact.id).not.toContain("42");
+  f.clock.at += 5;
+  const again = f.admit("42", "Ana María");
+  expect(again).toMatchObject({
+    status: "accepted",
+    contact: {
+      id: first.contact.id,
+      displayName: "Ana María",
+      firstSeenAt: 1_000_000,
+      lastSeenAt: 1_000_005,
+    },
+  });
+  f.clock.at += 5;
+  const other = f.admit("43");
+  expect(other.status === "accepted" && other.contact.id).not.toBe(
+    first.contact.id,
+  );
+  expect(
+    f.contacts.list("shop").map(({ platformUserId }) => platformUserId),
+  ).toEqual(["43", "42"]);
+  expect(f.contacts.list("other")).toEqual([]);
+});
+
+it("ignores blocked contacts until they are unblocked", async () => {
+  const f = await fixture();
+  const first = f.admit();
+  if (first.status !== "accepted") throw new Error("not accepted");
+  const id = first.contact.id;
+  expect(f.contacts.isActive("shop", id, "telegram", "42")).toBe(true);
+  expect(f.contacts.isActive("shop", id, "discord", "42")).toBe(false);
+  expect(f.contacts.setBlocked("shop", id, true)).toBe(true);
+  expect(f.admit()).toEqual({ status: "blocked" });
+  expect(f.contacts.isActive("shop", id, "telegram", "42")).toBe(false);
+  expect(f.contacts.setBlocked("other", id, false)).toBe(false);
+  f.contacts.setBlocked("shop", id, false);
+  expect(f.admit().status).toBe("accepted");
+});
+
+it("limits each contact's messages per minute and per day", async () => {
+  const f = await fixture();
+  const first = f.admit();
+  if (first.status !== "accepted") throw new Error("not accepted");
+  let update = 0;
+  for (let i = 0; i < CONTACT_RATE_LIMITS.perMinute; i++)
+    f.send(first.contact.id, update++);
+  expect(f.admit()).toEqual({ status: "rate_limited" });
+  expect(f.admit("43").status).toBe("accepted");
+  f.clock.at += 60_001;
+  expect(f.admit().status).toBe("accepted");
+  for (
+    let i = CONTACT_RATE_LIMITS.perMinute;
+    i < CONTACT_RATE_LIMITS.perDay;
+    i++
+  )
+    f.send(first.contact.id, update++);
+  f.clock.at += 60_001;
+  expect(f.admit()).toEqual({ status: "rate_limited" });
+  f.clock.at += 86_400_000;
+  expect(f.admit().status).toBe("accepted");
+});

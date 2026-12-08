@@ -206,12 +206,18 @@ export function createBotTasks(config: {
           ? !!config.discord?.admit(task as DiscordQueuedTask)
           : task.origin.platform === "whatsapp"
             ? !!config.whatsapp?.admit(task as WhatsAppQueuedTask)
-            : !config.access ||
-              config.access.canExecute(
-                task.origin.botId,
-                config.ownerId(),
-                task.origin.chatId,
-              );
+            : task.contactId !== undefined
+              ? config.access?.canServeContact?.(
+                  task.origin.botId,
+                  task.origin.chatId,
+                  task.contactId,
+                ) === true
+              : !config.access ||
+                config.access.canExecute(
+                  task.origin.botId,
+                  config.ownerId(),
+                  task.origin.chatId,
+                );
   const discordDestination = (
     origin: DiscordDestination["origin"],
   ): DiscordDestination => ({
@@ -1103,6 +1109,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
             ...(saved.origin.platform === "delegated"
               ? { sessionMode: "fresh" as const }
               : {}),
+            ...(saved.contactId ? { contactKey: saved.contactId } : {}),
             ...(tools ? { tools } : {}),
             onTool: (request, toolSignal) =>
               tools

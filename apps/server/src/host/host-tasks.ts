@@ -45,6 +45,8 @@ export interface HostTaskExecution {
   tools?: TaskCapability;
   /** Server-selected isolation for a delegated turn; never inferred from prompt text. */
   sessionMode?: "fresh";
+  /** Server-selected conversation of one global listening contact. */
+  contactKey?: string;
   attachmentMode?: "multiple";
   admission?: ModelAdmission;
   onUsage?(hostTaskId: string, usage: TaskUsage): void;
@@ -238,6 +240,9 @@ export function createHostTasks(
             : {}),
           ...(execution?.sessionMode
             ? { sessionMode: execution.sessionMode }
+            : {}),
+          ...(execution?.contactKey
+            ? { contactKey: execution.contactKey }
             : {}),
         }),
       );
