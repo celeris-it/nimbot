@@ -56,8 +56,8 @@ Run lint, type-check, and tests before finishing any change.
 - An installation is a single trust domain that includes the Server and its agents. Agents can read each other's data and Server state, including secrets. Do not present Server-side approvals, grants, or rules as a security boundary against an agent with shell access, and keep this trust model accurate in the panel and documentation.
 - Start Agent Hosts with an explicit minimal environment. Do not pass Server configuration or secrets to them. Keep one Host API token per agent and bind Agent Hosts to loopback.
 - The Docker deployment runs the whole application as non-root in one container per installation, without the Docker socket.
-- Agents can connect Telegram, Discord, or both after creation. Each connection uses a distinct bot and an owner-bound private chat. The authenticated web panel handles administration. Do not add a management bot. Do not introduce a shared selected-agent or `/use` workflow.
-- Keep Telegram bot tokens and all polling connections in the Server process. Never hand them to Agent Host processes, model context, task events, or logs.
+- Agents can connect Telegram, Discord, WhatsApp, or any combination after creation. Each connection uses a distinct bot or phone number and an owner-bound private chat. WhatsApp uses only the official Cloud API, receives messages through a signed public webhook, and replies only within Meta's 24-hour window. The authenticated web panel handles administration. Do not add a management bot. Do not introduce a shared selected-agent or `/use` workflow.
+- Keep Telegram bot tokens, WhatsApp access tokens and App Secrets, and all polling and webhook connections in the Server process. Never hand them to Agent Host processes, model context, task events, or logs.
 - Keep Telegram-specific code out of the agent runtime.
 - Keep OpenCode-specific code behind the engine interface.
 - Persist messages and tasks before executing them.

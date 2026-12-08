@@ -1,9 +1,9 @@
 # Nimbot architecture
 
-One Nimbot Server serves the administration panel, maintains each agent’s Telegram and Discord connections, and manages agent runtime lifecycle on the same machine. Native development uses Server-managed Agent Host child processes. Docker packages the same Server and Agent Host processes in one non-root container per installation.
+One Nimbot Server serves the administration panel, maintains each agent’s Telegram, Discord, and WhatsApp connections, and manages agent runtime lifecycle on the same machine. Native development uses Server-managed Agent Host child processes. Docker packages the same Server and Agent Host processes in one non-root container per installation.
 
 ```text
-  Web panel (admin)      Telegram and Discord bots
+  Web panel (admin)    Telegram, Discord, WhatsApp
           |                         |
           +------------+------------+
                        |
@@ -56,7 +56,7 @@ budget. The test uses local HTTP and the production one-second polling interval.
 
 ### Structured approvals
 
-Service-validated actions go through an approval gate: per-agent rules (Ask each time, Deny, Always allow for verified read-only actions) matched on a trusted operation identifier and exact target, with deny taking precedence and asking as the default. Questions go to the task's own Telegram chat or Discord DM using single-use buttons, rechecked for the current owner and binding at click time.
+Service-validated actions go through an approval gate: per-agent rules (Ask each time, Deny, Always allow for verified read-only actions) matched on a trusted operation identifier and exact target, with deny taking precedence and asking as the default. Questions go to the task's own Telegram chat, Discord DM, or WhatsApp chat using single-use buttons (WhatsApp reply buttons must answer the approval message itself), rechecked for the current owner and binding at click time.
 
 Rules, grants and the action fingerprint are checked again immediately before the side effect; expiry, failed delivery, cancellation or a restart deny, and an interrupted execution is recorded as uncertain and never replayed.
 
@@ -120,10 +120,18 @@ process lifecycle operations; neither requires access to the Docker daemon.
 
 Deletion requires explicit confirmation and keeps agent data unless purge is
 separately selected. If Telegram is connected, deletion stops polling and removes
-the local Telegram chat binding and credentials. Remove a Discord connection from **Channels** before
-deleting its agent. Deleting the Telegram bot identity is a separate action in BotFather.
+the local Telegram chat binding and credentials. Remove Discord and WhatsApp connections from **Channels** before
+deleting their agent. Deleting the Telegram bot identity is a separate action in BotFather.
 
 Explicitly deleting agent data removes its workspace, OpenCode session history, and Host task state, including private memory and the tool outbox. Shared provider connections belong to the installation. Approval history, delegation records, peer notes, and the MCP catalog live in the separate Server database. Deleting an agent removes its MCP access settings. Shared MCP credentials belong to the installation. Backups can still contain copies of deleted data.
+
+### WhatsApp
+
+WhatsApp uses Meta's official Cloud API over plain HTTPS requests to the Graph API; unofficial WhatsApp Web clients are not supported. Each agent can link one Business phone number with a permanent access token, the App Secret, and one owner number. The Server verifies the number with Meta before saving, refuses an owner equal to the agent's own number, and stores the token and App Secret in a private credential file outside SQLite. Credentials never reach the Agent Host, model context, task events, or logs.
+
+Meta delivers messages by webhook, so the installation must be reachable at a public HTTPS `PANEL_URL`. Each agent has its own callback URL, `/whatsapp/webhook/<agent ID>`, served outside panel sessions. The GET handshake requires the agent's generated verify token, which stays stable when credentials change. POST bodies are limited to 512 KiB and must carry a valid `X-Hub-Signature-256` HMAC of the raw body with the App Secret. Only the `messages` field from the owner to the linked number is processed, so echoes and messages from other numbers are ignored. Messages are deduplicated by phone number ID and `wamid` and committed with the owner's last inbound time before Meta receives `200`; a failed commit returns `500` so Meta retries.
+
+WhatsApp only allows free-form replies within 24 hours of the owner's last message. Replies, approvals, files, typing indicators, and schedule or notification deliveries are sent only inside that window. Outside it, tasks and schedules still run, their results stay in the panel, and delivery is recorded as not sent. Template messages are not used. Replies are converted to WhatsApp formatting, split at 4,096 characters, and sent through a per-number queue that backs off on rate limits. Incoming documents, images, audio, and video up to 10 MiB are downloaded from Meta’s media hosts into the task’s attachment folder before the task runs. Server schema version 17 adds the connection, inbox, and task columns through a transactional migration.
 
 ### Web chat files
 

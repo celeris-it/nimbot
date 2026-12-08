@@ -145,8 +145,8 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Documentation
 
-- [ ] Update README.md scope and AGENTS.md channel constraints ("Telegram, Discord, or both").
-- [ ] Update ARCHITECTURE.md: inbound webhook, public HTTPS requirement, and the 24-hour window.
+- [x] Update README.md scope and AGENTS.md channel constraints ("Telegram, Discord, or both").
+- [x] Update ARCHITECTURE.md: inbound webhook, public HTTPS requirement, and the 24-hour window.
 - [ ] Setup guide in `nimbot-docs`: Meta Business account, app, phone number, permanent token, App Secret, and webhook configuration.
 
 ### Out of scope

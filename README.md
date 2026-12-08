@@ -2,7 +2,7 @@
 
 **Your AI agents, on your own server.**
 
-Nimbot is a self-hosted app for running AI agents. Create and manage them in a web panel, then give them tasks through the panel chat or private Telegram or Discord messages. Each agent keeps its own files and conversation history and can continue working while you’re offline.
+Nimbot is a self-hosted app for running AI agents. Create and manage them in a web panel, then give them tasks through the panel chat or private Telegram, Discord, or WhatsApp messages. Each agent keeps its own files and conversation history and can continue working while you’re offline.
 
 The self-hosted app is free. You provide the server and AI provider connection.
 
@@ -11,7 +11,7 @@ The self-hosted app is free. You provide the server and AI provider connection.
 ## Get started
 
 1. [Install Nimbot with Docker](https://docs.nimbot.link/installation/). If you're coming from the older per-agent Docker layout, [start with a new data volume](https://docs.nimbot.link/installation/) and keep your old data.
-2. Open the installer’s activation link and create your administrator password, or sign in if a password is already configured. Create an agent. In **Channels**, connect your Telegram or Discord bot. You can connect both.
+2. Open the installer’s activation link and create your administrator password, or sign in if a password is already configured. Create an agent. In **Channels**, connect your Telegram or Discord bot or a WhatsApp Business number. You can connect several.
 3. Connect a provider from **AI providers**. Under **Model and usage**, choose a model for your agent or use the default.
 4. Send the bot a private message from the owner account you configured. The first message links your chat and starts your first task.
 
@@ -19,10 +19,11 @@ See the [first-agent setup guide](https://docs.nimbot.link/first-agent/) for ste
 
 ## What you can do
 
-- Chat with agents directly from the panel using the floating chat button. Choose an agent, send text, and review completed replies and approvals. Expand the floating chat into a large modal (full screen on mobile) and restore it without losing your draft or reading position. Agent replies support Markdown formatting, including links, lists, tables, and code blocks. The conversation combines direct web, Telegram, and Discord tasks using the agent’s shared context; replies also return to the channel where each task started. Web chat works without a connected bot. Historical responses appear when saved data is available. Web chat supports creating and managing schedules without a connected bot; their results are saved in the panel chat. Web chat supports sending and receiving up to five files per message or response (10 MiB per file, 25 MiB total). Send files with or without text and download them from the saved conversation, even while the agent is stopped. Images are supplied as workspace files for the agent to inspect with its available tools. Unsent file selections stay in this browser tab; unused uploaded files expire after 24 hours. Streaming replies are not supported.
+- Chat with agents directly from the panel using the floating chat button. Choose an agent, send text, and review completed replies and approvals. Expand the floating chat into a large modal (full screen on mobile) and restore it without losing your draft or reading position. Agent replies support Markdown formatting, including links, lists, tables, and code blocks. The conversation combines direct web, Telegram, Discord, and WhatsApp tasks using the agent’s shared context; replies also return to the channel where each task started. Web chat works without a connected bot. Historical responses appear when saved data is available. Web chat supports creating and managing schedules without a connected bot; their results are saved in the panel chat. Web chat supports sending and receiving up to five files per message or response (10 MiB per file, 25 MiB total). Send files with or without text and download them from the saved conversation, even while the agent is stopped. Images are supplied as workspace files for the agent to inspect with its available tools. Unsent file selections stay in this browser tab; unused uploaded files expire after 24 hours. Streaming replies are not supported.
 
-- Switch an agent between OpenCode Plan and Build with `/plan` and `/build` in web chat, Telegram, or Discord. Add instructions after the command to run a task in that mode. The choice is shared across chats and survives restarts; queued tasks keep their original mode. Schedules, webhooks, and delegations use Build. Plan retains enabled application tools and MCP access, which can make external changes. [Planning and execution](https://docs.nimbot.link/operations/#plan-and-build)
+- Switch an agent between OpenCode Plan and Build with `/plan` and `/build` in web chat, Telegram, Discord, or WhatsApp. Add instructions after the command to run a task in that mode. The choice is shared across chats and survives restarts; queued tasks keep their original mode. Schedules, webhooks, and delegations use Build. Plan retains enabled application tools and MCP access, which can make external changes. [Planning and execution](https://docs.nimbot.link/operations/#plan-and-build)
 
+- Connect a WhatsApp number through Meta's official WhatsApp Cloud API. Nimbot answers only the configured owner number and needs a public HTTPS URL so Meta can deliver webhooks. WhatsApp allows replies only within 24 hours of your last message to the agent; outside that window results, schedules, and notifications stay in the panel. [WhatsApp setup](https://docs.nimbot.link/whatsapp/)
 - Ask an agent to work with files, run terminal commands, or use a browser. Send documents and receive generated files in the same chat. Send individual Telegram photos, with or without instructions, for the agent to analyze using an image-capable model.
 - Queue tasks, follow progress, and review results or cancel active work. The panel shows recent executions and model usage.
 - Write Markdown rules shared by every agent in **Rules**, or rules for one agent in its own **Rules** section. Agent rules take precedence over shared rules, and changes apply from the next task. Rules guide the model; tool approvals still apply.
