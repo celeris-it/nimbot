@@ -1,18 +1,36 @@
 <script lang="ts">
   import { formattingLocale, messages, numberFormat } from "./i18n/language.js";
   import { ActionButton, StatusBadge } from "./components/index.js";
-  import type { PanelContact as Contact } from "../../server/src/panel/panel-contracts.js";
+  import type {
+    ContactMessage,
+    PanelContact as Contact,
+  } from "../../server/src/panel/panel-contracts.js";
   let {
     agent,
     contacts,
     busy,
     block,
+    loadConversation,
   }: {
     agent: { id: string; name: string };
     contacts: Contact[] | undefined;
     busy: boolean;
     block: (contact: Contact, blocked: boolean) => Promise<void>;
+    loadConversation: (contact: Contact) => Promise<ContactMessage[]>;
   } = $props();
+  let open = $state<{
+    contact: Contact;
+    messages: ContactMessage[] | undefined;
+  }>();
+  async function show(contact: Contact) {
+    open = { contact, messages: undefined };
+    try {
+      const messages = await loadConversation(contact);
+      if (open?.contact.id === contact.id) open = { contact, messages };
+    } catch {
+      if (open?.contact.id === contact.id) open = undefined;
+    }
+  }
   const date = (at: number) => new Date(at).toLocaleString($formattingLocale);
   const channels = {
     telegram: "Telegram",
@@ -68,7 +86,10 @@
                   : $messages("Active")}
               />
             </td>
-            <td>
+            <td class="flex flex-wrap gap-2">
+              <ActionButton onclick={() => show(contact)}
+                >{$messages("Conversation")}</ActionButton
+              >
               <ActionButton
                 variant={contact.blockedAt ? "ghost" : "danger"}
                 disabled={busy}
@@ -84,3 +105,36 @@
     </table>
   {/if}
 </section>
+{#if open}
+  <section class="card" aria-labelledby="contact-conversation">
+    <h2 id="contact-conversation" tabindex="-1">
+      {$messages("Conversation with")}
+      {open.contact.displayName || open.contact.platformUserId}
+    </h2>
+    {#if !open.messages}
+      <p role="status">{$messages("Loading…")}</p>
+    {:else if open.messages.length === 0}
+      <p>{$messages("No messages.")}</p>
+    {:else}
+      <p>{$messages("Latest 100 messages, oldest first.")}</p>
+      {#each open.messages as message (message.id)}
+        <div class="chat chat-start">
+          <div class="chat-header">
+            {open.contact.displayName || open.contact.platformUserId}
+            <time class="opacity-70">{date(message.createdAt)}</time>
+          </div>
+          <div class="chat-bubble whitespace-pre-wrap">{message.prompt}</div>
+        </div>
+        <div class="chat chat-end">
+          <div class="chat-header">{agent.name}</div>
+          <div class="chat-bubble chat-bubble-primary whitespace-pre-wrap">
+            {message.response ??
+              (message.status === "queued" || message.status === "running"
+                ? $messages("Answering…")
+                : $messages("No answer."))}
+          </div>
+        </div>
+      {/each}
+    {/if}
+  </section>
+{/if}

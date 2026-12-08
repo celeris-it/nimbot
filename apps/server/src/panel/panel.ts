@@ -27,6 +27,7 @@ import type {
   AgentDetail,
   GlobalAgentSettings,
   PanelContact,
+  ContactMessage,
   PanelSession,
   PanelStatus,
   ScheduleList,
@@ -174,6 +175,11 @@ export interface PanelDeps {
   /** People who wrote to a global listening agent. */
   contacts?: Pick<ContactStore, "setBlocked"> & {
     list(agentId: string): PanelContact[];
+    /** Undefined when the contact does not belong to the agent. */
+    conversation(
+      agentId: string,
+      contactId: string,
+    ): ContactMessage[] | undefined;
   };
   memories?: ReturnType<
     typeof import("../memory/host-memories.js").createHostMemories
@@ -1153,6 +1159,15 @@ export function createPanel(
       contacts: deps.contacts!.list(c.req.param("id")),
     }),
   );
+  app.get("/api/agents/:id/contacts/:contactId/messages", (c) => {
+    const messages = deps.contacts!.conversation(
+      c.req.param("id"),
+      c.req.param("contactId"),
+    );
+    return messages
+      ? c.json({ messages })
+      : c.json(panelError("contact_not_found"), 404);
+  });
   app.post("/api/agents/:id/contacts/:contactId/block", async (c) => {
     const form = await parseForm(
       c,

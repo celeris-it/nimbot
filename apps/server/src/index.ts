@@ -879,6 +879,10 @@ async function openRuntime(
             }));
           },
           setBlocked: contactStore.setBlocked,
+          conversation: (agentId, contactId) =>
+            contactStore.get(agentId, contactId)
+              ? taskStore.contactConversation(agentId, contactId)
+              : undefined,
         },
         skills,
         loadAvatar: avatars.get,

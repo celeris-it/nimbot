@@ -142,6 +142,16 @@ export type PanelContact = Contact & {
   tokens: { today: number; month: number };
 };
 
+/** One contact message and the agent's answer, if any. */
+export interface ContactMessage {
+  id: string;
+  status:
+    "queued" | "running" | "completed" | "failed" | "interrupted" | "cancelled";
+  createdAt: number;
+  prompt: string;
+  response: string | null;
+}
+
 /** Settings that only a global listening agent has; a null budget is unlimited. */
 export interface GlobalAgentSettings {
   referenceText: string;

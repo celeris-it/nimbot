@@ -77,7 +77,10 @@
   import Delegations from "./Delegations.svelte";
   import McpAgentAccess from "./McpAgentAccess.svelte";
   import Contacts from "./Contacts.svelte";
-  import type { PanelContact as Contact } from "../../server/src/panel/panel-contracts.js";
+  import type {
+    ContactMessage,
+    PanelContact as Contact,
+  } from "../../server/src/panel/panel-contracts.js";
   import { mcpActivationMessage } from "./mcp-activation-message.js";
   import McpCatalog from "./McpCatalog.svelte";
   import type { McpDefinitionSettings } from "../../server/src/mcp/mcp-catalog.js";
@@ -2003,6 +2006,12 @@
               {contacts}
               {busy}
               block={blockContact}
+              loadConversation={async (contact) =>
+                (
+                  await request<{ messages: ContactMessage[] }>(
+                    `/api/agents/${encodeURIComponent(agent!.id)}/contacts/${encodeURIComponent(contact.id)}/messages`,
+                  )
+                ).messages}
             />{/key}
         {:else if route[2] === "memory"}
           {#key agent.id}<Memory

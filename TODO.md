@@ -57,9 +57,9 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 
 ### Panel
 
-- [ ] Global listening toggle with a clear warning about what the setting does.
+- [x] Global listening toggle with a clear warning about what the setting does.
 - [ ] Contacts page: list contacts, view each conversation, block, and delete a contact's conversation and files.
-  Progress: list, block, and unblock done. Viewing and deleting a conversation pending.
+  Progress: list, block, unblock, and viewing a conversation done. Deleting a conversation pending.
 - [ ] Conversation retention setting (automatic deletion after N days).
 - [ ] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
   Decision: a Server-side `request_human` tool, the only application tool a global task receives. It reads no data.

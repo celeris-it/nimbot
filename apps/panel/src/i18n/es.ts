@@ -447,6 +447,12 @@ export const spanish = {
   "People who wrote to this agent. Each contact has a separate conversation. A blocked contact gets no answer. Token days and months start in UTC.":
     "Personas que le escribieron a este agente. Cada contacto tiene una conversación separada. Un contacto bloqueado no recibe respuesta. Los días y meses de tokens empiezan en UTC.",
   "Tokens today": "Tokens hoy",
+  "Conversation with": "Conversación con",
+  "No messages.": "No hay mensajes.",
+  "Latest 100 messages, oldest first.":
+    "Últimos 100 mensajes, del más antiguo al más reciente.",
+  "Answering…": "Respondiendo…",
+  "No answer.": "Sin respuesta.",
   "Tokens this month": "Tokens este mes",
   Unblock: "Desbloquear",
   "This contact is no longer available.":

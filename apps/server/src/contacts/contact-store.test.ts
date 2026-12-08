@@ -135,3 +135,29 @@ it("refuses a contact over its token budget after the block and rate checks", as
   f.contacts.setBlocked("shop", id, true);
   expect(f.admit().status).toBe("blocked");
 });
+
+it("lists a contact's messages with the agent's answers, oldest first", async () => {
+  const f = await fixture();
+  const admission = f.admit();
+  const other = f.admit("43");
+  if (admission.status !== "accepted" || other.status !== "accepted")
+    throw new Error("not admitted");
+  f.send(admission.contact.id, 1);
+  f.send(other.contact.id, 2);
+  f.send(admission.contact.id, 3);
+  const first = f.tasks.claimNext("shop")!;
+  f.tasks.finish(first.id, "completed", { ok: true, output: "Hi Ana" }, true);
+  const conversation = f.tasks.contactConversation(
+    "shop",
+    admission.contact.id,
+  );
+  expect(
+    conversation.map(({ status, response }) => [status, response]),
+  ).toEqual([
+    ["completed", "Hi Ana"],
+    ["queued", null],
+  ]);
+  expect(
+    f.tasks.contactConversation("shop", admission.contact.id, 1),
+  ).toHaveLength(1);
+});

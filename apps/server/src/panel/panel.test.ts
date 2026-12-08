@@ -1091,6 +1091,18 @@ describe("contacts", () => {
       contacts: {
         list: (agentId) => (agentId === "shop" ? [contact] : []),
         setBlocked,
+        conversation: (agentId, contactId) =>
+          agentId === "shop" && contactId === contact.id
+            ? [
+                {
+                  id: "t1",
+                  status: "completed",
+                  createdAt: 3,
+                  prompt: "Hours?",
+                  response: "9 to 18.",
+                },
+              ]
+            : undefined,
       },
     });
     const { cookie } = await login();
@@ -1098,6 +1110,20 @@ describe("contacts", () => {
       headers: { Cookie: cookie },
     });
     expect(await list.json()).toEqual({ contacts: [contact] });
+    const messages = await app.request(
+      "/api/agents/shop/contacts/contact-1/messages",
+      { headers: { Cookie: cookie } },
+    );
+    expect(await messages.json()).toMatchObject({
+      messages: [{ prompt: "Hours?", response: "9 to 18." }],
+    });
+    expect(
+      (
+        await app.request("/api/agents/shop/contacts/other/messages", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(404);
     expect(
       (
         await app.request("/api/agents/missing/contacts", {

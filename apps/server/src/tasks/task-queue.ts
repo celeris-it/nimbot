@@ -1817,6 +1817,25 @@ export function openTaskStore(path: string) {
           rows.length > 20 ? `${rows[19]!.updated_at}.${rows[19]!.seq}` : null,
       };
     },
+    /** A contact's latest messages and the agent's answers, oldest first. */
+    contactConversation(agentId: string, contactId: string, limit = 100) {
+      return db
+        .prepare(
+          `SELECT * FROM (SELECT t.seq, t.id, t.status, t.created_at, t.prompt, d.response_text
+          FROM tasks t LEFT JOIN task_execution_details d ON d.task_id = t.id
+          WHERE t.agent_id = ? AND t.contact_id = ? ORDER BY t.seq DESC LIMIT ?)
+          ORDER BY seq`,
+        )
+        .all(agentId, contactId, limit)
+        .map((row) => ({
+          id: String(row.id),
+          status: row.status as TaskStatus,
+          createdAt: Number(row.created_at),
+          prompt: String(row.prompt),
+          response:
+            typeof row.response_text === "string" ? row.response_text : null,
+        }));
+    },
     getExecution(agentId: string, taskId: string) {
       const row = db
         .prepare(
