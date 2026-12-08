@@ -86,7 +86,7 @@ when the window is closed, it does not reply on WhatsApp.
 - [ ] `apps/server/src/whatsapp/` module, mirroring the Discord layout.
 - [ ] `whatsapp-secret.ts`: store the access token and App Secret in the Server's private credential storage. Never pass them to Agent Hosts, model context, task events, or logs.
 - [ ] `whatsapp-identity.ts`: verify the Phone Number ID and access token against the Graph API when saving the connection.
-- [ ] `whatsapp-configuration.ts`: configure, replace, and remove the connection (phone number ID, display number, owner `wa_id`, credential ref, verify token). Reject a phone number already assigned to another agent.
+- [ ] `whatsapp-configuration.ts`: configure, replace, and remove the connection (phone number ID, display number, owner `wa_id`, credential ref, verify token). Reject a phone number already assigned to another agent. Reject an owner `wa_id` equal to the agent's own WhatsApp number.
 - [ ] Evaluate `@solvejet/whatsapp-cloud-api` (no runtime dependencies, signature verification, test helpers) against plain `fetch` before adding it.
 
 ### Inbound webhook
@@ -96,6 +96,7 @@ when the window is closed, it does not reply on WhatsApp.
 - [ ] Verify `X-Hub-Signature-256` with the App Secret over the raw body; reject unsigned or invalid deliveries.
 - [ ] Bound the request body size.
 - [ ] Accept only private messages from the bound owner; ignore every other sender and status updates that do not apply.
+- [ ] Prevent reply loops: ignore any message whose `from` is the agent's own WhatsApp number, and ignore `smb_message_echoes` events (sent when the number also uses the WhatsApp Business app through coexistence).
 - [ ] Deduplicate by `wamid` (Meta redelivers webhooks) and persist the message as a task before acknowledging with 200.
 - [ ] Record the time of the owner's last inbound message to track the 24-hour window.
 - [ ] Recognize `/plan` and `/build`, like Telegram and Discord.
@@ -139,7 +140,7 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Tests
 
-- [ ] Signature verification, GET handshake, owner filtering, `wamid` deduplication, persist-before-ack, closed-window behaviour, message chunking, approvals, attachments, and migrations.
+- [ ] Signature verification, GET handshake, owner filtering, loop prevention (own number and echoes ignored, owner equal to the bot number rejected), `wamid` deduplication, persist-before-ack, closed-window behaviour, message chunking, approvals, attachments, and migrations.
 
 ### Documentation
 
