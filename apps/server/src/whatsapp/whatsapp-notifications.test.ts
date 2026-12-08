@@ -212,3 +212,46 @@ it("sends approval reply buttons and uploads files as documents", async () => {
   ).rejects.toThrow("could not be confirmed");
   expect(closed).not.toHaveBeenCalled();
 });
+
+it("delivers durable notifications to the saved owner only within the window", async () => {
+  const { createNotifications } =
+    await import("../notifications/notifications.js");
+  const { createDurableNotifications } =
+    await import("../notifications/durable-notifications.js");
+  const { openNotificationStore } =
+    await import("../notifications/notification-store.js");
+  const store = openNotificationStore(":memory:");
+  try {
+    let last: number | null = now - 1000;
+    const request = vi.fn<Graph>(async () => ok());
+    const adapter = createWhatsAppNotifications(
+      async () => target,
+      () => last,
+      request as unknown as typeof fetch,
+      () => now,
+    );
+    const durable = createDurableNotifications(
+      store,
+      createNotifications({ whatsapp: adapter }),
+    );
+    expect(await durable.send("a", "first", "whatsapp", "Hello")).toMatchObject(
+      { status: "delivered" },
+    );
+    expect(JSON.parse(String(request.mock.calls[0]![1]!.body)).to).toBe(
+      target.ownerId,
+    );
+    last = null;
+    expect(await durable.send("a", "second", "whatsapp", "Hello")).toEqual({
+      status: "failed",
+      sentParts: 0,
+      reason: "window_closed",
+    });
+    expect(store.get("a", "second")).toMatchObject({
+      status: "failed",
+      reason: "window_closed",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    store.close();
+  }
+});

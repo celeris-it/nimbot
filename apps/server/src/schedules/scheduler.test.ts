@@ -537,3 +537,58 @@ it("keeps web skip outcomes in the panel without sending bot notifications", asy
     "skipped_not_ready",
   );
 });
+
+it("routes WhatsApp schedules to the saved owner and records skip notices on the WhatsApp channel", async () => {
+  const whatsapp = {
+    platform: "whatsapp",
+    phoneNumberId: "106540352242922",
+    ownerId: "5491155550100",
+  } as const;
+  f.admit.mockResolvedValue(whatsapp);
+  const schedule = f.store.create({ ...input, deliveryChannel: "whatsapp" });
+  expect(f.store.get(schedule.id)?.deliveryChannel).toBe("whatsapp");
+  const scheduler = f.scheduler();
+  expect(await scheduler.runNow(schedule)).toMatchObject({
+    outcome: "enqueued",
+  });
+  const task = f.tasks.claimNextTask("a")!;
+  expect(task).toMatchObject({ origin: whatsapp, scheduleId: schedule.id });
+  expect(task.origin).not.toHaveProperty("messageId");
+  f.tasks.finish(task.id, "completed");
+
+  const result = f.store.runNow(schedule, "skipped_not_ready");
+  if (!result.recorded) throw new Error("Expected recorded skip");
+  const send = vi.fn(
+    async (
+      _agentId: string,
+      _requestId: string,
+      _channel: string,
+      _text: string,
+      deliver?: () => Promise<unknown>,
+    ) => {
+      await deliver?.();
+      return { status: "failed", sentParts: 0, reason: "window_closed" };
+    },
+  );
+  const deliver = vi.fn(async () => ({
+    status: "failed" as const,
+    sentParts: 0,
+    reason: "window_closed" as const,
+  }));
+  await createScheduleSkipNotifier({ send } as never, undefined, {
+    origin: () => whatsapp,
+    send: deliver,
+  })(schedule, result.run);
+  expect(send).toHaveBeenCalledWith(
+    "a",
+    `schedule-skip-${result.run.id}`,
+    "whatsapp",
+    expect.stringContaining("was skipped"),
+    expect.any(Function),
+  );
+  expect(deliver).toHaveBeenCalledWith(
+    "a",
+    whatsapp,
+    expect.stringContaining("Summary"),
+  );
+});

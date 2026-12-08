@@ -688,21 +688,39 @@ async function openRuntime(
                 ? origin
                 : undefined;
             },
+            (id) => {
+              const origin = linkedWhatsApp(id);
+              return origin && whatsappAdmit({ agentId: id, origin })
+                ? origin
+                : undefined;
+            },
           )
         : async () => undefined,
       isOverlapping: taskStore.isScheduleOverlapping,
       kick: async (id) => {
         (await taskServices.get(id)).resume();
       },
-      notifySkip: createScheduleSkipNotifier(notifications, {
-        origin: linkedDiscord,
-        send(agentId, origin, text) {
-          const task = { agentId, origin };
-          return discordDelivery.sendTask(task, text, () =>
-            matchesDiscord(task),
-          );
+      notifySkip: createScheduleSkipNotifier(
+        notifications,
+        {
+          origin: linkedDiscord,
+          send(agentId, origin, text) {
+            const task = { agentId, origin };
+            return discordDelivery.sendTask(task, text, () =>
+              matchesDiscord(task),
+            );
+          },
         },
-      }),
+        {
+          origin: linkedWhatsApp,
+          send(agentId, origin, text) {
+            const task = { agentId, origin };
+            return whatsappDelivery.sendTask(task, text, () =>
+              matchesWhatsApp(task),
+            );
+          },
+        },
+      ),
     });
     const panel = createPanel(
       panelConfig,

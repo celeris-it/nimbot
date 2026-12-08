@@ -212,3 +212,33 @@ it("rechecks web availability after contacting the Host", async () => {
   });
   expect(await f.admit(web)).toBeUndefined();
 });
+
+it("uses the WhatsApp connection and rechecks it after Host status", async () => {
+  const origin = {
+    platform: "whatsapp" as const,
+    phoneNumberId: "106540352242922",
+    ownerId: "5491155550100",
+  };
+  const resolve = vi
+    .fn<() => typeof origin | undefined>()
+    .mockReturnValue(origin);
+  const admit = createScheduleAdmission(
+    f.registry,
+    f.hosts,
+    f.status,
+    () => true,
+    undefined,
+    resolve,
+  );
+  const whatsapp = { ...schedule, deliveryChannel: "whatsapp" as const };
+  f.db.prepare("DELETE FROM chat_bindings").run();
+  expect(await admit(whatsapp)).toEqual(origin);
+  resolve
+    .mockReturnValueOnce(origin)
+    .mockReturnValueOnce({ ...origin, ownerId: "5491100000000" });
+  expect(await admit(whatsapp)).toBeUndefined();
+  resolve.mockReturnValue(undefined);
+  f.hosts.read.mockClear();
+  expect(await admit(whatsapp)).toBeUndefined();
+  expect(f.hosts.read).not.toHaveBeenCalled();
+});

@@ -119,7 +119,7 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Schedules and notifications
 
-- [ ] Allow `whatsapp` as a schedule delivery channel and notification channel. Deliver only within the 24-hour window; otherwise record the delivery as skipped.
+- [x] Allow `whatsapp` as a schedule delivery channel and notification channel. Deliver only within the 24-hour window; otherwise record the delivery as skipped.
 
 ### Persistence
 
@@ -130,7 +130,7 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Agent Host
 
-- [ ] Add `whatsapp` to the delivery channel enum in `apps/agent-host/src/schedule-tools.ts`. Keep WhatsApp-specific code out of the agent runtime.
+- [x] Add `whatsapp` to the delivery channel enum in `apps/agent-host/src/schedule-tools.ts`. Keep WhatsApp-specific code out of the agent runtime.
 
 ### Panel
 

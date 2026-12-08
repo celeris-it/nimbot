@@ -34,12 +34,33 @@ export function createScheduleSkipNotifier(
       text: string,
     ): Promise<NotificationResult>;
   },
+  whatsapp?: {
+    origin(
+      id: string,
+    ): Extract<ScheduleOrigin, { platform: "whatsapp" }> | undefined;
+    send(
+      id: string,
+      origin: Extract<ScheduleOrigin, { platform: "whatsapp" }>,
+      text: string,
+    ): Promise<NotificationResult>;
+  },
 ) {
   return async (schedule: Schedule, run: ScheduleRun): Promise<void> => {
     if (schedule.deliveryChannel === "web") return;
     const text = `Scheduled task "${schedule.name}" was skipped because the agent is stopped or not ready, or its owner chat is not linked. Check the panel. Further skips will not send another notice until this streak ends.`;
     const requestId = `schedule-skip-${run.id}`;
-    if (schedule.deliveryChannel === "discord") {
+    if (schedule.deliveryChannel === "whatsapp") {
+      // Outside the 24-hour window the notice is recorded as not delivered.
+      const origin = whatsapp?.origin(schedule.agentId);
+      if (!origin || !whatsapp) return;
+      await notifications.send(
+        schedule.agentId,
+        requestId,
+        "whatsapp",
+        text,
+        () => whatsapp.send(schedule.agentId, origin, text),
+      );
+    } else if (schedule.deliveryChannel === "discord") {
       const origin = discord?.origin(schedule.agentId);
       if (!origin || !discord) return;
       await notifications.send(
@@ -64,6 +85,9 @@ export function createScheduleAdmission(
   discordOrigin?: (
     id: string,
   ) => Extract<ScheduleOrigin, { platform: "discord" }> | undefined,
+  whatsappOrigin?: (
+    id: string,
+  ) => Extract<ScheduleOrigin, { platform: "whatsapp" }> | undefined,
 ) {
   return async (schedule: Schedule): Promise<ScheduleOrigin | undefined> => {
     try {
@@ -78,6 +102,22 @@ export function createScheduleAdmission(
         )
           return undefined;
         return { platform: "web", agentId: schedule.agentId };
+      }
+      if (schedule.deliveryChannel === "whatsapp") {
+        // The task runs even with a closed window; its reply stays in the panel.
+        const origin = whatsappOrigin?.(schedule.agentId);
+        if (!origin || !allowsWork(schedule.agentId)) return undefined;
+        const host = await hosts.read(schedule.agentId);
+        if (
+          (await status(host)) === "unavailable" ||
+          !allowsWork(schedule.agentId)
+        )
+          return undefined;
+        const current = whatsappOrigin?.(schedule.agentId);
+        return current?.phoneNumberId === origin.phoneNumberId &&
+          current.ownerId === origin.ownerId
+          ? origin
+          : undefined;
       }
       if (schedule.deliveryChannel === "discord") {
         const origin = discordOrigin?.(schedule.agentId);

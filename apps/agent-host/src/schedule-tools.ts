@@ -19,7 +19,7 @@ export function createScheduleToolDefinitions() {
       operation: "schedule.create",
       name: "schedule_create",
       description:
-        "Create a durable schedule immediately without confirmation. Read schedule_context first and use its timeZone. Use once for a single future action instead of sleep. Prefer once, daily, weekly or interval before cron. Provide a standalone prompt. Delivery defaults to this task's channel. Web schedules run without an open browser or linked bot; results are saved in the panel chat.",
+        "Create a durable schedule immediately without confirmation. Read schedule_context first and use its timeZone. Use once for a single future action instead of sleep. Prefer once, daily, weekly or interval before cron. Provide a standalone prompt. Delivery defaults to this task's channel. Web schedules run without an open browser or linked bot; results are saved in the panel chat. WhatsApp delivers only within 24 hours of the owner's last WhatsApp message; otherwise the result stays in the panel.",
       inputSchema: {
         type: "object",
         properties: {
@@ -28,7 +28,7 @@ export function createScheduleToolDefinitions() {
           timeZone: { type: "string" },
           deliveryChannel: {
             type: "string",
-            enum: ["telegram", "discord", "web"],
+            enum: ["telegram", "discord", "whatsapp", "web"],
           },
           cadence: {
             type: "object",
