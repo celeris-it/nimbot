@@ -106,7 +106,7 @@ it("migrates subprocess state with saved Telegram and Discord connections to opt
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(
     read(path, "SELECT owner_id, bot_id, credential_ref FROM agents"),
@@ -232,7 +232,7 @@ it("upgrades subprocess v2 schedules and run history to the fresh v3 schema", ()
   const run = read(migrated, "SELECT * FROM schedule_runs");
   for (const path of [migrated, fresh]) {
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
     expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   }
   expect(read(migrated, "SELECT * FROM schedules")).toEqual({
@@ -269,11 +269,15 @@ it("migrates version 3 task history without changing execution identity or infer
   );
   const previous = read(path, "SELECT * FROM tasks");
   prepareStateSchema(path, kind);
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "SELECT * FROM tasks")).toEqual({
     ...previous,
     execution_mode: "build",
     web_request_id: null,
+    whatsapp_phone_number_id: null,
+    whatsapp_owner_id: null,
+    whatsapp_message_id: null,
+    whatsapp_attachment: null,
   });
   expect(read(path, "SELECT * FROM task_execution_details")).toBeUndefined();
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
@@ -316,7 +320,7 @@ it("retires the memory switch in fresh and upgraded Server state while preservin
   for (const path of [existing, fixture(kind)]) {
     prepareStateSchema(path, kind);
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
     expect(
       read(
         path,
@@ -368,7 +372,7 @@ it("adds an empty rule list to fresh and upgraded Server state while preserving 
           name: "Agent A",
           instructions: "Be brief",
         });
-      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
       expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
       expect(registry.get("a")?.instructions).toBe("Be brief");
       expect(registry.rules.list(null)).toEqual([]);
@@ -475,7 +479,7 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   `,
   );
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(
     read(
       path,
@@ -506,7 +510,7 @@ it("migrates the previous subprocess schema while retaining existing installatio
   );
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "SELECT count(*) AS count FROM git_credentials")).toEqual({
     count: 0,
   });
@@ -523,7 +527,7 @@ it("migrates version 10 to MCP history while preserving Git credentials and invo
     PRAGMA user_version = 10;`);
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "SELECT secret_ref FROM git_credentials")).toEqual({
     secret_ref: "saved-ref",
   });
@@ -563,7 +567,7 @@ it("migrates version 11 preserving MCP tools, access and private bindings", () =
     enabled: 0,
     scope: "saved-scope",
   });
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
 });
 
 it("upgrades version 12 to web chat without losing referenced tasks, indexes or sequence allocation", () => {
@@ -602,7 +606,7 @@ it("upgrades version 12 to web chat without losing referenced tasks, indexes or 
   const path = fixture("server-process", sql);
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "SELECT prompt, web_request_id FROM tasks")).toEqual({
     prompt: "Retained message",
@@ -687,7 +691,7 @@ it("migrates version 13 web messages and schedules without losing results, notic
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "PRAGMA integrity_check")).toEqual({
     integrity_check: "ok",
@@ -757,7 +761,7 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
   }
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 16 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
   expect(read(path, "SELECT prompt FROM tasks WHERE id='saved-web'")).toEqual({
     prompt: "Saved message",
   });
@@ -825,4 +829,105 @@ it("upgrades version 1 Host tasks transactionally and keeps the saved execution 
     execution_mode: "build",
   });
   expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 2 });
+});
+
+it("upgrades version 16 to WhatsApp channels while preserving tasks, schedules, notifications and sequence", () => {
+  const load = (name: string) =>
+    readFileSync(
+      new URL(`../scripts/state-schema/${name}.sql`, import.meta.url),
+      "utf8",
+    );
+  const path = fixture(
+    "server-process",
+    [
+      legacy("server-process"),
+      ...[
+        "server-process-v2",
+        "server-process-v3",
+        "server-process-v4",
+        "server-process-v5",
+        "server-process-v6",
+        "mcp-tool-setup",
+        "mcp-shared-credentials",
+        "mcp-local",
+        "git-credentials",
+        "mcp-attempts",
+      ].map(load),
+      "ALTER TABLE tool_invocations ADD COLUMN mcp_diagnostic_json TEXT;",
+      load("mcp-public-environment"),
+      load("server-process-v13"),
+      load("server-process-v14"),
+      load("web-chat"),
+      load("web-chat-files"),
+      load("execution-mode"),
+      `PRAGMA application_id = 0x4e494d50; PRAGMA user_version = 16;
+      INSERT INTO agents(id,name) VALUES ('a','Saved');
+      INSERT INTO tasks(id,agent_id,platform,discord_bot_id,discord_owner_id,discord_channel_id,discord_message_id,prompt,status,created_at,updated_at,execution_mode)
+        VALUES ('discord','a','discord','11','22','33','44','Saved prompt','completed',1,2,'plan');
+      INSERT INTO task_execution_details(task_id,response_text,delivery) VALUES ('discord','Saved reply','delivered');
+      INSERT INTO schedules(id,agent_id,name,prompt,cadence_kind,timezone,delivery_channel,webhook_token,enabled,created_at,updated_at)
+        VALUES ('hook','a','Hook','Saved schedule','webhook','UTC','discord','private-token',1,1,1);
+      INSERT INTO schedule_runs(id,schedule_id,agent_id,scheduled_for,outcome,task_id,created_at) VALUES ('run','hook','a',2,'enqueued','discord',2);
+      INSERT INTO notifications(agent_id,request_id,channel,text_hash,status,created_at,updated_at) VALUES ('a','n','discord','h','delivered',1,1);
+      UPDATE sqlite_sequence SET seq = 500 WHERE name = 'tasks';`,
+    ].join("\n"),
+  );
+  expect(() => read(path, "SELECT whatsapp_owner_id FROM tasks")).toThrow();
+  prepareStateSchema(path, "server-process");
+  prepareStateSchema(path, "server-process");
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 17 });
+  expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
+  expect(read(path, "PRAGMA integrity_check")).toEqual({
+    integrity_check: "ok",
+  });
+  expect(
+    read(path, "SELECT prompt, execution_mode FROM tasks WHERE id='discord'"),
+  ).toEqual({ prompt: "Saved prompt", execution_mode: "plan" });
+  expect(
+    read(path, "SELECT response_text FROM task_execution_details"),
+  ).toEqual({ response_text: "Saved reply" });
+  expect(
+    read(path, "SELECT delivery_channel, webhook_token FROM schedules"),
+  ).toEqual({ delivery_channel: "discord", webhook_token: "private-token" });
+  expect(read(path, "SELECT task_id FROM schedule_runs")).toEqual({
+    task_id: "discord",
+  });
+  expect(read(path, "SELECT channel FROM notifications")).toEqual({
+    channel: "discord",
+  });
+  const upgraded = new DatabaseSync(path);
+  try {
+    upgraded.exec(`UPDATE schedules SET delivery_channel='whatsapp';
+      INSERT INTO notifications(agent_id,request_id,channel,text_hash,status,created_at,updated_at) VALUES ('a','w','whatsapp','h','sending',1,1);
+      INSERT INTO agent_whatsapp_connections(agent_id,phone_number_id,display_number,owner_id,credential_ref,verify_token) VALUES ('a','106540352242922','15550001111','5491155550100','file:whatsapp-x','token');
+      INSERT INTO tasks(id,agent_id,platform,whatsapp_phone_number_id,whatsapp_owner_id,whatsapp_message_id,prompt,status,created_at,updated_at)
+        VALUES ('wa','a','whatsapp','106540352242922','5491155550100','wamid.1','Hello','queued',3,3);`);
+    expect(
+      upgraded.prepare("SELECT seq FROM tasks WHERE id='wa'").get(),
+    ).toEqual({ seq: 501 });
+    expect(() =>
+      upgraded.exec(
+        "INSERT INTO tasks(id,agent_id,platform,whatsapp_phone_number_id,whatsapp_owner_id,whatsapp_message_id,prompt,status,created_at,updated_at) VALUES ('dup','a','whatsapp','106540352242922','5491155550100','wamid.1','Hello','queued',3,3)",
+      ),
+    ).toThrow();
+    expect(() =>
+      upgraded.exec(
+        "INSERT INTO tasks(id,agent_id,platform,whatsapp_phone_number_id,prompt,status,created_at,updated_at) VALUES ('bad','a','whatsapp','1','Missing owner','queued',3,3)",
+      ),
+    ).toThrow();
+    expect(() =>
+      upgraded.exec(
+        "INSERT INTO tasks(id,agent_id,platform,web_request_id,whatsapp_owner_id,prompt,status,created_at,updated_at) VALUES ('mixed','a','web','r','5491155550100','Mixed','queued',3,3)",
+      ),
+    ).toThrow();
+    expect(
+      upgraded
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='index' AND name IN ('tasks_chat','tasks_web_request','tasks_whatsapp_message','tasks_usage','schedules_due','schedules_agent')",
+        )
+        .all(),
+    ).toHaveLength(6);
+  } finally {
+    upgraded.close();
+  }
 });

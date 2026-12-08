@@ -331,6 +331,31 @@ it.each([false, true])(
   },
 );
 
+it("refuses deletion while WhatsApp is configured and keeps the agent", async () => {
+  const f = await fixture();
+  const { agentId: id } = await f.runtime.register(input);
+  const reference = `file:whatsapp-${randomUUID()}`;
+  f.registry.setWhatsAppConnection(
+    id,
+    {
+      phoneNumberId: "106540352242922",
+      displayNumber: "15550001111",
+      ownerId: "5491155550100",
+      credentialRef: reference,
+      verifyToken: "t".repeat(43),
+    },
+    null,
+  );
+  await expect(f.runtime.remove(id)).rejects.toThrow(
+    "Remove the WhatsApp connection",
+  );
+  expect(f.runtime.status(id)).toBe("running");
+  expect(f.registry.get(id)).toBeDefined();
+  f.registry.removeWhatsAppConnection(id, reference);
+  await f.runtime.remove(id);
+  expect(f.registry.get(id)).toBeUndefined();
+});
+
 it("refuses deletion while Discord is configured and retries a partial deletion", async () => {
   const f = await fixture();
   const { agentId: id } = await f.runtime.register(input);

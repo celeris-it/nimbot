@@ -19,7 +19,7 @@ export function openNotificationStore(path: string) {
       CREATE TABLE IF NOT EXISTS notifications (
         agent_id TEXT NOT NULL,
         request_id TEXT NOT NULL,
-        channel TEXT NOT NULL CHECK(channel IN ('telegram', 'discord')),
+        channel TEXT NOT NULL CHECK(channel IN ('telegram', 'discord', 'whatsapp')),
         text_hash TEXT NOT NULL,
         admitted INTEGER NOT NULL DEFAULT 1 CHECK(admitted IN (0, 1)),
         status TEXT NOT NULL CHECK(status IN ('sending', 'delivered', 'failed', 'uncertain')),

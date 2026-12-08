@@ -282,7 +282,7 @@ export function openTaskStore(path: string) {
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE,
       agent_id TEXT NOT NULL,
-      platform TEXT NOT NULL DEFAULT 'telegram' CHECK(platform IN ('telegram', 'discord', 'web', 'delegated')),
+      platform TEXT NOT NULL DEFAULT 'telegram' CHECK(platform IN ('telegram', 'discord', 'whatsapp', 'web', 'delegated')),
       bot_id INTEGER,
       chat_id INTEGER,
       discord_bot_id TEXT,
@@ -309,12 +309,19 @@ export function openTaskStore(path: string) {
       delegation_id TEXT,
       parent_task_id TEXT,
       source_agent_id TEXT,
+      whatsapp_phone_number_id TEXT,
+      whatsapp_owner_id TEXT,
+      whatsapp_message_id TEXT,
+      whatsapp_attachment TEXT,
       CHECK ((schedule_id IS NULL AND scheduled_for IS NULL) OR
-        (schedule_id IS NOT NULL AND scheduled_for IS NOT NULL AND platform IN ('telegram', 'discord', 'web'))),
+        (schedule_id IS NOT NULL AND scheduled_for IS NOT NULL AND platform IN ('telegram', 'discord', 'whatsapp', 'web'))),
       CHECK ((platform = 'telegram' AND bot_id IS NOT NULL AND chat_id IS NOT NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL)
         OR (platform = 'discord' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NOT NULL AND discord_owner_id IS NOT NULL AND discord_channel_id IS NOT NULL AND ((schedule_id IS NULL AND discord_message_id IS NOT NULL) OR (schedule_id IS NOT NULL AND discord_message_id IS NULL)))
+        OR (platform = 'whatsapp' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL AND web_request_id IS NULL)
         OR (platform = 'web' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL AND ((schedule_id IS NULL AND web_request_id IS NOT NULL) OR (schedule_id IS NOT NULL AND web_request_id IS NULL)))
         OR (platform = 'delegated' AND bot_id IS NULL AND chat_id IS NULL AND update_id IS NULL AND discord_bot_id IS NULL AND discord_owner_id IS NULL AND discord_channel_id IS NULL AND discord_message_id IS NULL)),
+      CHECK ((platform = 'whatsapp' AND whatsapp_phone_number_id IS NOT NULL AND whatsapp_owner_id IS NOT NULL AND ((schedule_id IS NULL AND whatsapp_message_id IS NOT NULL) OR (schedule_id IS NOT NULL AND whatsapp_message_id IS NULL AND whatsapp_attachment IS NULL)))
+        OR (platform != 'whatsapp' AND whatsapp_phone_number_id IS NULL AND whatsapp_owner_id IS NULL AND whatsapp_message_id IS NULL AND whatsapp_attachment IS NULL)),
       CHECK ((platform = 'delegated' AND delegation_id IS NOT NULL AND parent_task_id IS NOT NULL AND source_agent_id IS NOT NULL AND source_agent_id != agent_id AND parent_task_id != id AND schedule_id IS NULL AND schedule_name IS NULL AND scheduled_for IS NULL)
         OR (platform != 'delegated' AND delegation_id IS NULL AND parent_task_id IS NULL AND source_agent_id IS NULL))
     )`);
@@ -366,6 +373,9 @@ export function openTaskStore(path: string) {
     );
     db.exec(
       "CREATE UNIQUE INDEX IF NOT EXISTS tasks_discord_message ON tasks (discord_bot_id, discord_message_id) WHERE platform = 'discord'",
+    );
+    db.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS tasks_whatsapp_message ON tasks (whatsapp_phone_number_id, whatsapp_message_id) WHERE platform = 'whatsapp'",
     );
     db.exec(
       "CREATE UNIQUE INDEX IF NOT EXISTS tasks_schedule_occurrence ON tasks (schedule_id, scheduled_for) WHERE schedule_id IS NOT NULL",
@@ -1165,7 +1175,7 @@ export function openTaskStore(path: string) {
     listChatTasks(agentId: string, before?: number) {
       const rows = db
         .prepare(
-          `SELECT id, seq FROM tasks WHERE agent_id = ? AND ((schedule_id IS NULL AND platform IN ('telegram', 'discord', 'web')) OR platform = 'web') ${before === undefined ? "" : "AND seq < ?"} ORDER BY seq DESC LIMIT 51`,
+          `SELECT id, seq FROM tasks WHERE agent_id = ? AND ((schedule_id IS NULL AND platform IN ('telegram', 'discord', 'whatsapp', 'web')) OR platform = 'web') ${before === undefined ? "" : "AND seq < ?"} ORDER BY seq DESC LIMIT 51`,
         )
         .all(agentId, ...(before === undefined ? [] : [before]));
       return {

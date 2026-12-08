@@ -75,11 +75,15 @@ export const executionModeSchema = readFileSync(
   new URL("./state-schema/execution-mode.sql", import.meta.url),
   "utf8",
 );
+const whatsappSchema = readFileSync(
+  new URL("./state-schema/whatsapp.sql", import.meta.url),
+  "utf8",
+);
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const definitions = {
   "server-process": {
-    version: 16,
+    version: 17,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -101,6 +105,7 @@ const definitions = {
         webChatSchema,
         webChatFilesSchema,
         executionModeSchema,
+        whatsappSchema,
       ].join("\n");
     },
     migrations: {
@@ -151,6 +156,9 @@ const definitions = {
       },
       16(db) {
         db.exec(executionModeSchema);
+      },
+      17(db) {
+        migrateReferencedTable(db, whatsappSchema);
       },
     },
   },

@@ -84,10 +84,11 @@ when the window is closed, it does not reply on WhatsApp.
 ### Connection and secrets (Server)
 
 - [ ] `apps/server/src/whatsapp/` module, mirroring the Discord layout.
-- [ ] `whatsapp-secret.ts`: store the access token and App Secret in the Server's private credential storage. Never pass them to Agent Hosts, model context, task events, or logs.
-- [ ] `whatsapp-identity.ts`: verify the Phone Number ID and access token against the Graph API when saving the connection.
-- [ ] `whatsapp-configuration.ts`: configure, replace, and remove the connection (phone number ID, display number, owner `wa_id`, credential ref, verify token). Reject a phone number already assigned to another agent. Reject an owner `wa_id` equal to the agent's own WhatsApp number.
-- [ ] Evaluate `@solvejet/whatsapp-cloud-api` (no runtime dependencies, signature verification, test helpers) against plain `fetch` before adding it.
+- [x] `whatsapp-secret.ts`: store the access token and App Secret in the Server's private credential storage. Never pass them to Agent Hosts, model context, task events, or logs.
+- [x] `whatsapp-identity.ts`: verify the Phone Number ID and access token against the Graph API when saving the connection.
+- [x] `whatsapp-configuration.ts`: configure, replace, and remove the connection (phone number ID, display number, owner `wa_id`, credential ref, verify token). Reject a phone number already assigned to another agent. Reject an owner `wa_id` equal to the agent's own WhatsApp number.
+- [x] Evaluate `@solvejet/whatsapp-cloud-api` (no runtime dependencies, signature verification, test helpers) against plain `fetch` before adding it.
+  Decision: plain `fetch`, like Discord. The package has a single maintainer and we only need a few Graph calls and one HMAC check.
 
 ### Inbound webhook
 
@@ -122,10 +123,10 @@ when the window is closed, it does not reply on WhatsApp.
 
 ### Persistence
 
-- [ ] Versioned, transactional SQLite migrations: extend the `CHECK` constraints for `tasks.platform` (`task-queue.ts`), `schedules.delivery_channel` (`schedule-store.ts`), and `notifications.channel` (`notification-store.ts`). These require table rebuilds in SQLite.
-- [ ] Store the WhatsApp connection and the owner's last inbound message time in the agent registry.
-- [ ] Update the current schema for fresh installations.
-- [ ] Deleting an agent or removing the connection must not silently delete persistent data.
+- [x] Versioned, transactional SQLite migrations: extend the `CHECK` constraints for `tasks.platform` (`task-queue.ts`), `schedules.delivery_channel` (`schedule-store.ts`), and `notifications.channel` (`notification-store.ts`). These require table rebuilds in SQLite.
+- [x] Store the WhatsApp connection and the owner's last inbound message time in the agent registry.
+- [x] Update the current schema for fresh installations.
+- [x] Deleting an agent or removing the connection must not silently delete persistent data.
 
 ### Agent Host
 

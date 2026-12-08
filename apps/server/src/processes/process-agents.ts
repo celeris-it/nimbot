@@ -153,6 +153,10 @@ export function createProcessAgents(options: {
           throw new Error(
             "Remove the Discord connection before deleting the agent",
           );
+        if (options.registry.getWhatsAppConnection(id))
+          throw new Error(
+            "Remove the WhatsApp connection before deleting the agent",
+          );
         await remove(id, purge);
       }),
     ready,

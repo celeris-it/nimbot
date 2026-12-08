@@ -113,7 +113,7 @@ export function openScheduleStore(
         interval_minutes INTEGER,
         cron_expression TEXT,
         timezone TEXT NOT NULL,
-        delivery_channel TEXT NOT NULL DEFAULT 'telegram' CHECK(delivery_channel IN ('telegram', 'discord', 'web')),
+        delivery_channel TEXT NOT NULL DEFAULT 'telegram' CHECK(delivery_channel IN ('telegram', 'discord', 'whatsapp', 'web')),
         webhook_token TEXT,
         enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
         next_run_at INTEGER,

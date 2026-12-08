@@ -2,6 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import type { HostTaskInstructions } from "../host/host-tasks.js";
 import { agentRules, formatRules } from "./agent-rules.js";
 import { isDiscordId } from "../discord/discord-identity.js";
+import { isWhatsAppId } from "../whatsapp/whatsapp-identity.js";
+import { WHATSAPP_CREDENTIAL_REF } from "../whatsapp/whatsapp-secret.js";
 import { prepareStateSchema } from "../../../../scripts/state-schema.mjs";
 
 export interface DiscordConnection {
@@ -13,6 +15,20 @@ export interface DiscordConnection {
 export class DiscordBotAlreadyAssigned extends Error {
   constructor() {
     super("Discord bot is already assigned to another agent");
+  }
+}
+export interface WhatsAppConnection {
+  phoneNumberId: string;
+  /** Digits of the agent's own WhatsApp number, as reported by Meta. */
+  displayNumber: string;
+  /** The owner's `wa_id`. */
+  ownerId: string;
+  credentialRef: string;
+  verifyToken: string;
+}
+export class WhatsAppNumberAlreadyAssigned extends Error {
+  constructor() {
+    super("WhatsApp number is already assigned to another agent");
   }
 }
 export interface RegisteredAgent {
@@ -132,6 +148,94 @@ export function openAgentRegistry(path: string) {
         .run(id, expectedRef);
       if (!result.changes)
         throw new Error("Discord connection changed or is unavailable");
+    },
+    getWhatsAppConnection(
+      id: string,
+    ): (WhatsAppConnection & { lastInboundAt: number | null }) | undefined {
+      return db
+        .prepare(
+          `SELECT w.phone_number_id AS phoneNumberId, w.display_number AS displayNumber,
+        w.owner_id AS ownerId, w.credential_ref AS credentialRef, w.verify_token AS verifyToken,
+        w.last_inbound_at AS lastInboundAt
+        FROM agent_whatsapp_connections w JOIN agents a ON a.id = w.agent_id
+        WHERE a.id = ? AND a.deleted_at IS NULL`,
+        )
+        .get(id) as unknown as
+        (WhatsAppConnection & { lastInboundAt: number | null }) | undefined;
+    },
+    /** Compare the previous reference so overlapping edits cannot overwrite each other. */
+    setWhatsAppConnection(
+      id: string,
+      connection: WhatsAppConnection,
+      expectedRef: string | null,
+    ) {
+      if (
+        !isWhatsAppId(connection.phoneNumberId) ||
+        !isWhatsAppId(connection.ownerId) ||
+        !isWhatsAppId(connection.displayNumber) ||
+        connection.ownerId === connection.displayNumber ||
+        !/^[A-Za-z0-9_-]{43}$/.test(connection.verifyToken) ||
+        !WHATSAPP_CREDENTIAL_REF.test(connection.credentialRef)
+      )
+        throw new Error("Invalid WhatsApp connection");
+      // A different number or owner starts a new 24-hour window.
+      const result = db
+        .prepare(
+          `INSERT INTO agent_whatsapp_connections
+        (agent_id, phone_number_id, display_number, owner_id, credential_ref, verify_token)
+        SELECT id, ?, ?, ?, ?, ? FROM agents WHERE id = ? AND deleted_at IS NULL
+        AND (SELECT credential_ref FROM agent_whatsapp_connections WHERE agent_id = ?) IS ?
+        AND NOT EXISTS (
+          SELECT 1 FROM agent_whatsapp_connections WHERE phone_number_id = ? AND agent_id <> ?
+        )
+        ON CONFLICT(agent_id) DO UPDATE SET phone_number_id = excluded.phone_number_id,
+        display_number = excluded.display_number, owner_id = excluded.owner_id,
+        credential_ref = excluded.credential_ref, verify_token = excluded.verify_token,
+        last_inbound_at = CASE WHEN phone_number_id = excluded.phone_number_id
+          AND owner_id = excluded.owner_id THEN last_inbound_at ELSE NULL END`,
+        )
+        .run(
+          connection.phoneNumberId,
+          connection.displayNumber,
+          connection.ownerId,
+          connection.credentialRef,
+          connection.verifyToken,
+          id,
+          id,
+          expectedRef,
+          connection.phoneNumberId,
+          id,
+        );
+      if (!result.changes) {
+        const assigned = db
+          .prepare(
+            "SELECT 1 FROM agent_whatsapp_connections WHERE phone_number_id = ? AND agent_id <> ?",
+          )
+          .get(connection.phoneNumberId, id);
+        if (assigned) throw new WhatsAppNumberAlreadyAssigned();
+        throw new Error("WhatsApp connection changed or agent is unavailable");
+      }
+    },
+    removeWhatsAppConnection(id: string, expectedRef: string) {
+      const result = db
+        .prepare(
+          "DELETE FROM agent_whatsapp_connections WHERE agent_id = ? AND credential_ref = ?",
+        )
+        .run(id, expectedRef);
+      if (!result.changes)
+        throw new Error("WhatsApp connection changed or is unavailable");
+    },
+    /** Opens the 24-hour customer service window for the current owner only. */
+    recordWhatsAppInbound(
+      id: string,
+      phoneNumberId: string,
+      ownerId: string,
+      at: number,
+    ) {
+      db.prepare(
+        `UPDATE agent_whatsapp_connections SET last_inbound_at = max(coalesce(last_inbound_at, 0), ?)
+        WHERE agent_id = ? AND phone_number_id = ? AND owner_id = ?`,
+      ).run(at, id, phoneNumberId, ownerId);
     },
     getOwnerChat(id: string): number | undefined {
       const row = db
@@ -311,6 +415,16 @@ export function openAgentRegistry(path: string) {
         )
           throw new Error(
             "Remove the Discord connection before deleting the agent",
+          );
+        if (
+          db
+            .prepare(
+              "SELECT agent_id FROM agent_whatsapp_connections WHERE agent_id = ?",
+            )
+            .get(id)
+        )
+          throw new Error(
+            "Remove the WhatsApp connection before deleting the agent",
           );
         const hostRef = db
           .prepare(
