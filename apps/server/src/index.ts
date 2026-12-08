@@ -75,7 +75,10 @@ import {
   createExecutionHistory,
   notificationDelivery,
 } from "./tasks/execution-history.js";
-import { openTaskStore } from "./tasks/task-queue.js";
+import {
+  GLOBAL_LISTENING_CONCURRENCY,
+  openTaskStore,
+} from "./tasks/task-queue.js";
 import { openScheduleStore } from "./schedules/schedule-store.js";
 import {
   createScheduleAdmission,
@@ -524,6 +527,10 @@ async function openRuntime(
         });
         return {
           agentId: id,
+          concurrency: () =>
+            registry.get(id)?.globalListening
+              ? GLOBAL_LISTENING_CONCURRENCY
+              : 1,
           canClaim: () => allowsWork(id),
           webAvailable: () => !!registry.get(id) && runtimeReady(id),
           prepareModel: () => usage.prepare(id),

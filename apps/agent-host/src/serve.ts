@@ -54,10 +54,8 @@ try {
   const usage = createOpenCodeUsage(openCode.request);
   for (const { id, baseline } of await store.unfinishedUsage())
     await store.recordUsage(id, await usage.finish(baseline, true));
-  let isBusy = () => false;
   const models = createOpenCodeModels(
     openCode.request,
-    () => isBusy(),
     openCodeCredentialRevision,
     createOpenCodeChatGptQuota(process.env.NIMBOT_SHARED_ENGINE_DIR),
   );
@@ -83,7 +81,6 @@ try {
     undefined,
     attachments.discard,
   );
-  isBusy = runner.isBusy;
   const app = createHostApi(
     config,
     runner,

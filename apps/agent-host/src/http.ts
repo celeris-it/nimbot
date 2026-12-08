@@ -305,7 +305,7 @@ export function createHostApi(
     if (parsed.response) return parsed.response;
     const { execution, tools, sessionMode, admission, executionMode } =
       parsed.data;
-    if (admission && (runner!.isBusy() || !models?.accept(admission)))
+    if (admission && !models?.accept(admission))
       return c.json({ error: "Model admission expired" }, 412);
     const id = await runner!.submit(
       taskPromptWithInstructions(parsed.data),

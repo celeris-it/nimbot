@@ -204,7 +204,6 @@ export function quotaWindows(
 
 export function createOpenCodeModels(
   request: OpenCodeRequest,
-  isBusy: () => boolean,
   credentialRevision: () => string = () => "",
   chatGptQuota?: (credentialId: string) => Promise<ModelCheck["windows"]>,
 ): EngineModels & {
@@ -212,13 +211,15 @@ export function createOpenCodeModels(
   hasCost(model: ModelReference): Promise<boolean>;
 } {
   // Only the Server requests admissions. UI reads never create or invalidate one.
+  // Each admission is single use; parallel contact turns each hold their own.
   let generation = 0;
-  let issued:
-    | { admission: ModelAdmission; expiresAt: number; credentials: string }
-    | undefined;
+  const issued = new Map<
+    string,
+    { admission: ModelAdmission; expiresAt: number; credentials: string }
+  >();
   const changed = () => {
     generation++;
-    issued = undefined;
+    issued.clear();
   };
   return {
     changed,
@@ -244,7 +245,6 @@ export function createOpenCodeModels(
         checkedAt,
         windows: [],
       };
-      if (issue && isBusy()) return result;
       try {
         const connectionRevision = credentialRevision();
         const [raw, catalogValue, credentials] = await Promise.all([
@@ -326,8 +326,7 @@ export function createOpenCodeModels(
         }
         if (
           revision !== generation ||
-          credentialRevision() !== connectionRevision ||
-          (issue && isBusy())
+          credentialRevision() !== connectionRevision
         )
           return result;
         result.state =
@@ -344,11 +343,13 @@ export function createOpenCodeModels(
                 : model,
             revision: randomUUID(),
           };
-          issued = {
+          for (const [revision, entry] of issued)
+            if (Date.now() >= entry.expiresAt) issued.delete(revision);
+          issued.set(result.admission.revision, {
             admission: result.admission,
             credentials: connectionRevision,
             expiresAt: Date.now() + 120_000,
-          };
+          });
         }
         return result;
       } catch (error) {
@@ -362,15 +363,16 @@ export function createOpenCodeModels(
       }
     },
     accept(admission: ModelAdmission) {
+      const entry = issued.get(admission.revision);
       if (
-        issued?.admission.revision !== admission.revision ||
-        Date.now() >= issued.expiresAt ||
-        issued.credentials !== credentialRevision() ||
-        !sameModel(issued.admission.model, admission.model) ||
-        issued.admission.model.effort !== admission.model.effort
+        !entry ||
+        Date.now() >= entry.expiresAt ||
+        entry.credentials !== credentialRevision() ||
+        !sameModel(entry.admission.model, admission.model) ||
+        entry.admission.model.effort !== admission.model.effort
       )
         return false;
-      issued = undefined;
+      issued.delete(admission.revision);
       return true;
     },
     async hasCost(model: ModelReference) {

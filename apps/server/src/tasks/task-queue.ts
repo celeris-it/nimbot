@@ -575,25 +575,31 @@ export function openTaskStore(path: string) {
       },
     };
   }
-  function nextTask(agentId: string): RoutedTask | undefined {
+  /**
+   * Oldest queued task whose conversation lane is free. The owner's tasks share
+   * one lane and each contact has its own; at most `concurrency` tasks run.
+   */
+  function nextTask(agentId: string, concurrency = 1): RoutedTask | undefined {
     const row = db
       .prepare(
         `SELECT ${columns}, platform, discord_bot_id, discord_owner_id, discord_channel_id, discord_message_id FROM tasks
         WHERE agent_id = ? AND status = 'queued'
-          AND NOT EXISTS (SELECT 1 FROM tasks busy WHERE busy.agent_id = ? AND busy.status = 'running')
+          AND (SELECT COUNT(*) FROM tasks busy WHERE busy.agent_id = ? AND busy.status = 'running') < ?
+          AND NOT EXISTS (SELECT 1 FROM tasks busy WHERE busy.agent_id = ? AND busy.status = 'running' AND busy.contact_id IS tasks.contact_id)
         ORDER BY seq LIMIT 1`,
       )
-      .get(agentId, agentId);
+      .get(agentId, agentId, concurrency, agentId);
     return row ? routed(row) : undefined;
   }
   function claim(
     agentId: string,
     telegramOnly: boolean,
     ready?: (task: RoutedTask) => boolean,
+    concurrency = 1,
   ): RoutedTask | undefined {
     db.exec("BEGIN IMMEDIATE");
     try {
-      const head = nextTask(agentId);
+      const head = nextTask(agentId, concurrency);
       const task =
         head && (!telegramOnly || head.origin.platform === "telegram")
           ? head
@@ -1401,8 +1407,9 @@ export function openTaskStore(path: string) {
     claimNextTask(
       agentId: string,
       ready?: (task: RoutedTask) => boolean,
+      concurrency = 1,
     ): RoutedTask | undefined {
-      return claim(agentId, false, ready);
+      return claim(agentId, false, ready, concurrency);
     },
     peekNextTask: nextTask,
     requeueUnaccepted(id: string): boolean {
@@ -1935,11 +1942,20 @@ export function openTaskStore(path: string) {
 export type TaskStore = ReturnType<typeof openTaskStore>;
 
 /**
- * Runs one task at a time per agent, oldest first. A failed task never
- * blocks the ones behind it. Delivery retains the originating conversation.
+ * Tasks a global listening agent runs at once: the owner's lane plus contacts.
+ * Must not exceed the Agent Host's MAX_CONCURRENT_TURNS.
+ */
+export const GLOBAL_LISTENING_CONCURRENCY = 4;
+
+/**
+ * Runs an agent's tasks oldest first, one per conversation lane and up to
+ * `concurrency` at once. A failed task never blocks the ones behind it.
+ * Delivery retains the originating conversation.
  */
 interface QueueConfig<T extends { id: string; prompt: string }> {
   agentId: string;
+  /** Maximum tasks running at once for this agent; defaults to one. */
+  concurrency?: () => number;
   claim(): T | undefined;
   prepare?: () => Promise<boolean>;
   requeue?: (task: T) => boolean;
@@ -1972,10 +1988,30 @@ function createAgentQueue<T extends { id: string; prompt: string }>(
 ) {
   const log = (config.log ?? defaultLog).child({ agentId: config.agentId });
   let closed = false;
-  const draining = new Map<string, Promise<void>>();
+  let workers = 0;
+  const working = new Set<Promise<void>>();
+  // Workers prepare and claim one at a time so two never prepare the same head.
+  let admitting: Promise<unknown> = Promise.resolve();
   const active = new Map<string, AbortController>();
-  async function drain() {
-    const key = config.agentId;
+  function admit(leave: () => void): Promise<T | undefined> {
+    const turn = admitting.then(async () => {
+      // Leaving is synchronous with the last claim: nothing can enqueue in between.
+      if (closed) return void leave();
+      if (config.prepare && (!(await config.prepare()) || closed))
+        return void leave();
+      const task = config.claim();
+      if (!task) leave();
+      return task;
+    });
+    admitting = turn.catch(() => {});
+    return turn;
+  }
+  async function work() {
+    let counted = true;
+    const leave = () => {
+      if (counted) workers--;
+      counted = false;
+    };
     let stage = "preparing";
     let taskId: string | undefined;
     let stageStartedAt = Date.now();
@@ -1992,21 +2028,20 @@ function createAgentQueue<T extends { id: string; prompt: string }>(
       });
     }, 30_000);
     waiting.unref();
-    // Registered by kick() before this body runs, so the exit below cannot race a submit.
-    await Promise.resolve();
     try {
       while (!closed) {
         let task: T | undefined;
         try {
           enterStage("preparing");
           taskId = undefined;
-          if (config.prepare && (!(await config.prepare()) || closed)) return;
-          task = config.claim();
+          task = await admit(leave);
         } catch {
           log.error("task.queue_failed", { stage });
           return;
         }
         if (!task) return;
+        // Another conversation lane may be free.
+        kick();
         enterStage("executing", task.id);
         const startedAt = Date.now();
         log.info("task.started", { taskId: task.id });
@@ -2107,14 +2142,15 @@ function createAgentQueue<T extends { id: string; prompt: string }>(
       }
     } finally {
       clearInterval(waiting);
-      // Synchronous with the last claimNext: nothing can enqueue in between.
-      draining.delete(key);
+      leave();
     }
   }
   function kick() {
-    const key = config.agentId;
-    if (closed || draining.has(key)) return;
-    draining.set(key, drain());
+    if (closed || workers >= Math.max(1, config.concurrency?.() ?? 1)) return;
+    workers++;
+    const worker = work();
+    working.add(worker);
+    void worker.finally(() => working.delete(worker));
   }
   return {
     kick,
@@ -2133,9 +2169,9 @@ function createAgentQueue<T extends { id: string; prompt: string }>(
     resume() {
       kick();
     },
-    /** Resolves when no conversation is draining; used by tests and orderly shutdown. */
+    /** Resolves when no worker is running; used by tests and orderly shutdown. */
     async idle() {
-      while (draining.size) await Promise.all([...draining.values()]);
+      while (working.size) await Promise.all([...working]);
     },
     close() {
       closed = true;
@@ -2223,7 +2259,10 @@ export function createRoutedTaskQueue(
     prepare:
       config.prepare &&
       (async () => {
-        const task = config.store.peekNextTask?.(config.agentId);
+        const task = config.store.peekNextTask?.(
+          config.agentId,
+          config.concurrency?.(),
+        );
         if (!task || config.ready?.(task) === false) return false;
         preparedId = task.id;
         const logger = config.log ?? defaultLog;
@@ -2266,6 +2305,7 @@ export function createRoutedTaskQueue(
         (task) =>
           (!config.prepare || task.id === preparedId) &&
           (config.ready?.(task) ?? true),
+        config.concurrency?.(),
       ),
     finish: config.store.finish,
     conversation: (task: RoutedTask) => taskOriginKey(task.origin),

@@ -336,3 +336,77 @@ it("correlates model preparation failures with the queued task without exposing 
     store.close();
   }
 });
+
+it("runs one task per conversation lane, up to the agent's concurrency", async () => {
+  const store = openTaskStore(":memory:");
+  const started: string[] = [];
+  const releases = new Map<string, () => void>();
+  const prepared: string[] = [];
+  const queue = createRoutedTaskQueue({
+    agentId: "a",
+    concurrency: () => 3,
+    store,
+    prepare: async (task) => {
+      prepared.push(task.prompt);
+      return true;
+    },
+    execute: (task) => {
+      started.push(task.prompt);
+      return new Promise<string>((resolve) =>
+        releases.set(task.prompt, () => resolve(task.prompt)),
+      );
+    },
+    deliver: async () => {},
+  });
+  try {
+    queue.submitTelegram(1, 42, "owner-1");
+    queue.submitTelegram(1, 42, "owner-2");
+    queue.submitTelegram(1, 7, "a-1", undefined, undefined, "contact-a");
+    queue.submitTelegram(1, 7, "a-2", undefined, undefined, "contact-a");
+    queue.submitTelegram(1, 8, "b-1", undefined, undefined, "contact-b");
+    queue.submitTelegram(1, 9, "c-1", undefined, undefined, "contact-c");
+    await vi.waitFor(() => expect(started).toHaveLength(3));
+    expect(started).toEqual(["owner-1", "a-1", "b-1"]);
+    releases.get("owner-1")!();
+    await vi.waitFor(() => expect(started).toHaveLength(4));
+    expect(started[3]).toBe("owner-2");
+    releases.get("a-1")!();
+    await vi.waitFor(() => expect(started).toHaveLength(5));
+    expect(started[4]).toBe("a-2");
+    for (const prompt of ["owner-2", "a-2", "b-1"]) releases.get(prompt)!();
+    await vi.waitFor(() => expect(started).toContain("c-1"));
+    releases.get("c-1")!();
+    await queue.idle();
+    expect(new Set(prepared)).toEqual(new Set(started));
+  } finally {
+    queue.close();
+    store.close();
+  }
+});
+
+it("keeps one task at a time when no concurrency is configured", async () => {
+  const store = openTaskStore(":memory:");
+  let running = 0;
+  let peak = 0;
+  const queue = createRoutedTaskQueue({
+    agentId: "a",
+    store,
+    execute: async (task) => {
+      peak = Math.max(peak, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return task.prompt;
+    },
+    deliver: async () => {},
+  });
+  try {
+    queue.submitTelegram(1, 7, "a", undefined, undefined, "contact-a");
+    queue.submitTelegram(1, 8, "b", undefined, undefined, "contact-b");
+    queue.submitTelegram(1, 42, "owner");
+    await queue.idle();
+    expect(peak).toBe(1);
+  } finally {
+    queue.close();
+    store.close();
+  }
+});

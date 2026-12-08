@@ -37,7 +37,7 @@ it("discovers effort variants, binds admissions and pauses for a retired variant
     if (path === "/api/credential") return { data: [] };
     throw new Error(`Unexpected path: ${path}`);
   });
-  const models = createOpenCodeModels(request, () => false);
+  const models = createOpenCodeModels(request);
   const selected = { ...consoleModel, effort: "high" };
   expect(await models.list()).toEqual([
     { ...consoleModel, name: "Fixture", efforts: ["high", "low"] },
@@ -71,7 +71,7 @@ it.each([
     throw new OpenCodeStartupError(reason);
   };
   await expect(
-    createOpenCodeModels(request, () => false).check(null, true),
+    createOpenCodeModels(request).check(null, true),
   ).resolves.toEqual({
     model: null,
     state: "checking",
@@ -166,7 +166,7 @@ it("waits for a valid response on a covered provider and invalidates permits on 
       data: { budgets: [{ ...budget, spent: mode === "limited" ? 20 : 10 }] },
     };
   });
-  const models = createOpenCodeModels(request, () => false);
+  const models = createOpenCodeModels(request);
   expect(await models.check(null, true)).toMatchObject({
     state: "checking",
     model: consoleModel,
@@ -186,8 +186,10 @@ it("waits for a valid response on a covered provider and invalidates permits on 
   models.changed();
   expect(models.accept(status.admission!)).toBe(false);
   const refreshed = await models.check(consoleModel, true);
+  const parallel = await models.check(consoleModel, true);
   expect(models.accept(refreshed.admission!)).toBe(true);
   expect(models.accept(refreshed.admission!)).toBe(false);
+  expect(models.accept(parallel.admission!)).toBe(true);
   expect(
     (await models.check({ ...consoleModel, modelId: "retired" }, true)).state,
   ).toBe("model_unavailable");
@@ -203,7 +205,7 @@ it("admits directly connected models when OpenCode has no account limit for the 
   const request = vi.fn<OpenCodeRequest>(async (path) => ({
     data: path === "/api/credential" ? [] : [model],
   }));
-  const models = createOpenCodeModels(request, () => false);
+  const models = createOpenCodeModels(request);
   expect(
     await models.check({ providerId: "openai", modelId: "model" }, true),
   ).toMatchObject({
@@ -275,12 +277,7 @@ it.each([
     const chatGptQuota = vi.fn(async () => [
       { name: "ChatGPT 5-hour", usedPercent: 100, exhausted: true, resetsAt },
     ]);
-    const models = createOpenCodeModels(
-      request,
-      () => false,
-      undefined,
-      chatGptQuota,
-    );
+    const models = createOpenCodeModels(request, undefined, chatGptQuota);
     const result = await models.check(selected, true);
     expect(result.windows[0]?.name).toBe(expected);
     if (expected === "Console monthly") {
@@ -377,10 +374,7 @@ it.each([
           throw new Error("Unexpected API request");
       }
     });
-    const result = await createOpenCodeModels(request, () => false).check(
-      alias,
-      true,
-    );
+    const result = await createOpenCodeModels(request).check(alias, true);
     expect(result.state).toBe(window ? "exhausted" : "unavailable");
     expect(result.windows[0]?.name ?? null).toBe(window);
     expect(!!result.admission).toBe(!window);

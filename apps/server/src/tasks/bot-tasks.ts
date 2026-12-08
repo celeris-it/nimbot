@@ -75,6 +75,8 @@ import { createChatSchedules } from "../schedules/chat-schedules.js";
 export function createBotTasks(config: {
   store: TaskStore;
   agentId: string;
+  /** Maximum tasks running at once; defaults to one. */
+  concurrency?: () => number;
   ownerId: () => number;
   attachments?: ReturnType<typeof createTelegramAttachments>;
   webFiles?: ReturnType<ReturnType<typeof createWebChatFiles>["forHost"]>;
@@ -195,8 +197,9 @@ export function createBotTasks(config: {
 }) {
   let bot: Bot | undefined;
   let closed = false;
-  let taskWithAttachment: string | undefined;
-  let stopTyping: (() => void) | undefined;
+  // Contact turns can run beside the owner's, so per-task state is keyed by task.
+  const tasksWithAttachment = new Set<string>();
+  const typing = new Set<() => void>();
   const admit = (task: RoutedTask) =>
     task.origin.platform === "delegated"
       ? (config.delegation?.canExecute?.(task) ?? false)
@@ -638,10 +641,10 @@ export function createBotTasks(config: {
   ): Promise<DeliveryOutcome> {
     const hostTaskId =
       outcome.ok &&
-      taskWithAttachment === task.id &&
+      tasksWithAttachment.has(task.id) &&
       config.store.getTask(task.id)?.status === "completed" &&
       config.store.getHostTaskId(task.agentId, task.id);
-    taskWithAttachment = undefined;
+    tasksWithAttachment.delete(task.id);
     if (task.origin.platform === "web") {
       if (!admit(task)) return "not_sent";
       if (hostTaskId && config.webFiles) {
@@ -781,7 +784,7 @@ export function createBotTasks(config: {
       clearInterval(timer);
       signal.removeEventListener("abort", stop);
       controller.abort();
-      if (stopTyping === stop) stopTyping = undefined;
+      typing.delete(stop);
     };
     const pulse = async () => {
       if (controller.signal.aborted) return;
@@ -820,20 +823,21 @@ export function createBotTasks(config: {
     };
     const refresh = () => void pulse().catch(stop);
     const timer = setInterval(refresh, isDiscord ? 8000 : 4000);
-    stopTyping = stop;
+    typing.add(stop);
     signal.addEventListener("abort", stop, { once: true });
     refresh();
     return stop;
   }
 
-  let admission: ModelAdmission | undefined;
+  const admissions = new Map<string, ModelAdmission>();
   const queue = createRoutedTaskQueue({
     agentId: config.agentId,
+    ...(config.concurrency ? { concurrency: config.concurrency } : {}),
     store: config.store,
     ...(config.prepareModel
       ? {
           async prepare(task) {
-            admission = undefined;
+            admissions.delete(task.id);
             // Attachment-only messages save a file without running a model.
             if ("telegramDocument" in task && task.telegramDocument?.saveOnly)
               return true;
@@ -849,7 +853,8 @@ export function createBotTasks(config: {
                 (task.whatsappAttachment?.document && !task.prompt.trim()))
             )
               return true;
-            admission = await config.prepareModel!();
+            const admission = await config.prepareModel!();
+            if (admission) admissions.set(task.id, admission);
             return !!admission;
           },
         }
@@ -896,6 +901,8 @@ export function createBotTasks(config: {
     execute: async (task, report, signal) => {
       // Resolve correlation and callback origin from Server state, never the prompt
       // or a Host-provided identity. A missing policy grants no application tools.
+      const admission = admissions.get(task.id);
+      admissions.delete(task.id);
       const saved = config.store.getTask(task.id);
       if (
         !saved ||
@@ -903,7 +910,7 @@ export function createBotTasks(config: {
         saved.status !== "running"
       )
         throw new HostTaskError("unavailable");
-      taskWithAttachment = undefined;
+      tasksWithAttachment.delete(task.id);
       let prompt = saved.prompt;
       if (
         saved.origin.platform !== "delegated" &&
@@ -1128,7 +1135,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
                   onAttachment: () => {
                     if (saved.origin.platform === "web")
                       config.store.expectWebExports(saved.id);
-                    taskWithAttachment = saved.id;
+                    tasksWithAttachment.add(saved.id);
                   },
                 }
               : {}),
@@ -1326,7 +1333,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
     idle: queue.idle,
     close() {
       closed = true;
-      stopTyping?.();
+      for (const stop of typing) stop();
       capabilities.close();
       relay.close();
       delegationDelivery?.close();
