@@ -20,6 +20,13 @@ export function createRegisteredWhatsApp(deps: {
     agentId: string,
     origin: WhatsAppQueuedTask["origin"],
   ): Promise<void>;
+  /** A short notice in a contact's chat; it never creates a task. */
+  replyToContact?(
+    agentId: string,
+    contactId: string,
+    origin: WhatsAppQueuedTask["origin"],
+    text: string,
+  ): Promise<unknown>;
 }) {
   const active = new Set<string>();
   const chains = new Map<string, Promise<void>>();
@@ -43,7 +50,26 @@ export function createRegisteredWhatsApp(deps: {
         messageId: saved.messageId,
       };
       const command = saved.attachment ? undefined : saved.content.trim();
-      if (command === "/stop") {
+      if (saved.contactId !== undefined) {
+        if (command === "/stop") runner.whatsappControl.stop(origin);
+        else if (command?.startsWith("/"))
+          void track(
+            deps.replyToContact?.(
+              id,
+              saved.contactId,
+              origin,
+              "Command not available. Send a text message.",
+            ) ?? Promise.resolve(),
+          ).catch(() => {});
+        else
+          runner.submitWhatsApp(
+            origin,
+            saved.content,
+            undefined,
+            saved.contactId,
+          );
+        deps.inbox.markHandled(saved.id);
+      } else if (command === "/stop") {
         deps.inbox.markHandled(saved.id);
         runner.whatsappControl.stop(origin);
       } else if (command === "/schedules") {

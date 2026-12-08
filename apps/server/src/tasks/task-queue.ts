@@ -83,6 +83,8 @@ export interface WhatsAppConversation {
 
 export interface WhatsAppDestination {
   agentId: string;
+  /** For a global listening contact, `origin.ownerId` is that contact's `wa_id`. */
+  contactId?: string;
   origin: WhatsAppConversation;
 }
 
@@ -1511,7 +1513,7 @@ export function openTaskStore(path: string) {
         const id = randomUUID();
         const now = Date.now();
         db.prepare(
-          `INSERT INTO tasks (id, agent_id, platform, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment, prompt, status, created_at, updated_at) VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+          `INSERT INTO tasks (id, agent_id, platform, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment, prompt, status, created_at, updated_at, contact_id) VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
         ).run(
           id,
           task.agentId,
@@ -1522,17 +1524,20 @@ export function openTaskStore(path: string) {
           task.prompt,
           now,
           now,
+          task.contactId ?? null,
         );
-        const confirmation = admitMode(
-          id,
-          task.agentId,
-          task.prompt,
-          !!(
-            task.whatsappAttachment?.document ||
-            task.whatsappAttachment?.replyMessageId ||
-            task.whatsappAttachment?.error
-          ),
-        );
+        const confirmation = task.contactId
+          ? undefined
+          : admitMode(
+              id,
+              task.agentId,
+              task.prompt,
+              !!(
+                task.whatsappAttachment?.document ||
+                task.whatsappAttachment?.replyMessageId ||
+                task.whatsappAttachment?.error
+              ),
+            );
         db.exec("COMMIT");
         return {
           id,
@@ -2304,6 +2309,7 @@ export function createRoutedTaskQueue(
       origin: WhatsAppQueuedTask["origin"],
       prompt: string,
       whatsappAttachment?: WhatsAppAttachmentInput,
+      contactId?: string,
     ) {
       if (!config.store.enqueueWhatsApp)
         throw new Error("WhatsApp is unavailable");
@@ -2312,6 +2318,7 @@ export function createRoutedTaskQueue(
         origin,
         prompt,
         ...(whatsappAttachment ? { whatsappAttachment } : {}),
+        ...(contactId === undefined ? {} : { contactId }),
       });
       if (!saved.duplicate)
         (config.log ?? defaultLog).info("task.queued", {

@@ -19,13 +19,12 @@ from the prompt. The agent has no tool that could read another session.
 
 ### Access (Server, Telegram and Discord)
 
-- [ ] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
-  Progress: Telegram and Discord done. WhatsApp pending.
+- [x] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
   Decision: Telegram, Discord, and WhatsApp. On WhatsApp, each contact's own 24-hour window applies.
 - [x] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
 - [x] Per-contact rate limit (messages per minute and per day).
 - [x] Block and unblock contacts.
-- [ ] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
+- [x] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
   Decision: the same restricted mode. A global agent never has shell, workspace, memory, or application tools, in any chat.
 
 ### Per-contact conversation (Agent Host)

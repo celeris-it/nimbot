@@ -255,3 +255,49 @@ it("delivers durable notifications to the saved owner only within the window", a
     store.close();
   }
 });
+
+it("answers a contact in its own chat within the contact's window and never with buttons", async () => {
+  const contact = "5491166660200";
+  const contactTask = {
+    ...task,
+    contactId: "contact-0123456789abcdef01234567",
+    origin: { ...task.origin, ownerId: contact },
+  };
+  let contactSeen: number | null = now - 1000;
+  const request = vi.fn<Graph>(async () => ok());
+  const notifications = createWhatsAppNotifications(
+    async () => target,
+    () => null,
+    request as unknown as typeof fetch,
+    () => now,
+    (agentId, contactId) =>
+      agentId === "a" && contactId === contactTask.contactId
+        ? contactSeen
+        : undefined,
+  );
+  expect(await notifications.sendTask(contactTask, "hi")).toMatchObject({
+    status: "delivered",
+  });
+  expect(bodies(request)[0].to).toBe(contact);
+  await expect(
+    notifications.sendApproval(contactTask, "Allow?", [
+      { id: "ap:abcdefghijkl:y", title: "Yes", allow: true },
+      { id: "ap:abcdefghijkl:n", title: "No", allow: false },
+    ]),
+  ).rejects.toThrow();
+  expect(
+    await notifications.sendTask(
+      {
+        ...contactTask,
+        origin: { ...contactTask.origin, ownerId: target.ownerId },
+      },
+      "x",
+    ),
+  ).toMatchObject({ status: "failed", reason: "unavailable" });
+  contactSeen = now - WHATSAPP_WINDOW_MS;
+  expect(await notifications.sendTask(contactTask, "late")).toMatchObject({
+    status: "failed",
+    reason: "window_closed",
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});

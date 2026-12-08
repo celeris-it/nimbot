@@ -352,3 +352,90 @@ it("serves the webhook from the panel without a session or Origin header", async
     registry.close();
   }
 });
+
+it("reads text from other senders only for global listening agents", async () => {
+  const { parseWhatsAppWebhook } = await import("./whatsapp-webhook.js");
+  const stranger = "5491166660200";
+  const payload = JSON.parse(
+    delivery([
+      text("wamid.s1", "hola", stranger),
+      { ...text("wamid.s2", "", stranger), type: "image", image: {} },
+      text("wamid.s3", "echo", connection.displayNumber),
+      text("wamid.o1", "owner"),
+    ]),
+  );
+  payload.entry[0].changes[0].value.contacts = [
+    { wa_id: stranger, profile: { name: "Ana" } },
+  ];
+  const personal = parseWhatsAppWebhook(payload, connection, 1_700_000_100_000);
+  expect(personal.contactMessages).toEqual([]);
+  expect(personal.messages.map((m) => m.id)).toEqual(["wamid.o1"]);
+  const global = parseWhatsAppWebhook(
+    payload,
+    { ...connection, globalListening: true },
+    1_700_000_100_000,
+  );
+  expect(global.contactMessages).toEqual([
+    {
+      id: "wamid.s1",
+      content: "hola",
+      sentAt: 1_700_000_000_000,
+      from: stranger,
+      name: "Ana",
+    },
+  ]);
+  expect(global.messages.map((m) => m.id)).toEqual(["wamid.o1"]);
+});
+
+it("saves contact messages for global agents only and admits them with their contact", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "whatsapp-inbox-"));
+  const path = join(dir, "state.sqlite");
+  const registry = openAgentRegistry(path);
+  const inbox = openWhatsAppInbox(path, () => 5_000);
+  const contactId = "contact-0123456789abcdef01234567";
+  const message = {
+    id: "wamid.c1",
+    content: "hola",
+    sentAt: 4_000,
+    from: "5491166660200",
+  };
+  try {
+    registry.createPending({ id: "p", name: "P" });
+    registry.setWhatsAppConnection("p", connection, null);
+    expect(() =>
+      inbox.acceptContact("p", connection, message, contactId),
+    ).toThrow("no longer current");
+    registry.removeWhatsAppConnection("p", connection.credentialRef);
+    registry.createPending({ id: "a", name: "A", globalListening: true });
+    registry.setWhatsAppConnection("a", connection, null);
+    expect(() =>
+      inbox.acceptContact(
+        "a",
+        connection,
+        { ...message, from: connection.ownerId },
+        contactId,
+      ),
+    ).toThrow("no longer current");
+    expect(
+      inbox.acceptContact("a", connection, message, contactId).duplicate,
+    ).toBe(false);
+    expect(
+      inbox.acceptContact("a", connection, message, contactId).duplicate,
+    ).toBe(true);
+    expect(registry.getWhatsAppConnection("a")!.lastInboundAt).toBeNull();
+    expect(inbox.pending("a")).toEqual([
+      expect.objectContaining({
+        messageId: "wamid.c1",
+        ownerId: message.from,
+        contactId,
+      }),
+    ]);
+  } finally {
+    inbox.close();
+    registry.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

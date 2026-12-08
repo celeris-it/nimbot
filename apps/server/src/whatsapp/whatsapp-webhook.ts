@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { log } from "../logger.js";
 import type { WhatsAppButtonReply } from "./whatsapp-approvals.js";
 import { whatsAppAttachmentInput } from "./whatsapp-attachments.js";
-import { isWhatsAppMessageId } from "./whatsapp-identity.js";
+import { isWhatsAppId, isWhatsAppMessageId } from "./whatsapp-identity.js";
 import type {
   WhatsAppIdentity,
   WhatsAppInboundMessage,
@@ -17,6 +17,14 @@ export interface WhatsAppWebhookConnection extends WhatsAppIdentity {
   displayNumber: string;
   verifyToken: string;
   appSecret: string;
+  /** A global listening agent also reads text messages from anyone else. */
+  globalListening?: boolean;
+}
+
+/** A text message from someone other than the owner; `from` is the sender's `wa_id`. */
+export interface WhatsAppContactMessage extends WhatsAppInboundMessage {
+  from: string;
+  name: string;
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -52,14 +60,16 @@ export function parseWhatsAppWebhook(
   payload: unknown,
   connection: Pick<
     WhatsAppWebhookConnection,
-    "phoneNumberId" | "ownerId" | "displayNumber"
+    "phoneNumberId" | "ownerId" | "displayNumber" | "globalListening"
   >,
   now: number,
 ) {
   const messages: WhatsAppInboundMessage[] = [];
   const replies: WhatsAppButtonReply[] = [];
+  const contactMessages: WhatsAppContactMessage[] = [];
   const body = record(payload);
-  if (body.object !== "whatsapp_business_account") return { messages, replies };
+  if (body.object !== "whatsapp_business_account")
+    return { messages, replies, contactMessages };
   for (const entry of list(body.entry))
     for (const change of list(record(entry).changes)) {
       const { field, value } = record(change);
@@ -69,10 +79,9 @@ export function parseWhatsAppWebhook(
         continue;
       for (const item of list(data.messages)) {
         const message = record(item);
-        // Loop prevention: never treat the agent's own number as the owner.
+        // Loop prevention: never treat the agent's own number as a sender.
         if (
           message.from === connection.displayNumber ||
-          message.from !== connection.ownerId ||
           !isWhatsAppMessageId(message.id)
         )
           continue;
@@ -81,6 +90,30 @@ export function parseWhatsAppWebhook(
           Number.isSafeInteger(seconds) && seconds > 0
             ? Math.min(seconds * 1000, now)
             : now;
+        if (message.from !== connection.ownerId) {
+          const text = record(message.text).body;
+          if (
+            connection.globalListening &&
+            isWhatsAppId(message.from) &&
+            message.type === "text" &&
+            typeof text === "string" &&
+            text.trim() &&
+            text.length <= 4096
+          ) {
+            const profile = list(data.contacts)
+              .map(record)
+              .find((contact) => contact.wa_id === message.from);
+            const name = record(profile?.profile).name;
+            contactMessages.push({
+              id: message.id,
+              content: text,
+              sentAt,
+              from: message.from,
+              name: typeof name === "string" ? name : "",
+            });
+          }
+          continue;
+        }
         if (message.type === "interactive") {
           const interactive = record(message.interactive);
           const button = record(interactive.button_reply);
@@ -120,7 +153,7 @@ export function parseWhatsAppWebhook(
         });
       }
     }
-  return { messages, replies };
+  return { messages, replies, contactMessages };
 }
 
 /** Public routes outside panel authentication, authenticated per agent by Meta's signature. */
@@ -130,6 +163,12 @@ export function createWhatsAppWebhook(deps: {
     agentId: string,
     identity: WhatsAppIdentity,
     message: WhatsAppInboundMessage,
+  ): { duplicate: boolean };
+  /** Admits a global listening contact's message; blocked or limited ones are not saved. */
+  acceptContact?(
+    agentId: string,
+    connection: WhatsAppWebhookConnection,
+    message: WhatsAppContactMessage,
   ): { duplicate: boolean };
   received(agentId: string): unknown;
   answer(agentId: string, reply: WhatsAppButtonReply): Promise<unknown>;
@@ -184,16 +223,27 @@ export function createWhatsAppWebhook(deps: {
       } catch {
         return c.text("Invalid payload", 400);
       }
-      const { messages, replies } = parseWhatsAppWebhook(
+      const { messages, replies, contactMessages } = parseWhatsAppWebhook(
         payload,
-        connection,
+        {
+          ...connection,
+          globalListening: !!deps.acceptContact && connection.globalListening,
+        },
         now(),
       );
       let fresh = 0;
-      for (const message of messages) {
+      const saves = [
+        ...messages.map(
+          (message) => () => deps.accept(agentId, connection, message),
+        ),
+        ...contactMessages.map(
+          (message) => () => deps.acceptContact!(agentId, connection, message),
+        ),
+      ];
+      for (const save of saves) {
         try {
           // Persist before acknowledging; Meta retries anything not acknowledged.
-          if (!deps.accept(agentId, connection, message).duplicate) fresh++;
+          if (!save().duplicate) fresh++;
         } catch (error) {
           if (
             error instanceof Error &&
@@ -207,7 +257,7 @@ export function createWhatsAppWebhook(deps: {
         }
       }
       if (fresh) log.info("whatsapp.messages_received", { agentId, fresh });
-      if (messages.length) void Promise.resolve(deps.received(agentId));
+      if (saves.length) void Promise.resolve(deps.received(agentId));
       for (const reply of replies) {
         const key = `${agentId}:${reply.messageId}:${reply.buttonId}`;
         if (answered.has(key)) continue;

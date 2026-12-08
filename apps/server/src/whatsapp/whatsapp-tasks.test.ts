@@ -242,3 +242,62 @@ it("admits saved inbox messages in order and recognizes /stop, /schedules, /plan
     store.close();
   }
 });
+
+it("runs contact messages as contact tasks and answers their commands with a notice", async () => {
+  const store = openTaskStore(":memory:");
+  const executions: unknown[] = [];
+  const run = vi.fn<Parameters<typeof createBotTasks>[0]["run"]>(
+    async (prompt, _report, _signal, _approval, execution) => {
+      executions.push(execution);
+      return `ran ${prompt}`;
+    },
+  );
+  const channel = whatsapp();
+  const tasks = createBotTasks({
+    agentId: "a",
+    store,
+    ownerId: () => 0,
+    run,
+    whatsapp: channel.config,
+  });
+  const contactId = "contact-0123456789abcdef01234567";
+  const messages = [
+    { id: "1", content: "/plan", messageId: "wamid.p" },
+    { id: "2", content: "hola", messageId: "wamid.h" },
+  ].map((message) => ({
+    ...message,
+    phoneNumberId: origin.phoneNumberId,
+    ownerId: "5491166660200",
+    contactId,
+  }));
+  const handled: string[] = [];
+  const replyToContact = vi.fn(async () => {});
+  const registered = createRegisteredWhatsApp({
+    inbox: {
+      pending: () => messages.filter((m) => !handled.includes(m.id)),
+      markHandled: (id) => void handled.push(id),
+    },
+    get: async () => tasks,
+    replyToContact,
+  });
+  try {
+    await registered.start("a");
+    expect(handled).toEqual(["1", "2"]);
+    expect(replyToContact).toHaveBeenCalledWith(
+      "a",
+      contactId,
+      expect.objectContaining({ messageId: "wamid.p" }),
+      "Command not available. Send a text message.",
+    );
+    await tasks.idle();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(executions[0]).toMatchObject({
+      executionMode: "build",
+      contactKey: contactId,
+    });
+  } finally {
+    await registered.close();
+    tasks.close();
+    store.close();
+  }
+});

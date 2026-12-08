@@ -317,6 +317,9 @@ async function openRuntime(
     const whatsappDelivery = createWhatsAppNotifications(
       whatsapp.resolve,
       (id) => registry.getWhatsAppConnection(id)?.lastInboundAt,
+      fetch,
+      Date.now,
+      (agentId, contactId) => contactStore.get(agentId, contactId)?.lastSeenAt,
     );
     function linkedWhatsApp(id: string): WhatsAppConversation | undefined {
       const connection = registry.getWhatsAppConnection(id);
@@ -334,10 +337,28 @@ async function openRuntime(
         current.ownerId === task.origin.ownerId
       );
     }
+    /** A global listening contact's chat with the agent's current number. */
+    function servesWhatsAppContact(task: WhatsAppDestination) {
+      const connection = registry.getWhatsAppConnection(task.agentId);
+      return (
+        task.contactId !== undefined &&
+        registry.get(task.agentId)?.globalListening === true &&
+        connection?.phoneNumberId === task.origin.phoneNumberId &&
+        connection.ownerId !== task.origin.ownerId &&
+        contactStore.isActive(
+          task.agentId,
+          task.contactId,
+          "whatsapp",
+          task.origin.ownerId,
+        )
+      );
+    }
     function whatsappAdmit(task: WhatsAppDestination) {
       return (
         runtimeReady(task.agentId) &&
-        matchesWhatsApp(task) &&
+        (task.contactId === undefined
+          ? matchesWhatsApp(task)
+          : servesWhatsAppContact(task)) &&
         !!registry.getHostCredentialRef(task.agentId)
       );
     }
@@ -636,6 +657,12 @@ async function openRuntime(
           () => matchesWhatsApp(task),
         );
       },
+      replyToContact: (agentId, contactId, origin, text) => {
+        const task = { agentId, contactId, origin };
+        return whatsappDelivery.sendTask(task, text, () =>
+          servesWhatsAppContact(task),
+        );
+      },
     });
     const whatsappWebhook = createWhatsAppWebhook({
       async connection(id) {
@@ -644,10 +671,49 @@ async function openRuntime(
         const { appSecret } = await whatsappSecrets.read(
           connection.credentialRef,
         );
-        return { ...connection, appSecret };
+        return {
+          ...connection,
+          appSecret,
+          globalListening: registry.get(id)?.globalListening === true,
+        };
       },
       accept: (id, identity, message) =>
         whatsappInbox.accept(id, identity, message),
+      acceptContact(id, connection, message) {
+        const admission = contactStore.admit({
+          agentId: id,
+          channel: "whatsapp",
+          platformUserId: message.from,
+          displayName: message.name,
+        });
+        if (admission.status === "blocked") return { duplicate: true };
+        if (admission.status === "rate_limited") {
+          const task = {
+            agentId: id,
+            contactId: admission.contact.id,
+            origin: {
+              platform: "whatsapp" as const,
+              phoneNumberId: connection.phoneNumberId,
+              ownerId: message.from,
+            },
+          };
+          void whatsappDelivery
+            .sendTask(
+              task,
+              "You are sending messages too quickly. Wait a moment and try again.",
+              () => servesWhatsAppContact(task),
+              `rate:${message.id}`,
+            )
+            .catch(() => {});
+          return { duplicate: true };
+        }
+        return whatsappInbox.acceptContact(
+          id,
+          connection,
+          message,
+          admission.contact.id,
+        );
+      },
       received: (id) => registeredWhatsApp.received(id),
       answer: (id, reply) => registeredWhatsApp.answer(id, reply),
     });

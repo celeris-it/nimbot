@@ -61,6 +61,11 @@ export function createWhatsAppNotifications(
   lastInbound: (agentId: string) => number | null | undefined,
   request: typeof fetch = fetch,
   now: () => number = Date.now,
+  /** When a global listening contact last wrote; each contact has its own window. */
+  contactInbound: (
+    agentId: string,
+    contactId: string,
+  ) => number | null | undefined = () => undefined,
 ) {
   const cooldowns = new Map<string, number>();
   const queues = new Map<string, Promise<void>>();
@@ -68,7 +73,7 @@ export function createWhatsAppNotifications(
   const sent = new Map<string, Promise<NotificationResult>>();
 
   async function deliver(
-    agentId: string,
+    inboundAt: () => number | null | undefined,
     target: WhatsAppTarget,
     content: Content,
     canSend?: () => boolean,
@@ -86,8 +91,7 @@ export function createWhatsAppNotifications(
     function available() {
       if (canSend && !canSend()) return fail("unavailable");
       if (!target.isCurrent()) return fail("unavailable");
-      if (!whatsAppWindowOpen(lastInbound(agentId), now()))
-        return fail("window_closed");
+      if (!whatsAppWindowOpen(inboundAt(), now())) return fail("window_closed");
       if ((cooldowns.get(target.phoneNumberId) ?? 0) > now())
         return fail("rate_limited");
       cooldowns.delete(target.phoneNumberId);
@@ -262,19 +266,33 @@ export function createWhatsAppNotifications(
     }
     if (!target)
       return { status: "failed", sentParts: 0, reason: "not_configured" };
+    const contactId = options.task?.contactId;
     if (
       !isWhatsAppId(target.phoneNumberId) ||
       !isWhatsAppId(target.ownerId) ||
       (options.task &&
         (target.phoneNumberId !== options.task.origin.phoneNumberId ||
-          target.ownerId !== options.task.origin.ownerId))
+          (contactId === undefined &&
+            target.ownerId !== options.task.origin.ownerId))) ||
+      // A contact gets answers in its own chat and never approval buttons.
+      (contactId !== undefined &&
+        (content.kind === "buttons" ||
+          !isWhatsAppId(options.task!.origin.ownerId) ||
+          options.task!.origin.ownerId === target.ownerId))
     )
       return { status: "failed", sentParts: 0, reason: "unavailable" };
-    const resolved = target;
+    const resolved =
+      contactId === undefined
+        ? target
+        : { ...target, ownerId: options.task!.origin.ownerId };
+    const inboundAt = () =>
+      contactId === undefined
+        ? lastInbound(agentId)
+        : contactInbound(agentId, contactId);
     // Serialize a number's requests so concurrent callers also honor its cooldown.
     const previous = queues.get(resolved.phoneNumberId) ?? Promise.resolve();
     const result = previous.then(() =>
-      deliver(agentId, resolved, content, options.canSend),
+      deliver(inboundAt, resolved, content, options.canSend),
     );
     const done = result.then(() => {});
     queues.set(resolved.phoneNumberId, done);

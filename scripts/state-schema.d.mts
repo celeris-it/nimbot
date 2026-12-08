@@ -4,6 +4,7 @@ export const mcpAttemptsSchema: string;
 export const mcpAgentToolsSchema: string;
 export const contactsSchema: string;
 export const taskContactsSchema: string;
+export const whatsappContactsSchema: string;
 export const taskExecutionSchema: string;
 export const executionModeSchema: string;
 
