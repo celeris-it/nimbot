@@ -107,13 +107,17 @@ export const contactBudgetsSchema = readFileSync(
   new URL("./state-schema/contact-budgets.sql", import.meta.url),
   "utf8",
 );
+export const contactRetentionSchema = readFileSync(
+  new URL("./state-schema/contact-retention.sql", import.meta.url),
+  "utf8",
+);
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const hostContactKeySchema =
   "ALTER TABLE tasks ADD COLUMN contact_key TEXT CHECK(contact_key IS NULL OR (session_mode IS NULL AND agent_id IS NOT NULL));";
 const definitions = {
   "server-process": {
-    version: 23,
+    version: 24,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -143,6 +147,7 @@ const definitions = {
         whatsappContactsSchema,
         agentReferenceSchema,
         contactBudgetsSchema,
+        contactRetentionSchema,
       ].join("\n");
     },
     migrations: {
@@ -215,6 +220,9 @@ const definitions = {
       },
       23(db) {
         db.exec(contactBudgetsSchema);
+      },
+      24(db) {
+        db.exec(contactRetentionSchema);
       },
     },
   },

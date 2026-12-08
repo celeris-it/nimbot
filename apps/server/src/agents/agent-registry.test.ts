@@ -32,6 +32,7 @@ it("creates its schema once and restores metadata without storing tokens", async
           referenceText: "",
           contactTokenBudget: null,
           contactsTokenBudget: null,
+          contactRetentionDays: null,
         });
       } finally {
         restored.close();
@@ -126,6 +127,7 @@ it("keeps global settings unless new ones are saved and sends the reference with
     referenceText: "Open 9 to 18.",
     contactTokenBudget: 50_000,
     contactsTokenBudget: null,
+    contactRetentionDays: 30,
   };
   try {
     registry.createPending({ id: "shop", name: "Shop", globalListening: true });
@@ -140,6 +142,8 @@ it("keeps global settings unless new ones are saved and sends the reference with
       { referenceText: "x".repeat(32_001) },
       { contactTokenBudget: 0 },
       { contactsTokenBudget: 1.5 },
+      { contactRetentionDays: 0 },
+      { contactRetentionDays: 3651 },
     ])
       expect(() =>
         registry.updateSettings("shop", "Shop", "", { ...global, ...invalid }),

@@ -1340,6 +1340,7 @@ export function createPanel(
               referenceText,
               contactTokenBudget: form.data.contactTokenBudget ?? null,
               contactsTokenBudget: form.data.contactsTokenBudget ?? null,
+              contactRetentionDays: form.data.contactRetentionDays ?? null,
             },
       );
       return c.json({ saved: true });

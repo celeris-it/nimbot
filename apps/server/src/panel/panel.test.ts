@@ -759,6 +759,12 @@ it("edits only the selected agent, rejects malformed fields and hides service er
       referenceText: "",
       contactsTokenBudget: "x",
     },
+    {
+      name: "Dev",
+      instructions: "",
+      referenceText: "",
+      contactRetentionDays: "0",
+    },
   ]) {
     expect(
       (await post("/api/agents/dev/settings", values, cookie)).status,
@@ -785,6 +791,7 @@ it("edits only the selected agent, rejects malformed fields and hides service er
       referenceText: "Open 9 to 18.",
       contactTokenBudget: "50000",
       contactsTokenBudget: "",
+      contactRetentionDays: "30",
     },
     cookie,
   );
@@ -792,6 +799,7 @@ it("edits only the selected agent, rejects malformed fields and hides service er
     referenceText: "Open 9 to 18.",
     contactTokenBudget: 50_000,
     contactsTokenBudget: null,
+    contactRetentionDays: 30,
   });
   expect(records.get("other")!.name).toBe("Other");
   expect(

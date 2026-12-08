@@ -46,12 +46,17 @@ export interface RegisteredAgent {
   /** Daily token budgets for contact tasks, one contact and all contacts; null is unlimited. */
   contactTokenBudget: number | null;
   contactsTokenBudget: number | null;
+  /** Days without messages after which a contact's conversation is deleted; null keeps it. */
+  contactRetentionDays: number | null;
 }
 
 /** Settings that only a global listening agent has. */
 export type GlobalAgentSettings = Pick<
   RegisteredAgent,
-  "referenceText" | "contactTokenBudget" | "contactsTokenBudget"
+  | "referenceText"
+  | "contactTokenBudget"
+  | "contactsTokenBudget"
+  | "contactRetentionDays"
 >;
 
 export const AGENT_REFERENCE_LIMIT = 32_000;
@@ -70,7 +75,7 @@ export function openAgentRegistry(path: string) {
     throw error;
   }
   const columns =
-    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText, contact_token_budget AS contactTokenBudget, contacts_token_budget AS contactsTokenBudget";
+    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText, contact_token_budget AS contactTokenBudget, contacts_token_budget AS contactsTokenBudget, contact_retention_days AS contactRetentionDays";
   function assertBotAvailable(id: string, botId: number) {
     // Refuse accidental bot reuse, including a chat binding that outlived its agent row.
     if (
@@ -401,14 +406,20 @@ export function openAgentRegistry(path: string) {
         instructions.length > 4000 ||
         (global?.referenceText.length ?? 0) > AGENT_REFERENCE_LIMIT ||
         !budget(global?.contactTokenBudget) ||
-        !budget(global?.contactsTokenBudget)
+        !budget(global?.contactsTokenBudget) ||
+        !(
+          global?.contactRetentionDays == null ||
+          (Number.isSafeInteger(global.contactRetentionDays) &&
+            global.contactRetentionDays >= 1 &&
+            global.contactRetentionDays <= 3650)
+        )
       )
         throw new Error("Invalid agent settings");
       const result = global
         ? db
             .prepare(
               `UPDATE agents SET name = ?, instructions = ?, reference_text = ?,
-              contact_token_budget = ?, contacts_token_budget = ? WHERE id = ?`,
+              contact_token_budget = ?, contacts_token_budget = ?, contact_retention_days = ? WHERE id = ?`,
             )
             .run(
               normalized,
@@ -416,6 +427,7 @@ export function openAgentRegistry(path: string) {
               global.referenceText,
               global.contactTokenBudget,
               global.contactsTokenBudget,
+              global.contactRetentionDays,
               id,
             )
         : db

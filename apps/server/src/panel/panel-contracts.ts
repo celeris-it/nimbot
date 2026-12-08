@@ -157,6 +157,8 @@ export interface GlobalAgentSettings {
   referenceText: string;
   contactTokenBudget: number | null;
   contactsTokenBudget: number | null;
+  /** Days without messages after which a conversation is deleted; null keeps it. */
+  contactRetentionDays: number | null;
 }
 
 export interface AgentDetail extends AgentSummary {

@@ -474,6 +474,10 @@ export const spanish = {
   "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions, rules, and reference information are visible to every user. This cannot be changed after creation.":
     "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones, las reglas y la información de referencia son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
   "Reference information (optional)": "Información de referencia (opcional)",
+  "Delete conversations after days without messages (optional)":
+    "Eliminar conversaciones tras días sin mensajes (opcional)",
+  "From 1 to 3650 days. Nimbot checks every hour and deletes the whole conversation, which the agent then forgets, while the agent is running. Leave empty to keep conversations.":
+    "De 1 a 3650 días. Nimbot revisa cada hora y elimina la conversación completa, que el agente luego olvida, mientras el agente está en ejecución. Déjalo vacío para conservar las conversaciones.",
   "Daily token limit per user (optional)":
     "Límite diario de tokens por usuario (opcional)",
   "Daily token limit for all users (optional)":

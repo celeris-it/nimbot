@@ -26,6 +26,7 @@
   let referenceText = $state(global?.referenceText ?? "");
   let contactTokenBudget = $state(String(global?.contactTokenBudget ?? ""));
   let contactsTokenBudget = $state(String(global?.contactsTokenBudget ?? ""));
+  let contactRetentionDays = $state(String(global?.contactRetentionDays ?? ""));
   let token = $state("");
   let globalListening = $state(false);
   async function send(event: SubmitEvent) {
@@ -43,6 +44,7 @@
                 referenceText,
                 contactTokenBudget: contactTokenBudget.trim(),
                 contactsTokenBudget: contactsTokenBudget.trim(),
+                contactRetentionDays: contactRetentionDays.trim(),
               }
             : { name, instructions };
     token = "";
@@ -157,6 +159,24 @@
       <p id="token-budget-help">
         {$messages(
           "Days start at 00:00 UTC. Once a limit is reached, users are asked to try again tomorrow. Leave empty for no limit. Your own chat is not limited.",
+        )}
+      </p>
+      <label for="contact-retention-days"
+        >{$messages(
+          "Delete conversations after days without messages (optional)",
+        )}</label
+      >
+      <TextField
+        id="contact-retention-days"
+        name="contactRetentionDays"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        aria-describedby="contact-retention-help"
+        bind:value={contactRetentionDays}
+      />
+      <p id="contact-retention-help">
+        {$messages(
+          "From 1 to 3650 days. Nimbot checks every hour and deletes the whole conversation, which the agent then forgets, while the agent is running. Leave empty to keep conversations.",
         )}
       </p>
       <p data-tone="warning">

@@ -270,6 +270,20 @@ async function openRuntime(
   let closeRuntime: (() => Promise<void>) | undefined;
   try {
     const hosts = { read: (id: string) => processAgents!.readHost(id) };
+    const hostContacts = createHostContacts((id) => hosts.read(id));
+    /** The Host goes first: a failure there leaves the Server's copy to retry. */
+    async function deleteContactConversation(
+      agentId: string,
+      contactId: string,
+    ) {
+      if (!contactStore.get(agentId, contactId)) return "not_found" as const;
+      if (contactStore.isAnswering(agentId, contactId)) return "busy" as const;
+      const forgotten = await hostContacts.forget(agentId, contactId);
+      if (forgotten !== "deleted") return forgotten;
+      return contactStore.deleteConversation(agentId, contactId)
+        ? ("deleted" as const)
+        : ("busy" as const);
+    }
     const runtimeReady = (id: string) => processAgents?.ready(id) ?? false;
     const agentAccess = (id: string) =>
       createAgentAccess(registry, id, () => runtimeReady(id), contactStore);
@@ -884,19 +898,7 @@ async function openRuntime(
             contactStore.get(agentId, contactId)
               ? taskStore.contactConversation(agentId, contactId)
               : undefined,
-          // The Host goes first: a failure there leaves the Server's copy to retry.
-          async deleteConversation(agentId, contactId) {
-            if (!contactStore.get(agentId, contactId)) return "not_found";
-            if (contactStore.isAnswering(agentId, contactId)) return "busy";
-            if (!hosts) return "unavailable";
-            const forgotten = await createHostContacts((id) =>
-              hosts!.read(id),
-            ).forget(agentId, contactId);
-            if (forgotten !== "deleted") return forgotten;
-            return contactStore.deleteConversation(agentId, contactId)
-              ? "deleted"
-              : "busy";
-          },
+          deleteConversation: deleteContactConversation,
         },
         skills,
         loadAvatar: avatars.get,
@@ -1038,6 +1040,7 @@ async function openRuntime(
                           referenceText: agent.referenceText,
                           contactTokenBudget: agent.contactTokenBudget,
                           contactsTokenBudget: agent.contactsTokenBudget,
+                          contactRetentionDays: agent.contactRetentionDays,
                         },
                       }
                     : {}),
@@ -1142,11 +1145,42 @@ async function openRuntime(
       );
     };
     let usageTimer: ReturnType<typeof setInterval> | undefined;
+    let retentionTimer: ReturnType<typeof setInterval> | undefined;
+    let sweepingRetention = false;
+    /** Deletes conversations idle longer than each global agent's retention. */
+    const sweepContactRetention = () => {
+      if (sweepingRetention || stopping) return;
+      sweepingRetention = true;
+      track(
+        (async () => {
+          for (const id of registry.listIds()) {
+            const days = registry.get(id)?.contactRetentionDays;
+            if (!days) continue;
+            for (const contactId of contactStore.staleConversations(
+              id,
+              Date.now() - days * 86_400_000,
+            ))
+              // Busy or unreachable conversations are retried on the next sweep.
+              if (
+                stopping ||
+                (await deleteContactConversation(id, contactId)) ===
+                  "unavailable"
+              )
+                break;
+          }
+        })()
+          .catch(() => log.warn("contacts.retention_failed"))
+          .finally(() => {
+            sweepingRetention = false;
+          }),
+      );
+    };
     let closing: Promise<void> | undefined;
     closeRuntime = () => {
       if (closing) return closing;
       stopping = true;
       clearInterval(usageTimer);
+      clearInterval(retentionTimer);
       // Stop admission before terminating Hosts. Their outstanding requests must
       // settle while stores are still open.
       const tasksStopped = taskServices.close();
@@ -1201,6 +1235,9 @@ async function openRuntime(
         usageTimer = setInterval(refreshQueues, 30_000);
         usageTimer.unref();
         refreshQueues();
+        retentionTimer = setInterval(sweepContactRetention, 3_600_000);
+        retentionTimer.unref();
+        sweepContactRetention();
       })());
     return { panel, close: closeRuntime, start };
   } catch (error) {

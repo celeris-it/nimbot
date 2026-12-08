@@ -38,6 +38,11 @@ export const settingsForm = z.object({
   referenceText: z.string().max(AGENT_REFERENCE_LIMIT).optional(),
   contactTokenBudget: tokenBudget,
   contactsTokenBudget: tokenBudget,
+  contactRetentionDays: z
+    .string()
+    .transform((value) => (value === "" ? null : Number(value)))
+    .pipe(z.number().int().min(1).max(3650).nullable())
+    .optional(),
 });
 
 export const ruleForm = z.strictObject({

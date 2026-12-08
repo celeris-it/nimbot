@@ -181,3 +181,19 @@ it("deletes a finished conversation but keeps the contact and its block", async 
   expect(f.tasks.contactConversation("shop", other.contact.id)).toHaveLength(1);
   expect(f.contacts.get("shop", id)?.blockedAt).not.toBeNull();
 });
+
+it("finds conversations without messages since a time", async () => {
+  const f = await fixture();
+  const old = f.admit();
+  const recent = f.admit("43");
+  f.admit("44");
+  if (old.status !== "accepted" || recent.status !== "accepted")
+    throw new Error("not admitted");
+  f.send(old.contact.id, 1);
+  f.clock.at = 5_000_000;
+  f.send(recent.contact.id, 2);
+  expect(f.contacts.staleConversations("shop", 2_000_000)).toEqual([
+    old.contact.id,
+  ]);
+  expect(f.contacts.staleConversations("other", 9_000_000)).toEqual([]);
+});

@@ -167,6 +167,18 @@ export function openContactStore(
       );
     },
     isAnswering,
+    /** Contacts with saved messages and none since `before`. */
+    staleConversations(agentId: string, before: number): string[] {
+      return db
+        .prepare(
+          `SELECT c.id FROM contacts c WHERE c.agent_id = ?
+          AND EXISTS (SELECT 1 FROM tasks t WHERE t.agent_id = c.agent_id AND t.contact_id = c.id)
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.agent_id = c.agent_id AND t.contact_id = c.id AND t.created_at >= ?)
+          ORDER BY c.id`,
+        )
+        .all(agentId, before)
+        .map((row) => String(row.id));
+    },
     /**
      * Deletes the Server's copy of a contact's messages, answers, tool calls and
      * usage. The contact itself stays, so a block still applies.
