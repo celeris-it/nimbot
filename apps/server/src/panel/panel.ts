@@ -28,6 +28,7 @@ import type {
   GlobalAgentSettings,
   PanelContact,
   ContactMessage,
+  HandoffMessage,
   PanelSession,
   PanelStatus,
   ScheduleList,
@@ -61,6 +62,7 @@ import {
   providerKeyForm,
   registerAgentForm,
   contactBlockForm,
+  contactReplyForm,
   settingsForm,
   ruleForm,
   tokenForm,
@@ -184,6 +186,13 @@ export interface PanelDeps {
       agentId: string,
       contactId: string,
     ): Promise<"deleted" | "busy" | "unavailable" | "not_found">;
+    resumeAgent(agentId: string, contactId: string): boolean;
+    handoffMessages(agentId: string, contactId: string): HandoffMessage[];
+    reply(
+      agentId: string,
+      contactId: string,
+      text: string,
+    ): Promise<"sent" | "not_found" | "unavailable" | "window_closed">;
   };
   memories?: ReturnType<
     typeof import("../memory/host-memories.js").createHostMemories
@@ -1169,9 +1178,36 @@ export function createPanel(
       c.req.param("contactId"),
     );
     return messages
-      ? c.json({ messages })
+      ? c.json({
+          messages,
+          handoff: deps.contacts!.handoffMessages(
+            c.req.param("id"),
+            c.req.param("contactId"),
+          ),
+        })
       : c.json(panelError("contact_not_found"), 404);
   });
+  app.post("/api/agents/:id/contacts/:contactId/reply", async (c) => {
+    const form = await parseForm(c, contactReplyForm, "invalid_contact_reply");
+    if (form.response) return form.response;
+    const result = await deps.contacts!.reply(
+      c.req.param("id"),
+      c.req.param("contactId"),
+      form.data.text,
+    );
+    return result === "sent"
+      ? c.json({ sent: true })
+      : result === "not_found"
+        ? c.json(panelError("contact_not_found"), 404)
+        : result === "window_closed"
+          ? c.json(panelError("contact_window_closed"), 409)
+          : c.json(panelError("contact_reply_unavailable"), 503);
+  });
+  app.post("/api/agents/:id/contacts/:contactId/resume", (c) =>
+    deps.contacts!.resumeAgent(c.req.param("id"), c.req.param("contactId"))
+      ? c.json({ resumed: true })
+      : c.json(panelError("contact_not_found"), 404),
+  );
   app.post("/api/agents/:id/contacts/:contactId/delete", async (c) => {
     const result = await deps.contacts!.deleteConversation(
       c.req.param("id"),

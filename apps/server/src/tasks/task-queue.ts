@@ -1817,6 +1817,18 @@ export function openTaskStore(path: string) {
           rows.length > 20 ? `${rows[19]!.updated_at}.${rows[19]!.seq}` : null,
       };
     },
+    /** The DM channel of a Discord contact's latest message. */
+    contactDiscordChannel(agentId: string, contactId: string) {
+      const row = db
+        .prepare(
+          `SELECT discord_channel_id FROM tasks WHERE agent_id = ? AND contact_id = ?
+          AND discord_channel_id IS NOT NULL ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(agentId, contactId);
+      return typeof row?.discord_channel_id === "string"
+        ? row.discord_channel_id
+        : undefined;
+    },
     /** A contact's latest messages and the agent's answers, oldest first. */
     contactConversation(agentId: string, contactId: string, limit = 100) {
       return db

@@ -62,9 +62,9 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
   Deleting removes the Server's messages, answers, tool calls, and usage, the Host's tasks, and the OpenCode session. The contact and its block stay. Contacts send text only, so there are no files.
 - [x] Conversation retention setting (automatic deletion after N days).
   Decision: a whole conversation is deleted after N days without messages, because OpenCode cannot delete part of a session. An hourly sweep deletes them while the agent runs.
-- [ ] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
+- [x] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
   Decision: a Server-side `request_human` tool, the only application tool a global task receives. It reads no data.
-  Progress: the tool, the owner notification, and pausing the agent for the contact are done. Replying and resuming from the panel are pending.
+  The owner replies and resumes the agent from the contact's conversation. The agent does not see the person's messages.
 - [ ] Translations in the panel catalogs.
 
 ### Documentation

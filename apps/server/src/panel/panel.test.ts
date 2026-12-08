@@ -1121,9 +1121,47 @@ describe("contacts", () => {
               : contactId === "down"
                 ? "unavailable"
                 : "not_found",
+        resumeAgent: (agentId, contactId) => contactId === contact.id,
+        handoffMessages: () => [
+          { id: "m1", direction: "in", content: "Hello?", createdAt: 4 },
+        ],
+        reply: async (_agentId, contactId, text) =>
+          contactId !== contact.id
+            ? "not_found"
+            : text === "late"
+              ? "window_closed"
+              : text === "down"
+                ? "unavailable"
+                : "sent",
       },
     });
     const { cookie } = await login();
+    for (const [text, status] of [
+      ["Hi, I am Bea.", 200],
+      ["late", 409],
+      ["down", 503],
+      ["   ", 400],
+    ] as const)
+      expect(
+        (
+          await post(
+            "/api/agents/shop/contacts/contact-1/reply",
+            `text=${encodeURIComponent(text)}`,
+            cookie,
+          )
+        ).status,
+      ).toBe(status);
+    expect(
+      (await post("/api/agents/shop/contacts/other/reply", "text=x", cookie))
+        .status,
+    ).toBe(404);
+    expect(
+      (await post("/api/agents/shop/contacts/contact-1/resume", "", cookie))
+        .status,
+    ).toBe(200);
+    expect(
+      (await post("/api/agents/shop/contacts/other/resume", "", cookie)).status,
+    ).toBe(404);
     for (const [id, status] of [
       ["contact-1", 200],
       ["busy", 409],
@@ -1144,6 +1182,7 @@ describe("contacts", () => {
     );
     expect(await messages.json()).toMatchObject({
       messages: [{ prompt: "Hours?", response: "9 to 18." }],
+      handoff: [{ direction: "in", content: "Hello?" }],
     });
     expect(
       (

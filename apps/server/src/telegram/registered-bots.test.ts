@@ -328,6 +328,10 @@ it("sends notifications through the existing owner-bound connection", async () =
       sentParts: 1,
     });
     expect(f.sent).toEqual([{ bot: "a", chat: 42, text: "hello" }]);
+    // Only a global listening agent may write to a chat other than the owner's.
+    expect(await f.manager.sendToContact("a", 77, "hello")).toMatchObject({
+      reason: "not_configured",
+    });
     expect(await f.manager.notifications.send("b", "hello")).toMatchObject({
       reason: "not_configured",
     });

@@ -3,6 +3,7 @@
   import { ActionButton, StatusBadge } from "./components/index.js";
   import type {
     ContactMessage,
+    HandoffMessage,
     PanelContact as Contact,
   } from "../../server/src/panel/panel-contracts.js";
   let {
@@ -12,18 +13,39 @@
     block,
     loadConversation,
     deleteConversation,
+    reply,
+    resume,
   }: {
     agent: { id: string; name: string };
     contacts: Contact[] | undefined;
     busy: boolean;
     block: (contact: Contact, blocked: boolean) => Promise<void>;
-    loadConversation: (contact: Contact) => Promise<ContactMessage[]>;
+    loadConversation: (
+      contact: Contact,
+    ) => Promise<{ messages: ContactMessage[]; handoff: HandoffMessage[] }>;
     deleteConversation: (contact: Contact) => Promise<void>;
+    reply: (contact: Contact, text: string) => Promise<boolean>;
+    resume: (contact: Contact) => Promise<void>;
   } = $props();
   let open = $state<{
     contact: Contact;
     messages: ContactMessage[] | undefined;
+    handoff: HandoffMessage[];
   }>();
+  let replyText = $state("");
+  // The table reloads after each change; follow the open contact's latest state.
+  const current = $derived(
+    open &&
+      (contacts?.find(({ id }) => id === open!.contact.id) ?? open.contact),
+  );
+  async function send(event: SubmitEvent) {
+    event.preventDefault();
+    if (!current || busy || !replyText.trim()) return;
+    if (await reply(current, replyText)) {
+      replyText = "";
+      await show(current);
+    }
+  }
   async function remove(contact: Contact) {
     if (
       busy ||
@@ -39,10 +61,11 @@
     await show(contact);
   }
   async function show(contact: Contact) {
-    open = { contact, messages: undefined };
+    open = { contact, messages: undefined, handoff: [] };
     try {
-      const messages = await loadConversation(contact);
-      if (open?.contact.id === contact.id) open = { contact, messages };
+      const { messages, handoff } = await loadConversation(contact);
+      if (open?.contact.id === contact.id)
+        open = { contact, messages, handoff };
     } catch {
       if (open?.contact.id === contact.id) open = undefined;
     }
@@ -96,10 +119,16 @@
             <td>{$numberFormat.format(contact.tokens.month)}</td>
             <td>
               <StatusBadge
-                tone={contact.blockedAt ? "danger" : "good"}
+                tone={contact.blockedAt
+                  ? "danger"
+                  : contact.handoffAt
+                    ? "warning"
+                    : "good"}
                 label={contact.blockedAt
                   ? $messages("Blocked")
-                  : $messages("Active")}
+                  : contact.handoffAt
+                    ? $messages("With a person")
+                    : $messages("Active")}
               />
             </td>
             <td class="flex flex-wrap gap-2">
@@ -158,6 +187,55 @@
           </div>
         </div>
       {/each}
+    {/if}
+    {#if current?.handoffAt}
+      <h3>{$messages("With a person")}</h3>
+      <p data-tone="warning">
+        {$messages(
+          "The agent stopped answering this contact and asked for a person. Reply here, then resume the agent when you are done. The agent does not see these messages.",
+        )}
+      </p>
+      {#if current.handoffReason}
+        <p>{$messages("Reason:")} {current.handoffReason}</p>
+      {/if}
+      {#each open.handoff as message (message.id)}
+        <div
+          class={[
+            "chat",
+            message.direction === "in" ? "chat-start" : "chat-end",
+          ]}
+        >
+          <div class="chat-header">
+            {message.direction === "in"
+              ? current.displayName || current.platformUserId
+              : $messages("You")}
+            <time class="opacity-70">{date(message.createdAt)}</time>
+          </div>
+          <div class="chat-bubble whitespace-pre-wrap">{message.content}</div>
+        </div>
+      {/each}
+      <form onsubmit={send} aria-busy={busy}>
+        <label for="contact-reply">{$messages("Reply")}</label>
+        <textarea
+          class="textarea"
+          id="contact-reply"
+          rows="3"
+          maxlength={4096}
+          required
+          bind:value={replyText}></textarea>
+        <div class="flex flex-wrap gap-2">
+          <ActionButton type="submit" variant="primary" disabled={busy}
+            >{$messages("Send reply")}</ActionButton
+          >
+          <ActionButton
+            disabled={busy}
+            onclick={async () => {
+              await resume(current!);
+              await show(current!);
+            }}>{$messages("Resume the agent")}</ActionButton
+          >
+        </div>
+      </form>
     {/if}
   </section>
 {/if}

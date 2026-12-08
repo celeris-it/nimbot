@@ -81,6 +81,11 @@ export const panelErrorMessages = {
   invalid_rule: "Invalid rule.",
   rule_not_found: "Rule not found.",
   contact_not_found: "This contact is no longer available.",
+  invalid_contact_reply: "Enter a reply of up to 4096 characters.",
+  contact_window_closed:
+    "WhatsApp only allows replies within 24 hours of the contact's last message.",
+  contact_reply_unavailable:
+    "The reply could not be sent. Check that the channel is connected and try again.",
   contact_busy:
     "The agent is still answering this contact. Try again when it finishes.",
   contact_delete_unavailable:

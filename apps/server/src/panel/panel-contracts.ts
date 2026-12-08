@@ -152,6 +152,14 @@ export interface ContactMessage {
   response: string | null;
 }
 
+/** A message between a contact and a person while the agent is paused. */
+export interface HandoffMessage {
+  id: string;
+  direction: "in" | "out";
+  content: string;
+  createdAt: number;
+}
+
 /** Settings that only a global listening agent has; a null budget is unlimited. */
 export interface GlobalAgentSettings {
   referenceText: string;

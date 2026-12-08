@@ -79,6 +79,7 @@
   import Contacts from "./Contacts.svelte";
   import type {
     ContactMessage,
+    HandoffMessage,
     PanelContact as Contact,
   } from "../../server/src/panel/panel-contracts.js";
   import { mcpActivationMessage } from "./mcp-activation-message.js";
@@ -1346,6 +1347,30 @@
       },
     );
   }
+  async function replyToContact(contact: Contact, text: string) {
+    if (!agent) return false;
+    return (
+      (await mutate(
+        `/api/agents/${encodeURIComponent(agent.id)}/contacts/${encodeURIComponent(contact.id)}/reply`,
+        { text },
+        () => {
+          noticeMessage = () => $messages("Reply sent.");
+        },
+      )) === true
+    );
+  }
+  async function resumeContactAgent(contact: Contact) {
+    if (!agent) return;
+    await mutate(
+      `/api/agents/${encodeURIComponent(agent.id)}/contacts/${encodeURIComponent(contact.id)}/resume`,
+      {},
+      () => {
+        noticeMessage = () =>
+          $messages("The agent answers this contact again.");
+        void load();
+      },
+    );
+  }
   async function deleteContactConversation(contact: Contact) {
     if (!agent) return;
     await mutate(
@@ -2018,12 +2043,15 @@
               {busy}
               block={blockContact}
               deleteConversation={deleteContactConversation}
-              loadConversation={async (contact) =>
-                (
-                  await request<{ messages: ContactMessage[] }>(
-                    `/api/agents/${encodeURIComponent(agent!.id)}/contacts/${encodeURIComponent(contact.id)}/messages`,
-                  )
-                ).messages}
+              loadConversation={(contact) =>
+                request<{
+                  messages: ContactMessage[];
+                  handoff: HandoffMessage[];
+                }>(
+                  `/api/agents/${encodeURIComponent(agent!.id)}/contacts/${encodeURIComponent(contact.id)}/messages`,
+                )}
+              reply={replyToContact}
+              resume={resumeContactAgent}
             />{/key}
         {:else if route[2] === "memory"}
           {#key agent.id}<Memory

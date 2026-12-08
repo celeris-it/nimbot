@@ -288,11 +288,12 @@ export function createRegisteredBots(
       await connection.done;
     }
   }
-  function notificationTarget(id: string) {
+  /** The owner's chat, or a global listening contact's private chat when `contactChat` is set. */
+  function notificationTarget(id: string, contactChat?: number) {
     const connection = connections.get(id);
     const agent = registry.get(id);
     const bot = connection?.bot;
-    const chat = registry.getOwnerChat(id);
+    const chat = contactChat ?? registry.getOwnerChat(id);
     if (
       closed ||
       !agent ||
@@ -300,7 +301,13 @@ export function createRegisteredBots(
       connection?.state.status !== "polling" ||
       !agent.credentialRef ||
       bot.botInfo.id !== agent.botId ||
-      chat !== agent.ownerId
+      chat == null ||
+      (contactChat === undefined
+        ? chat !== agent.ownerId
+        : !agent.globalListening ||
+          !Number.isSafeInteger(contactChat) ||
+          contactChat <= 0 ||
+          contactChat === agent.ownerId)
     )
       return undefined;
     return {
@@ -314,7 +321,7 @@ export function createRegisteredBots(
           current?.ownerId !== agent.ownerId ||
           current?.botId !== agent.botId ||
           current?.credentialRef !== agent.credentialRef ||
-          registry.getOwnerChat(id) !== chat
+          (contactChat === undefined && registry.getOwnerChat(id) !== chat)
         )
           return false;
         await bot.api.sendMessage(
@@ -331,7 +338,13 @@ export function createRegisteredBots(
     };
   }
   return {
-    notifications: createTelegramNotifications(notificationTarget),
+    notifications: createTelegramNotifications((id) => notificationTarget(id)),
+    /** A person's reply to a global listening contact, sent from the panel. */
+    sendToContact: (agentId: string, chatId: number, text: string) =>
+      createTelegramNotifications((id) => notificationTarget(id, chatId)).send(
+        agentId,
+        text,
+      ),
     canNotify: (id: string) => !!notificationTarget(id),
     start(id: string) {
       if (closed || connections.get(id)?.finished === false) return;

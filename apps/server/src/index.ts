@@ -57,7 +57,10 @@ import { openOperationalAlertStore } from "./notifications/operational-alert-sto
 import { createOperationalAlerts } from "./notifications/operational-alerts.js";
 import { openNotificationStore } from "./notifications/notification-store.js";
 import { createDurableNotifications } from "./notifications/durable-notifications.js";
-import { createNotifications } from "./notifications/notifications.js";
+import {
+  createNotifications,
+  type NotificationResult,
+} from "./notifications/notifications.js";
 import { createDiscordNotifications } from "./discord/discord-notifications.js";
 import { log } from "./logger.js";
 import { createRegisteredBots } from "./telegram/registered-bots.js";
@@ -943,6 +946,65 @@ async function openRuntime(
               ? taskStore.contactConversation(agentId, contactId)
               : undefined,
           deleteConversation: deleteContactConversation,
+          resumeAgent: (agentId, contactId) =>
+            contactStore.resumeAgent(agentId, contactId),
+          handoffMessages: (agentId, contactId) =>
+            contactStore.handoffMessages(agentId, contactId),
+          /** A person's reply from the panel, sent like the agent's answers. */
+          async reply(agentId, contactId, text) {
+            const contact = contactStore.get(agentId, contactId);
+            if (!contact || contact.blockedAt !== null) return "not_found";
+            let result: NotificationResult;
+            if (contact.channel === "telegram") {
+              if (!registeredBots) return "unavailable";
+              result = await registeredBots.sendToContact(
+                agentId,
+                Number(contact.platformUserId),
+                text,
+              );
+            } else if (contact.channel === "discord") {
+              const connection = registry.getDiscordConnection(agentId);
+              const channelId = taskStore.contactDiscordChannel(
+                agentId,
+                contactId,
+              );
+              if (!connection || !channelId) return "unavailable";
+              const task = {
+                agentId,
+                contactId,
+                origin: {
+                  platform: "discord" as const,
+                  botId: connection.botId,
+                  ownerId: contact.platformUserId,
+                  channelId,
+                },
+              };
+              result = await discordDelivery.sendTask(task, text, () =>
+                servesDiscordContact(task),
+              );
+            } else {
+              const connection = registry.getWhatsAppConnection(agentId);
+              if (!connection) return "unavailable";
+              const task = {
+                agentId,
+                contactId,
+                origin: {
+                  platform: "whatsapp" as const,
+                  phoneNumberId: connection.phoneNumberId,
+                  ownerId: contact.platformUserId,
+                },
+              };
+              result = await whatsappDelivery.sendTask(task, text, () =>
+                servesWhatsAppContact(task),
+              );
+            }
+            if (result.status !== "delivered")
+              return result.reason === "window_closed"
+                ? "window_closed"
+                : "unavailable";
+            contactStore.recordMessage(contact, "out", text);
+            return "sent";
+          },
         },
         skills,
         loadAvatar: avatars.get,

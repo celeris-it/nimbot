@@ -109,6 +109,10 @@ export const registerAgentForm = z
     ({ ownerId, token }) => (ownerId === undefined) === (token === undefined),
   );
 
+export const contactReplyForm = z.object({
+  text: z.string().trim().min(1).max(4096),
+});
+
 export const contactBlockForm = z.object({
   blocked: z.enum(["true", "false"]).transform((value) => value === "true"),
 });

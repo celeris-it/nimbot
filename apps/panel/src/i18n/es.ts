@@ -453,6 +453,22 @@ export const spanish = {
     "Últimos 100 mensajes, del más antiguo al más reciente.",
   "Answering…": "Respondiendo…",
   "Delete conversation": "Eliminar conversación",
+  "With a person": "Con una persona",
+  "The agent stopped answering this contact and asked for a person. Reply here, then resume the agent when you are done. The agent does not see these messages.":
+    "El agente dejó de responder a este contacto y pidió una persona. Responde aquí y reanuda el agente cuando termines. El agente no ve estos mensajes.",
+  "Reason:": "Motivo:",
+  Reply: "Respuesta",
+  "Send reply": "Enviar respuesta",
+  "Resume the agent": "Reanudar el agente",
+  "Reply sent.": "Respuesta enviada.",
+  "The agent answers this contact again.":
+    "El agente vuelve a responder a este contacto.",
+  "Enter a reply of up to 4096 characters.":
+    "Escribe una respuesta de hasta 4096 caracteres.",
+  "WhatsApp only allows replies within 24 hours of the contact's last message.":
+    "WhatsApp solo permite responder dentro de las 24 horas posteriores al último mensaje del contacto.",
+  "The reply could not be sent. Check that the channel is connected and try again.":
+    "No se pudo enviar la respuesta. Comprueba que el canal esté conectado y vuelve a intentarlo.",
   "Conversation deleted.": "Conversación eliminada.",
   "Delete the conversation with {0}? The agent forgets it and the messages cannot be recovered.":
     "¿Eliminar la conversación con {0}? El agente la olvida y los mensajes no se pueden recuperar.",
