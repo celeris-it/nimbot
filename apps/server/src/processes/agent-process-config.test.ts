@@ -94,6 +94,23 @@ describe("Agent Host subprocess configuration", () => {
     expect(childEnv).not.toHaveProperty("PLAYWRIGHT_BROWSERS_PATH");
   });
 
+  it("denies every built-in engine tool and omits skills and Git credentials for a global listening agent", async () => {
+    const prepared = await prepareAgentProcess({
+      ...(await options()),
+      globalListening: true,
+    });
+    expect(JSON.parse(prepared.env.OPENCODE_CONFIG_CONTENT!)).toEqual({
+      permissions: [
+        { action: "*", resource: "*", effect: "deny" },
+        { action: "nimbot_*", resource: "*", effect: "allow" },
+      ],
+    });
+    expect(prepared.env).not.toHaveProperty("NIMBOT_SHARED_SKILLS_DIR");
+    expect(
+      Object.keys(prepared.env).filter((key) => key.startsWith("GIT_")),
+    ).toEqual([]);
+  });
+
   it("recreates missing temporary and cache directories while retaining persistent files", async () => {
     const settings = await options();
     const prepared = await prepareAgentProcess(settings);

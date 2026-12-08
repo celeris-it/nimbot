@@ -37,11 +37,11 @@ from the prompt. The agent has no tool that could read another session.
 
 Turning off shell is not enough. OpenCode's built-in file tools can read `/data`, including other customers' sessions and Server secrets.
 
-- [ ] Deny every OpenCode built-in tool in global listening tasks: `bash`, `read`, `edit`, `write`, `grep`, `glob`, `list`, `webfetch`, and any others. Set this through the generated OpenCode config, not through instructions.
-- [ ] Grant no application capabilities: no memory (it is shared per agent), no peers or notes, no delegation, no schedules, no attachments beyond the contact's own.
-- [ ] MCP: disabled by default. Explicitly enabled tools run without approval prompts to the customer.
-- [ ] Never show approval buttons to a customer. Deny the request or route it to the owner.
-- [ ] Tests that verify a global listening task receives no tools and no capabilities.
+- [x] Deny every OpenCode built-in tool in global listening tasks: `bash`, `read`, `edit`, `write`, `grep`, `glob`, `list`, `webfetch`, and any others. Set this through the generated OpenCode config, not through instructions.
+- [x] Grant no application capabilities: no memory (it is shared per agent), no peers or notes, no delegation, no schedules, no attachments beyond the contact's own.
+- [x] MCP: disabled by default. Explicitly enabled tools run without approval prompts to the customer.
+- [x] Never show approval buttons to a customer. Deny the request or route it to the owner.
+- [x] Tests that verify a global listening task receives no tools and no capabilities.
 
 ### Business knowledge
 

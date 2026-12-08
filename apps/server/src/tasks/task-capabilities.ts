@@ -42,6 +42,8 @@ const SCHEDULE_MCP_OPERATIONS = new Set([
   "catalog-mcp.call",
   "catalog-mcp.read-result",
 ]);
+/** The only operations a global listening task may hold: owner-granted MCP tools. */
+const GLOBAL_LISTENING_OPERATIONS = SCHEDULE_MCP_OPERATIONS;
 const operationForTask = (task: RoutedTask, operation: string) =>
   task.scheduleId === undefined ||
   operation.startsWith("schedule.") ||
@@ -95,6 +97,8 @@ export function createTaskCapabilities(config: {
   policy?: {
     canExecute(task: RoutedTask): boolean;
     allowedOperations(task: RoutedTask): readonly string[];
+    /** Global listening agents get no memory, peers, delegation, schedules, or files. */
+    globalListening?(task: RoutedTask): boolean;
     onIssue?(task: RoutedTask): (() => void) | undefined;
     remoteTools?(task: RoutedTask): readonly RemoteToolDefinition[];
   };
@@ -147,9 +151,14 @@ export function createTaskCapabilities(config: {
           !config.policy.canExecute(task)
         )
           return undefined;
+        const restricted = config.policy.globalListening?.(task) === true;
         const staticOperations = config.policy
           .allowedOperations(task)
-          .filter((operation) => operationForTask(task, operation));
+          .filter(
+            (operation) =>
+              operationForTask(task, operation) &&
+              (!restricted || GLOBAL_LISTENING_OPERATIONS.has(operation)),
+          );
         if (staticOperations.some((operation) => operation.startsWith("mcp.")))
           return undefined;
         const remote = config.policy.remoteTools?.(task) ?? [];

@@ -270,6 +270,7 @@ export function createBotTasks(config: {
                 : []),
             ],
             remoteTools: (task) => config.toolPolicy?.remoteTools?.(task) ?? [],
+            globalListening: config.toolPolicy?.globalListening,
             onIssue: config.toolPolicy?.onIssue,
           },
         }
@@ -415,6 +416,7 @@ export function createBotTasks(config: {
         store: config.approvals.store,
         rules: config.approvals.rules,
         ...(config.approvalRoute ? { route: config.approvalRoute } : {}),
+        canAsk: (task) => config.toolPolicy?.globalListening?.(task) !== true,
         isActive: (task) =>
           admit(task) &&
           config.store.getTask(task.id)?.status === "running" &&
@@ -1065,21 +1067,23 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
           signal,
           (approval) => {
             const request =
-              saved.origin.platform === "delegated"
-                ? delegatedHostApprovals.ask(saved, approval, signal)
-                : saved.origin.platform === "telegram"
-                  ? askOwner(saved.origin, approval)
-                  : saved.origin.platform === "web"
-                    ? askWebOwner(saved, approval, signal)
-                    : saved.origin.platform === "whatsapp"
-                      ? whatsappApprovals.ask(
-                          saved as WhatsAppQueuedTask,
-                          approval,
-                        )
-                      : discordApprovals.ask(
-                          saved as DiscordQueuedTask,
-                          approval,
-                        );
+              config.toolPolicy?.globalListening?.(saved) === true
+                ? Promise.resolve(false)
+                : saved.origin.platform === "delegated"
+                  ? delegatedHostApprovals.ask(saved, approval, signal)
+                  : saved.origin.platform === "telegram"
+                    ? askOwner(saved.origin, approval)
+                    : saved.origin.platform === "web"
+                      ? askWebOwner(saved, approval, signal)
+                      : saved.origin.platform === "whatsapp"
+                        ? whatsappApprovals.ask(
+                            saved as WhatsAppQueuedTask,
+                            approval,
+                          )
+                        : discordApprovals.ask(
+                            saved as DiscordQueuedTask,
+                            approval,
+                          );
             void request.catch(() => {});
           },
           {

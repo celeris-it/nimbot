@@ -24,6 +24,16 @@ export function agentProcessDirectories(
   };
 }
 
+/**
+ * Global listening agents talk to anyone, so the engine gets no built-in tool
+ * (shell, files, web, skills, subagents). Only Server-granted tools on the Host's
+ * own `nimbot` MCP bridge remain; the Server grants those per task.
+ */
+export const GLOBAL_LISTENING_PERMISSIONS = [
+  { action: "*", resource: "*", effect: "deny" },
+  { action: "nimbot_*", resource: "*", effect: "allow" },
+] as const;
+
 /** Build a child environment explicitly; never spread the Server environment. */
 export async function prepareAgentProcess(options: {
   dataDirectory: string;
@@ -34,6 +44,7 @@ export async function prepareAgentProcess(options: {
   executablePath: string;
   playwrightBrowsersPath?: string;
   sharedEngineDirectory?: string;
+  globalListening?: boolean;
 }) {
   const directories = agentProcessDirectories(
     options.dataDirectory,
@@ -65,19 +76,25 @@ export async function prepareAgentProcess(options: {
   const env: NodeJS.ProcessEnv = {
     PATH: options.executablePath,
     HOME: directories.home,
-    ...gitCredentialEnvironment(options.dataDirectory),
+    ...(options.globalListening
+      ? {}
+      : gitCredentialEnvironment(options.dataDirectory)),
     XDG_DATA_HOME: directories.data,
     XDG_CONFIG_HOME: directories.config,
     XDG_CACHE_HOME: directories.cache,
     XDG_STATE_HOME: directories.state,
     TMPDIR: directories.temporary,
     WORKSPACE: directories.workspace,
-    NIMBOT_SHARED_SKILLS_DIR: resolve(
-      options.dataDirectory,
-      "skills",
-      ".agents",
-      "skills",
-    ),
+    ...(options.globalListening
+      ? {}
+      : {
+          NIMBOT_SHARED_SKILLS_DIR: resolve(
+            options.dataDirectory,
+            "skills",
+            ".agents",
+            "skills",
+          ),
+        }),
     AGENT_STATE_DIR: directories.tasks,
     AGENT_BROWSER_PROFILE_DIR: directories.browser,
     AGENT_HOST_BIND_ADDRESS: "127.0.0.1",
@@ -86,7 +103,9 @@ export async function prepareAgentProcess(options: {
     TASK_TIMEOUT_SECONDS: String(options.taskTimeoutSeconds),
     // Preserve Nimbot's existing OpenCode permission configuration.
     OPENCODE_CONFIG_CONTENT: JSON.stringify({
-      permissions: [{ action: "execute", resource: "*", effect: "deny" }],
+      permissions: options.globalListening
+        ? GLOBAL_LISTENING_PERMISSIONS
+        : [{ action: "execute", resource: "*", effect: "deny" }],
     }),
     ...(options.sharedEngineDirectory
       ? { NIMBOT_SHARED_ENGINE_DIR: resolve(options.sharedEngineDirectory) }

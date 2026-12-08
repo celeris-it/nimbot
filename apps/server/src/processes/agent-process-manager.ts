@@ -45,6 +45,7 @@ export function createAgentProcessManager(options: {
   onProviderChange?: () => void;
   store: AgentProcessStore;
   token: (agentId: string) => Promise<string>;
+  globalListening?: (agentId: string) => boolean;
   onUnexpectedExit?: (agentId: string) => void;
   startupMs?: number;
   stopGraceMs?: number;
@@ -117,6 +118,7 @@ export function createAgentProcessManager(options: {
       agentId,
       token,
       port: 0,
+      globalListening: options.globalListening?.(agentId) ?? false,
     });
     shutdown.signal.throwIfAborted();
     const child = spawn(process.execPath, [entrypoint], {

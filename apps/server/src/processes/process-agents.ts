@@ -35,6 +35,8 @@ export function createProcessAgents(options: {
   const manager = createAgentProcessManager({
     ...options,
     token: options.credentials.token,
+    globalListening: (agentId) =>
+      options.registry.get(agentId)?.globalListening === true,
   });
   const operations = new Map<string, Promise<unknown>>();
   const registrations = new Set<Promise<unknown>>();

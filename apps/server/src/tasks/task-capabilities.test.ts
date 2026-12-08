@@ -403,3 +403,28 @@ it("rejects malformed call identities and revokes only the named agent's task", 
   f.capabilities.close();
   expect(f.issue()).toBeUndefined();
 });
+
+it("grants a global listening task only catalog MCP operations", async () => {
+  const f = await fixture();
+  f.grants.set("a", [
+    "memory.search",
+    "schedule.create",
+    "attachment.send",
+    "peer.note",
+    "catalog-mcp.list",
+    "catalog-mcp.call",
+  ]);
+  const restricted = createTaskCapabilities({
+    store: f.store,
+    policy: { ...f.policy, globalListening: () => true },
+    now: () => f.clock.at,
+  });
+  cleanups.push(async () => restricted.close());
+  expect(
+    restricted.issue("a", f.taskId, f.controller.signal, 10000)?.operations,
+  ).toEqual(["catalog-mcp.call", "catalog-mcp.list"]);
+  f.grants.set("a", ["memory.search"]);
+  expect(
+    restricted.issue("a", f.taskId, f.controller.signal, 10000),
+  ).toBeUndefined();
+});

@@ -177,6 +177,23 @@ describe("approval gate", () => {
     expect(f.gate.answer(f.sent[0]!.keys.deny, tg)).toBe("unknown");
   });
 
+  it("denies an Ask rule without asking anyone in a global listening conversation", async () => {
+    const f = setup({ canAsk: () => false });
+    const result = await f.gate.guard(
+      telegram(),
+      action,
+      f.run,
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({ status: "denied", reason: "rule" });
+    expect(f.sent).toEqual([]);
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.store.listByAgent("a").requests[0]).toMatchObject({
+      status: "denied",
+      decidedBy: "global-listening",
+    });
+  });
+
   it("denies without any side effect when the owner declines", async () => {
     const f = setup();
     const pending = f.gate.guard(

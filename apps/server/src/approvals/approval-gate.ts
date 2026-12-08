@@ -105,6 +105,11 @@ export function createApprovalGate(config: {
    * original conversation through its saved parent link; default is its own.
    */
   route?(task: RoutedTask): RoutedTask | undefined;
+  /**
+   * False when nobody in the conversation may answer: a global listening agent
+   * may be talking to a customer, so an Ask rule denies instead of asking.
+   */
+  canAsk?(task: RoutedTask): boolean;
   /** Sends the question with its two keys; returns a message ID when the channel has one. */
   deliver(
     destination: ChatTask,
@@ -163,6 +168,10 @@ export function createApprovalGate(config: {
     const first = ruleNow();
     if (first.decision === "deny") {
       config.store.decide(request.id, false, `rule:${first.ruleId}`);
+      return { status: "denied", requestId: request.id, reason: "rule" };
+    }
+    if (first.decision === "ask" && config.canAsk?.(task) === false) {
+      config.store.decide(request.id, false, "global-listening");
       return { status: "denied", requestId: request.id, reason: "rule" };
     }
     if (!config.isActive(task) || !reach(destination) || signal.aborted) {

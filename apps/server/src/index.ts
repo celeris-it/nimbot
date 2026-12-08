@@ -434,6 +434,7 @@ async function openRuntime(
               ...peerTools.operations(task),
               ...mcpTools.operations(task),
             ],
+            globalListening: () => registry.get(id)?.globalListening === true,
             onIssue: mcpTools.snapshot,
           },
           toolHandlers: peerTools.handlers,
