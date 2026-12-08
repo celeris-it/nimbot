@@ -11,18 +11,21 @@ from the prompt. The agent has no tool that could read another session.
 
 ### Agent setting
 
-- [ ] Add a "Global listening" setting to the agent (panel: "Allow replies to all users").
+- [x] Add a "Global listening" setting to the agent (panel: "Allow replies to all users").
 - [ ] When enabled, all MCP integrations for the agent are disabled by default. The owner can enable individual tools explicitly.
-- [ ] Decide whether existing personal agents can switch to global listening. Their workspace, memory, and instructions may contain the owner's private data. Options: only allow it at creation, or allow it only when the agent has no workspace or memory data.
-- [ ] Versioned SQLite migration for the new setting. Update the current schema for fresh installations.
+- [x] Decide whether existing personal agents can switch to global listening. Their workspace, memory, and instructions may contain the owner's private data. Options: only allow it at creation, or allow it only when the agent has no workspace or memory data.
+  Decision: only at creation. The setting cannot be changed afterwards.
+- [x] Versioned SQLite migration for the new setting. Update the current schema for fresh installations.
 
 ### Access (Server, Telegram and Discord)
 
 - [ ] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
+  Decision: Telegram, Discord, and WhatsApp. On WhatsApp, each contact's own 24-hour window applies.
 - [ ] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
 - [ ] Per-contact rate limit (messages per minute and per day).
 - [ ] Block and unblock contacts.
 - [ ] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
+  Decision: the same restricted mode. A global agent never has shell, workspace, memory, or application tools, in any chat.
 
 ### Per-contact conversation (Agent Host)
 
@@ -57,6 +60,7 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 - [ ] Contacts page: list contacts, view each conversation, block, and delete a contact's conversation and files.
 - [ ] Conversation retention setting (automatic deletion after N days).
 - [ ] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
+  Decision: a Server-side `request_human` tool, the only application tool a global task receives. It reads no data.
 - [ ] Translations in the panel catalogs.
 
 ### Documentation

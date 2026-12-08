@@ -2,6 +2,7 @@
   import { messages } from "./i18n/language.js";
   import {
     ActionButton,
+    Checkbox,
     PasswordField,
     TextField,
   } from "./components/index.js";
@@ -22,11 +23,16 @@
   let name = $state(untrack(() => agent?.settings?.name ?? ""));
   let instructions = $state(untrack(() => agent?.settings?.instructions ?? ""));
   let token = $state("");
+  let globalListening = $state(false);
   async function send(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     const fields: Record<string, string> =
-      mode === "token" ? { token } : { name, instructions };
+      mode === "token"
+        ? { token }
+        : mode === "new"
+          ? { name, instructions, globalListening: String(globalListening) }
+          : { name, instructions };
     token = "";
     await submit(fields);
   }
@@ -83,6 +89,25 @@
       <p id="instructions-help">
         {$messages(
           "Up to 4000 characters. They are sent as context with every task. Do not include passwords or tokens.",
+        )}
+      </p>
+    {/if}
+    {#if mode === "new"}
+      <Checkbox
+        name="globalListening"
+        aria-describedby="global-listening-help"
+        bind:checked={globalListening}
+        >{$messages("Allow replies to all users")}</Checkbox
+      >
+      <p id="global-listening-help" data-tone="warning">
+        {$messages(
+          "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions are visible to every user. This cannot be changed after creation.",
+        )}
+      </p>
+    {:else if mode === "settings" && agent?.settings?.globalListening}
+      <p data-tone="warning">
+        {$messages(
+          "This agent replies to all users. Instructions are visible to every user.",
         )}
       </p>
     {/if}

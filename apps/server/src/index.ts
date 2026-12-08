@@ -860,7 +860,11 @@ async function openRuntime(
           get: (id) => {
             const agent = registry.get(id);
             return agent
-              ? { name: agent.name, instructions: agent.instructions }
+              ? {
+                  name: agent.name,
+                  instructions: agent.instructions,
+                  globalListening: agent.globalListening,
+                }
               : undefined;
           },
           hostStatus: inspectHost,

@@ -79,11 +79,15 @@ const whatsappSchema = readFileSync(
   new URL("./state-schema/whatsapp.sql", import.meta.url),
   "utf8",
 );
+const globalListeningSchema = readFileSync(
+  new URL("./state-schema/global-listening.sql", import.meta.url),
+  "utf8",
+);
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const definitions = {
   "server-process": {
-    version: 17,
+    version: 18,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -106,6 +110,7 @@ const definitions = {
         webChatFilesSchema,
         executionModeSchema,
         whatsappSchema,
+        globalListeningSchema,
       ].join("\n");
     },
     migrations: {
@@ -159,6 +164,9 @@ const definitions = {
       },
       17(db) {
         migrateReferencedTable(db, whatsappSchema);
+      },
+      18(db) {
+        db.exec(globalListeningSchema);
       },
     },
   },

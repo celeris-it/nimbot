@@ -39,6 +39,8 @@ export interface RegisteredAgent {
   botId: number | null;
   botUsername: string | null;
   credentialRef: string | null;
+  /** Fixed at creation: answers any private chat with tools and capabilities locked down. */
+  globalListening: boolean;
 }
 
 /** Metadata only; provider and Telegram tokens never enter the registry. */
@@ -55,7 +57,7 @@ export function openAgentRegistry(path: string) {
     throw error;
   }
   const columns =
-    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef";
+    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening";
   function assertBotAvailable(id: string, botId: number) {
     // Refuse accidental bot reuse, including a chat binding that outlived its agent row.
     if (
@@ -265,6 +267,7 @@ export function openAgentRegistry(path: string) {
         name: string;
         ownerId: number;
         instructions: string;
+        globalListening?: boolean;
       },
       bot: { id: number; username: string },
       credentialRef: string,
@@ -287,7 +290,7 @@ export function openAgentRegistry(path: string) {
       try {
         assertBotAvailable(agent.id, bot.id);
         db.prepare(
-          "INSERT INTO agents (id, name, owner_id, instructions, bot_id, bot_username, credential_ref) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO agents (id, name, owner_id, instructions, bot_id, bot_username, credential_ref, global_listening) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ).run(
           agent.id,
           name,
@@ -296,6 +299,7 @@ export function openAgentRegistry(path: string) {
           bot.id,
           bot.username,
           credentialRef,
+          agent.globalListening ? 1 : 0,
         );
         db.prepare(
           "INSERT INTO agent_processes (agent_id, desired_state) VALUES (?, 'stopped')",
@@ -334,6 +338,7 @@ export function openAgentRegistry(path: string) {
       name: string;
       ownerId?: number;
       instructions?: string;
+      globalListening?: boolean;
     }) {
       const name = agent.name.trim();
       const instructions = agent.instructions ?? "";
@@ -349,8 +354,14 @@ export function openAgentRegistry(path: string) {
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare(
-          "INSERT INTO agents (id, name, owner_id, instructions) VALUES (?, ?, ?, ?)",
-        ).run(agent.id, name, agent.ownerId ?? null, instructions);
+          "INSERT INTO agents (id, name, owner_id, instructions, global_listening) VALUES (?, ?, ?, ?, ?)",
+        ).run(
+          agent.id,
+          name,
+          agent.ownerId ?? null,
+          instructions,
+          agent.globalListening ? 1 : 0,
+        );
         db.prepare(
           "INSERT INTO agent_processes (agent_id, desired_state) VALUES (?, 'stopped')",
         ).run(agent.id);
@@ -383,11 +394,16 @@ export function openAgentRegistry(path: string) {
       if (!result.changes) throw new Error("Agent is not registered");
     },
     get(id: string): RegisteredAgent | undefined {
-      return db
+      const row = db
         .prepare(
           `SELECT ${columns} FROM agents WHERE id = ? AND deleted_at IS NULL`,
         )
-        .get(id) as unknown as RegisteredAgent | undefined;
+        .get(id) as unknown as
+        | (Omit<RegisteredAgent, "globalListening"> & {
+            globalListening: number;
+          })
+        | undefined;
+      return row && { ...row, globalListening: row.globalListening === 1 };
     },
     /** Retires a stopped, removed Host while retaining the agent row as a data tombstone. */
     finishAgentDeletion(id: string): {

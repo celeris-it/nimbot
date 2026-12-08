@@ -75,7 +75,11 @@ import { BackupError, type createBackups } from "../backups/service.js";
 import { Readable } from "node:stream";
 
 export interface RegisteredAgentSettings {
-  get(id: string): { name: string; instructions: string } | undefined;
+  get(
+    id: string,
+  ):
+    | { name: string; instructions: string; globalListening?: boolean }
+    | undefined;
   save(id: string, name: string, instructions: string): void;
   saveToken?(id: string, token: string): Promise<void>;
   providerChecks?(id: string): ProviderCheck[];

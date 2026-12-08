@@ -84,6 +84,10 @@ export const registerAgentForm = z
     ownerId: telegramConfigureForm.shape.ownerId.optional(),
     token: telegramConfigureForm.shape.token.optional(),
     instructions: settingsForm.shape.instructions.default(""),
+    globalListening: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
   })
   .refine(
     ({ ownerId, token }) => (ownerId === undefined) === (token === undefined),

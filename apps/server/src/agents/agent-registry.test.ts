@@ -28,6 +28,7 @@ it("creates its schema once and restores metadata without storing tokens", async
           botId: 123,
           botUsername: "developer_bot",
           credentialRef: "file:telegram-saved",
+          globalListening: false,
         });
       } finally {
         restored.close();
@@ -100,5 +101,18 @@ it("refuses to link a bot that a chat binding still names for another agent", as
   } finally {
     binding.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("fixes global listening at creation", () => {
+  const registry = openAgentRegistry(":memory:");
+  try {
+    registry.createPending({ id: "shop", name: "Shop", globalListening: true });
+    registry.createPending({ id: "personal", name: "Personal" });
+    registry.updateSettings("shop", "Shop", "Answer customers");
+    expect(registry.get("shop")?.globalListening).toBe(true);
+    expect(registry.get("personal")?.globalListening).toBe(false);
+  } finally {
+    registry.close();
   }
 });

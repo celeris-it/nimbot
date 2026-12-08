@@ -376,10 +376,28 @@ it("authenticates agent registration and validates owner fields without echoing 
     provisioning: "ready",
   });
   expect(calls).toEqual([
-    { name: "Dev", ownerId: 42, token: "123:secret", instructions: "" },
+    {
+      name: "Dev",
+      ownerId: 42,
+      token: "123:secret",
+      instructions: "",
+      globalListening: false,
+    },
   ]);
   expect((await post("/api/agents", "name=Discord", cookie)).status).toBe(201);
-  expect(calls.at(-1)).toEqual({ name: "Discord", instructions: "" });
+  expect(calls.at(-1)).toEqual({
+    name: "Discord",
+    instructions: "",
+    globalListening: false,
+  });
+  expect(
+    (await post("/api/agents", "name=Shop&globalListening=true", cookie))
+      .status,
+  ).toBe(201);
+  expect(calls.at(-1)).toMatchObject({ globalListening: true });
+  expect(
+    (await post("/api/agents", "name=Shop&globalListening=yes", cookie)).status,
+  ).toBe(400);
   const failed = await post(
     "/api/agents",
     "name=Dev&ownerId=42&token=invalid",

@@ -430,6 +430,11 @@ export const spanish = {
   "Agent settings": "Configuración del agente",
   Name: "Nombre",
   "Instructions (optional)": "Instrucciones (opcional)",
+  "Allow replies to all users": "Permitir respuestas a todos los usuarios",
+  "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions are visible to every user. This cannot be changed after creation.":
+    "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
+  "This agent replies to all users. Instructions are visible to every user.":
+    "Este agente responde a todos los usuarios. Las instrucciones son visibles para todos los usuarios.",
   "Up to 4000 characters. They are sent as context with every task. Do not include passwords or tokens.":
     "Hasta 4000 caracteres. Se envían como contexto con cada tarea. No incluyas contraseñas ni tokens.",
   "New Telegram token": "Nuevo token de Telegram",
