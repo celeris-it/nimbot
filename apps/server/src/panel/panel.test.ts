@@ -408,15 +408,22 @@ it("authenticates agent registration and validates owner fields without echoing 
 });
 
 function apiSetup(overrides: PanelDeps = {}) {
-  const records = new Map([
+  const records = new Map<
+    string,
+    { name: string; instructions: string; referenceText?: string }
+  >([
     ["dev", { name: "Developer", instructions: "Be brief" }],
     ["other", { name: "Other", instructions: "Other instructions" }],
   ]);
   const calls: unknown[] = [];
   const settings: NonNullable<PanelDeps["agentSettings"]> = {
     get: (id) => records.get(id),
-    save: (id, name, instructions) => {
-      records.set(id, { name, instructions });
+    save: (id, name, instructions, referenceText) => {
+      records.set(id, {
+        name,
+        instructions,
+        ...(referenceText === undefined ? {} : { referenceText }),
+      });
     },
     saveToken: async (id, token) => {
       if (token !== "valid-secret") throw new Error("private-token-details");
@@ -734,10 +741,11 @@ it("returns browser-safe detail and capabilities without task identifiers or cre
 it("edits only the selected agent, rejects malformed fields and hides service errors", async () => {
   const { post, login, records, get } = apiSetup();
   const cookie = await login();
-  for (const values of [
+  for (const values of <Record<string, string>[]>[
     { name: "", instructions: "" },
     { name: "a".repeat(129), instructions: "" },
     { name: "Dev", instructions: "x".repeat(4001) },
+    { name: "Dev", instructions: "", referenceText: "x".repeat(32_001) },
   ]) {
     expect(
       (await post("/api/agents/dev/settings", values, cookie)).status,
@@ -756,6 +764,12 @@ it("edits only the selected agent, rejects malformed fields and hides service er
     name: "Edited",
     instructions: "New instructions",
   });
+  await post(
+    "/api/agents/dev/settings",
+    { name: "Edited", instructions: "", referenceText: "Open 9 to 18." },
+    cookie,
+  );
+  expect(records.get("dev")).toMatchObject({ referenceText: "Open 9 to 18." });
   expect(records.get("other")!.name).toBe("Other");
   expect(
     (

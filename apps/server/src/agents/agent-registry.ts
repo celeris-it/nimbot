@@ -41,7 +41,11 @@ export interface RegisteredAgent {
   credentialRef: string | null;
   /** Fixed at creation: answers any private chat with tools and capabilities locked down. */
   globalListening: boolean;
+  /** Business information a global listening agent answers from; visible to every contact. */
+  referenceText: string;
 }
+
+export const AGENT_REFERENCE_LIMIT = 32_000;
 
 /** Metadata only; provider and Telegram tokens never enter the registry. */
 export function openAgentRegistry(path: string) {
@@ -57,7 +61,7 @@ export function openAgentRegistry(path: string) {
     throw error;
   }
   const columns =
-    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening";
+    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText";
   function assertBotAvailable(id: string, botId: number) {
     // Refuse accidental bot reuse, including a chat binding that outlived its agent row.
     if (
@@ -82,6 +86,7 @@ export function openAgentRegistry(path: string) {
         sharedRules: formatRules(rules.list(null)),
         instructions: this.get(id)?.instructions ?? "",
         agentRules: formatRules(rules.list(id)),
+        reference: this.get(id)?.referenceText ?? "",
       };
     },
     getDiscordConnection(id: string): DiscordConnection | undefined {
@@ -371,13 +376,26 @@ export function openAgentRegistry(path: string) {
         throw error;
       }
     },
-    updateSettings(id: string, name: string, instructions: string) {
+    /** `referenceText` is kept when omitted. */
+    updateSettings(
+      id: string,
+      name: string,
+      instructions: string,
+      referenceText?: string,
+    ) {
       const normalized = name.trim();
-      if (!normalized || normalized.length > 128 || instructions.length > 4000)
+      if (
+        !normalized ||
+        normalized.length > 128 ||
+        instructions.length > 4000 ||
+        (referenceText?.length ?? 0) > AGENT_REFERENCE_LIMIT
+      )
         throw new Error("Invalid agent settings");
       const result = db
-        .prepare("UPDATE agents SET name = ?, instructions = ? WHERE id = ?")
-        .run(normalized, instructions, id);
+        .prepare(
+          "UPDATE agents SET name = ?, instructions = ?, reference_text = COALESCE(?, reference_text) WHERE id = ?",
+        )
+        .run(normalized, instructions, referenceText ?? null, id);
       if (!result.changes) throw new Error("Agent is not registered");
     },
     bindBot(id: string, botId: number, botUsername: string) {

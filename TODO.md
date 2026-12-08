@@ -45,8 +45,8 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 
 ### Business knowledge
 
-- [ ] Let the owner provide business information (instructions plus optional reference text) that the Server injects into the prompt. The agent gets no filesystem access to it.
-- [ ] Explain in the panel that everything in the instructions and reference text is visible to every customer.
+- [x] Let the owner provide business information (instructions plus optional reference text) that the Server injects into the prompt. The agent gets no filesystem access to it.
+- [x] Explain in the panel that everything in the instructions and reference text is visible to every customer.
 
 ### Concurrency and cost
 

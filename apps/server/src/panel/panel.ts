@@ -77,12 +77,21 @@ import { BackupError, type createBackups } from "../backups/service.js";
 import { Readable } from "node:stream";
 
 export interface RegisteredAgentSettings {
-  get(
-    id: string,
-  ):
-    | { name: string; instructions: string; globalListening?: boolean }
+  get(id: string):
+    | {
+        name: string;
+        instructions: string;
+        globalListening?: boolean;
+        referenceText?: string;
+      }
     | undefined;
-  save(id: string, name: string, instructions: string): void;
+  /** `referenceText` is kept when omitted and saved only for global listening agents. */
+  save(
+    id: string,
+    name: string,
+    instructions: string,
+    referenceText?: string,
+  ): void;
   saveToken?(id: string, token: string): Promise<void>;
   providerChecks?(id: string): ProviderCheck[];
   hostStatus?(id: string): Promise<HostStatus>;
@@ -1284,7 +1293,12 @@ export function createPanel(
     const form = await parseForm(c, settingsForm, "invalid_agent_details");
     if (form.response) return form.response;
     try {
-      agentSettings.save(id, form.data.name, form.data.instructions);
+      agentSettings.save(
+        id,
+        form.data.name,
+        form.data.instructions,
+        form.data.referenceText,
+      );
       return c.json({ saved: true });
     } catch {
       return c.json(panelError("agent_save_failed"), 500);

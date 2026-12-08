@@ -29,6 +29,7 @@ it("creates its schema once and restores metadata without storing tokens", async
           botUsername: "developer_bot",
           credentialRef: "file:telegram-saved",
           globalListening: false,
+          referenceText: "",
         });
       } finally {
         restored.close();
@@ -112,6 +113,25 @@ it("fixes global listening at creation", () => {
     registry.updateSettings("shop", "Shop", "Answer customers");
     expect(registry.get("shop")?.globalListening).toBe(true);
     expect(registry.get("personal")?.globalListening).toBe(false);
+  } finally {
+    registry.close();
+  }
+});
+
+it("keeps reference text unless a new one is saved and sends it with each task", () => {
+  const registry = openAgentRegistry(":memory:");
+  try {
+    registry.createPending({ id: "shop", name: "Shop", globalListening: true });
+    registry.updateSettings("shop", "Shop", "", "Open 9 to 18.");
+    registry.updateSettings("shop", "Shop", "Be kind");
+    expect(registry.get("shop")?.referenceText).toBe("Open 9 to 18.");
+    expect(registry.taskInstructions("shop")).toMatchObject({
+      instructions: "Be kind",
+      reference: "Open 9 to 18.",
+    });
+    expect(() =>
+      registry.updateSettings("shop", "Shop", "", "x".repeat(32_001)),
+    ).toThrow("Invalid agent settings");
   } finally {
     registry.close();
   }

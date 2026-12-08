@@ -604,7 +604,9 @@ async function openRuntime(
         )
       : undefined;
     const requireAgent = (id: string) => {
-      if (!registry.get(id)) throw new Error("Agent not found");
+      const agent = registry.get(id);
+      if (!agent) throw new Error("Agent not found");
+      return agent;
     };
     const registeredDiscord = createRegisteredDiscord(
       registry,
@@ -975,6 +977,9 @@ async function openRuntime(
                   name: agent.name,
                   instructions: agent.instructions,
                   globalListening: agent.globalListening,
+                  ...(agent.globalListening
+                    ? { referenceText: agent.referenceText }
+                    : {}),
                 }
               : undefined;
           },
@@ -984,9 +989,14 @@ async function openRuntime(
             requireAgent(id);
             await createBotTokenUpdate(id, registry, botSecrets)(token);
           },
-          save: (id, name, instructions) => {
-            requireAgent(id);
-            registry.updateSettings(id, name, instructions);
+          save: (id, name, instructions, referenceText) => {
+            const agent = requireAgent(id);
+            registry.updateSettings(
+              id,
+              name,
+              instructions,
+              agent.globalListening ? referenceText : undefined,
+            );
           },
         },
         listAgentIds: () => registry.listIds(),

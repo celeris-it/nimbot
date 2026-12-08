@@ -17,6 +17,10 @@ it.each([
     "Agent instructions:\nBe brief\n\nUser task:\nTask",
   ],
   [
+    { reference: "Open 9 to 18." },
+    "Business reference (answer from this information when it applies):\nOpen 9 to 18.\n\nUser task:\nTask",
+  ],
+  [
     { sharedRules: "Default", instructions: "Be brief", agentRules: "Own" },
     "Follow the agent instructions and agent rules wherever they conflict with the shared rules.\n\nShared rules (defaults):\nDefault\n\nAgent instructions:\nBe brief\n\nAgent rules:\nOwn\n\nUser task:\nTask",
   ],

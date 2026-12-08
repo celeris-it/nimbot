@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RULE_MARKDOWN_LIMIT } from "../agents/agent-rules.js";
+import { AGENT_REFERENCE_LIMIT } from "../agents/agent-registry.js";
 import { isDiscordId } from "../discord/discord-identity.js";
 import { isApiKey } from "../providers/provider-contracts.js";
 
@@ -27,6 +28,7 @@ export const approvalRuleForm = z.object({
 export const settingsForm = z.object({
   name: z.string().trim().min(1).max(128),
   instructions: z.string().max(4000),
+  referenceText: z.string().max(AGENT_REFERENCE_LIMIT).optional(),
 });
 
 export const ruleForm = z.strictObject({

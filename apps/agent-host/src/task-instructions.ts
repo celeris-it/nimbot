@@ -3,11 +3,13 @@ export function taskPromptWithInstructions({
   sharedRules,
   instructions,
   agentRules,
+  reference,
 }: {
   prompt: string;
   sharedRules?: string;
   instructions?: string;
   agentRules?: string;
+  reference?: string;
 }): string {
   const sections: string[] = [];
   if (sharedRules?.trim())
@@ -15,6 +17,10 @@ export function taskPromptWithInstructions({
   if (instructions?.trim())
     sections.push(`Agent instructions:\n${instructions}`);
   if (agentRules?.trim()) sections.push(`Agent rules:\n${agentRules}`);
+  if (reference?.trim())
+    sections.push(
+      `Business reference (answer from this information when it applies):\n${reference}`,
+    );
   if (sections.length === 0) return prompt;
   if (sharedRules?.trim() && (instructions?.trim() || agentRules?.trim()))
     sections.unshift(

@@ -53,6 +53,7 @@ const taskRequest = z
       sharedRules: z.string().max(16_000).optional(),
       instructions: z.string().max(4000).optional(),
       agentRules: z.string().max(16_000).optional(),
+      reference: z.string().max(32_000).optional(),
       credentials: z
         .never({
           error: "Configure providers from AI providers in the Nimbot panel",

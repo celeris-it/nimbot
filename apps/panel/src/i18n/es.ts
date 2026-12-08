@@ -455,10 +455,13 @@ export const spanish = {
   "Enable {0} (read)": "Habilitar {0} (lectura)",
   "Enable {0} (write)": "Habilitar {0} (escritura)",
   "No tools in this integration.": "Esta integración no tiene herramientas.",
-  "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions are visible to every user. This cannot be changed after creation.":
-    "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
-  "This agent replies to all users. Instructions are visible to every user.":
-    "Este agente responde a todos los usuarios. Las instrucciones son visibles para todos los usuarios.",
+  "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions, rules, and reference information are visible to every user. This cannot be changed after creation.":
+    "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones, las reglas y la información de referencia son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
+  "Reference information (optional)": "Información de referencia (opcional)",
+  "Up to 32000 characters, such as prices, opening hours, policies, or frequent questions. The agent answers from this text; it has no access to files.":
+    "Hasta 32000 caracteres, como precios, horarios, políticas o preguntas frecuentes. El agente responde con este texto; no tiene acceso a archivos.",
+  "This agent replies to all users. Users can get the agent to reveal its instructions, rules, and reference information. Do not include private data, passwords, or tokens.":
+    "Este agente responde a todos los usuarios. Los usuarios pueden lograr que el agente revele sus instrucciones, reglas e información de referencia. No incluyas datos privados, contraseñas ni tokens.",
   "Up to 4000 characters. They are sent as context with every task. Do not include passwords or tokens.":
     "Hasta 4000 caracteres. Se envían como contexto con cada tarea. No incluyas contraseñas ni tokens.",
   "New Telegram token": "Nuevo token de Telegram",

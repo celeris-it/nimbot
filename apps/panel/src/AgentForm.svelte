@@ -22,6 +22,9 @@
   // Form state belongs to this route and is never replaced by status polling.
   let name = $state(untrack(() => agent?.settings?.name ?? ""));
   let instructions = $state(untrack(() => agent?.settings?.instructions ?? ""));
+  let referenceText = $state(
+    untrack(() => agent?.settings?.referenceText ?? ""),
+  );
   let token = $state("");
   let globalListening = $state(false);
   async function send(event: SubmitEvent) {
@@ -32,7 +35,9 @@
         ? { token }
         : mode === "new"
           ? { name, instructions, globalListening: String(globalListening) }
-          : { name, instructions };
+          : agent?.settings?.globalListening
+            ? { name, instructions, referenceText }
+            : { name, instructions };
     token = "";
     await submit(fields);
   }
@@ -101,13 +106,29 @@
       >
       <p id="global-listening-help" data-tone="warning">
         {$messages(
-          "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions are visible to every user. This cannot be changed after creation.",
+          "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions, rules, and reference information are visible to every user. This cannot be changed after creation.",
         )}
       </p>
     {:else if mode === "settings" && agent?.settings?.globalListening}
+      <label for="reference-text"
+        >{$messages("Reference information (optional)")}</label
+      >
+      <textarea
+        class="textarea"
+        id="reference-text"
+        name="referenceText"
+        rows="12"
+        maxlength={32000}
+        aria-describedby="reference-text-help"
+        bind:value={referenceText}></textarea>
+      <p id="reference-text-help">
+        {$messages(
+          "Up to 32000 characters, such as prices, opening hours, policies, or frequent questions. The agent answers from this text; it has no access to files.",
+        )}
+      </p>
       <p data-tone="warning">
         {$messages(
-          "This agent replies to all users. Instructions are visible to every user.",
+          "This agent replies to all users. Users can get the agent to reveal its instructions, rules, and reference information. Do not include private data, passwords, or tokens.",
         )}
       </p>
     {/if}

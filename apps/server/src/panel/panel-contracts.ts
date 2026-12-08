@@ -142,7 +142,12 @@ export interface AgentDetail extends AgentSummary {
     conversation?: DiscordConversationStatus;
     connection: { botId: string; botUsername: string; ownerId: string } | null;
   };
-  settings?: { name: string; instructions: string; globalListening?: boolean };
+  settings?: {
+    name: string;
+    instructions: string;
+    globalListening?: boolean;
+    referenceText?: string;
+  };
   providerChecks?: import("../providers/provider-contracts.js").ProviderCheck[];
   hostState?: "ready" | "busy" | "unavailable";
   capabilities: {

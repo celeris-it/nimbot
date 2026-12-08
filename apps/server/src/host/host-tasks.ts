@@ -30,6 +30,8 @@ export interface HostTaskInstructions {
   sharedRules: string;
   instructions: string;
   agentRules: string;
+  /** Business reference text; only global listening agents set it. */
+  reference?: string;
 }
 
 export interface HostApproval {
@@ -228,6 +230,9 @@ export function createHostTasks(
             : {}),
           ...(instructions?.agentRules
             ? { agentRules: instructions.agentRules }
+            : {}),
+          ...(instructions?.reference
+            ? { reference: instructions.reference }
             : {}),
           ...(execution ? { execution: execution.identity } : {}),
           ...(execution?.tools ? { tools: execution.tools } : {}),
