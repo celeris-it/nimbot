@@ -43,7 +43,16 @@ export interface RegisteredAgent {
   globalListening: boolean;
   /** Business information a global listening agent answers from; visible to every contact. */
   referenceText: string;
+  /** Daily token budgets for contact tasks, one contact and all contacts; null is unlimited. */
+  contactTokenBudget: number | null;
+  contactsTokenBudget: number | null;
 }
+
+/** Settings that only a global listening agent has. */
+export type GlobalAgentSettings = Pick<
+  RegisteredAgent,
+  "referenceText" | "contactTokenBudget" | "contactsTokenBudget"
+>;
 
 export const AGENT_REFERENCE_LIMIT = 32_000;
 
@@ -61,7 +70,7 @@ export function openAgentRegistry(path: string) {
     throw error;
   }
   const columns =
-    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText";
+    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText, contact_token_budget AS contactTokenBudget, contacts_token_budget AS contactsTokenBudget";
   function assertBotAvailable(id: string, botId: number) {
     // Refuse accidental bot reuse, including a chat binding that outlived its agent row.
     if (
@@ -376,26 +385,44 @@ export function openAgentRegistry(path: string) {
         throw error;
       }
     },
-    /** `referenceText` is kept when omitted. */
+    /** Global settings are kept when omitted. */
     updateSettings(
       id: string,
       name: string,
       instructions: string,
-      referenceText?: string,
+      global?: GlobalAgentSettings,
     ) {
       const normalized = name.trim();
+      const budget = (value: number | null | undefined) =>
+        value == null || (Number.isSafeInteger(value) && value > 0);
       if (
         !normalized ||
         normalized.length > 128 ||
         instructions.length > 4000 ||
-        (referenceText?.length ?? 0) > AGENT_REFERENCE_LIMIT
+        (global?.referenceText.length ?? 0) > AGENT_REFERENCE_LIMIT ||
+        !budget(global?.contactTokenBudget) ||
+        !budget(global?.contactsTokenBudget)
       )
         throw new Error("Invalid agent settings");
-      const result = db
-        .prepare(
-          "UPDATE agents SET name = ?, instructions = ?, reference_text = COALESCE(?, reference_text) WHERE id = ?",
-        )
-        .run(normalized, instructions, referenceText ?? null, id);
+      const result = global
+        ? db
+            .prepare(
+              `UPDATE agents SET name = ?, instructions = ?, reference_text = ?,
+              contact_token_budget = ?, contacts_token_budget = ? WHERE id = ?`,
+            )
+            .run(
+              normalized,
+              instructions,
+              global.referenceText,
+              global.contactTokenBudget,
+              global.contactsTokenBudget,
+              id,
+            )
+        : db
+            .prepare(
+              "UPDATE agents SET name = ?, instructions = ? WHERE id = ?",
+            )
+            .run(normalized, instructions, id);
       if (!result.changes) throw new Error("Agent is not registered");
     },
     bindBot(id: string, botId: number, botUsername: string) {

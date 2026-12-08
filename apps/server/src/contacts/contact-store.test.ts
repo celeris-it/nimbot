@@ -12,7 +12,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function fixture() {
+async function fixture(overBudget?: Parameters<typeof openContactStore>[2]) {
   const dir = await mkdtemp(join(tmpdir(), "nimbot-contacts-"));
   const path = join(dir, "server.sqlite");
   const registry = openAgentRegistry(path);
@@ -28,7 +28,7 @@ async function fixture() {
     },
   };
   clock.at = 1_000_000;
-  const contacts = openContactStore(path);
+  const contacts = openContactStore(path, Date.now, overBudget);
   cleanups.push(async () => {
     contacts.close();
     tasks.close();
@@ -119,4 +119,19 @@ it("limits each contact's messages per minute and per day", async () => {
   expect(f.admit().status).toBe("rate_limited");
   f.clock.at += 86_400_000;
   expect(f.admit().status).toBe("accepted");
+});
+
+it("refuses a contact over its token budget after the block and rate checks", async () => {
+  const exhausted = new Set<string>();
+  const f = await fixture((contact) => exhausted.has(contact.platformUserId));
+  expect(f.admit().status).toBe("accepted");
+  exhausted.add("42");
+  const refused = f.admit();
+  expect(refused).toMatchObject({ status: "over_budget" });
+  expect(f.admit("43").status).toBe("accepted");
+  const id = (refused as { contact: { id: string } }).contact.id;
+  for (let i = 0; i < CONTACT_RATE_LIMITS.perMinute; i++) f.send(id, 900 + i);
+  expect(f.admit().status).toBe("rate_limited");
+  f.contacts.setBlocked("shop", id, true);
+  expect(f.admit().status).toBe("blocked");
 });

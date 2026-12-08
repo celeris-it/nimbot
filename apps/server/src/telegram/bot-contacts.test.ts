@@ -11,6 +11,7 @@ function setup() {
   const store = openTaskStore(":memory:");
   const blocked = new Set<number>();
   const limited = new Set<number>();
+  const overBudget = new Set<number>();
   const contactIds = new Map<number, string>();
   const access: BotAccess = {
     canActivate: () => true,
@@ -34,7 +35,9 @@ function setup() {
       ? "blocked"
       : limited.has(user.id)
         ? "rate_limited"
-        : "accepted";
+        : overBudget.has(user.id)
+          ? "over_budget"
+          : "accepted";
   const contacts: TelegramContacts = {
     admit,
     submit(botId, chatId, userId, _name, prompt, updateId) {
@@ -130,6 +133,7 @@ function setup() {
     executions,
     blocked,
     limited,
+    overBudget,
     idle: () => tasks.idle(),
     close: () => {
       void tasks.close?.();
@@ -172,6 +176,8 @@ it("ignores groups and blocked contacts, refuses commands and non-text, and slow
   await f.send("blocked message", 9);
   await f.send("/plan take over", 7);
   await f.send("/start", 7);
+  f.overBudget.add(8);
+  await f.send("expensive", 8);
   f.limited.add(7);
   await f.send("too many", 7);
   await f.idle();
@@ -180,6 +186,7 @@ it("ignores groups and blocked contacts, refuses commands and non-text, and slow
   expect(f.sent.map(({ text }) => text)).toEqual([
     "Command not available. Send a text message.",
     "Shop: send a message to start.",
+    "I cannot answer more messages today. Please try again tomorrow.",
     "You are sending messages too quickly. Wait a moment and try again.",
   ]);
 });

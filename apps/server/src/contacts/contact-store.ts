@@ -21,7 +21,15 @@ export const CONTACT_RATE_LIMITS = { perMinute: 6, perDay: 200 } as const;
 export type ContactAdmission =
   | { status: "accepted"; contact: Contact }
   | { status: "blocked" }
-  | { status: "rate_limited"; contact: Contact };
+  | { status: keyof typeof CONTACT_NOTICES; contact: Contact };
+
+/** What a refused contact is told; a blocked contact is told nothing. */
+export const CONTACT_NOTICES = {
+  rate_limited:
+    "You are sending messages too quickly. Wait a moment and try again.",
+  over_budget:
+    "I cannot answer more messages today. Please try again tomorrow.",
+} as const;
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -44,7 +52,12 @@ function contactRow(row: Record<string, unknown>): Contact {
  * Host key for its isolated conversation, so it is random and never derived
  * from platform identifiers.
  */
-export function openContactStore(path: string, now: () => number = Date.now) {
+export function openContactStore(
+  path: string,
+  now: () => number = Date.now,
+  /** True when the contact or its agent has used up today's token budget. */
+  overBudget: (contact: Contact) => boolean = () => false,
+) {
   const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA busy_timeout = 5000");
@@ -107,6 +120,7 @@ export function openContactStore(path: string, now: () => number = Date.now) {
         sentSince(contact.id, at - DAY) >= CONTACT_RATE_LIMITS.perDay
       )
         return { status: "rate_limited", contact };
+      if (overBudget(contact)) return { status: "over_budget", contact };
       return { status: "accepted", contact };
     },
     get,

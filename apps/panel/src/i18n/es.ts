@@ -458,6 +458,12 @@ export const spanish = {
   "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions, rules, and reference information are visible to every user. This cannot be changed after creation.":
     "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones, las reglas y la información de referencia son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
   "Reference information (optional)": "Información de referencia (opcional)",
+  "Daily token limit per user (optional)":
+    "Límite diario de tokens por usuario (opcional)",
+  "Daily token limit for all users (optional)":
+    "Límite diario de tokens para todos los usuarios (opcional)",
+  "Days start at 00:00 UTC. Once a limit is reached, users are asked to try again tomorrow. Leave empty for no limit. Your own chat is not limited.":
+    "Los días empiezan a las 00:00 UTC. Al alcanzar un límite, se pide a los usuarios que vuelvan a intentarlo mañana. Déjalo vacío para no poner límite. Tu propio chat no tiene límite.",
   "Up to 32000 characters, such as prices, opening hours, policies, or frequent questions. The agent answers from this text; it has no access to files.":
     "Hasta 32000 caracteres, como precios, horarios, políticas o preguntas frecuentes. El agente responde con este texto; no tiene acceso a archivos.",
   "This agent replies to all users. Users can get the agent to reveal its instructions, rules, and reference information. Do not include private data, passwords, or tokens.":

@@ -22,9 +22,10 @@
   // Form state belongs to this route and is never replaced by status polling.
   let name = $state(untrack(() => agent?.settings?.name ?? ""));
   let instructions = $state(untrack(() => agent?.settings?.instructions ?? ""));
-  let referenceText = $state(
-    untrack(() => agent?.settings?.referenceText ?? ""),
-  );
+  const global = untrack(() => agent?.settings?.global);
+  let referenceText = $state(global?.referenceText ?? "");
+  let contactTokenBudget = $state(String(global?.contactTokenBudget ?? ""));
+  let contactsTokenBudget = $state(String(global?.contactsTokenBudget ?? ""));
   let token = $state("");
   let globalListening = $state(false);
   async function send(event: SubmitEvent) {
@@ -35,8 +36,14 @@
         ? { token }
         : mode === "new"
           ? { name, instructions, globalListening: String(globalListening) }
-          : agent?.settings?.globalListening
-            ? { name, instructions, referenceText }
+          : global
+            ? {
+                name,
+                instructions,
+                referenceText,
+                contactTokenBudget: contactTokenBudget.trim(),
+                contactsTokenBudget: contactsTokenBudget.trim(),
+              }
             : { name, instructions };
     token = "";
     await submit(fields);
@@ -109,7 +116,7 @@
           "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions, rules, and reference information are visible to every user. This cannot be changed after creation.",
         )}
       </p>
-    {:else if mode === "settings" && agent?.settings?.globalListening}
+    {:else if mode === "settings" && global}
       <label for="reference-text"
         >{$messages("Reference information (optional)")}</label
       >
@@ -124,6 +131,32 @@
       <p id="reference-text-help">
         {$messages(
           "Up to 32000 characters, such as prices, opening hours, policies, or frequent questions. The agent answers from this text; it has no access to files.",
+        )}
+      </p>
+      <label for="contact-token-budget"
+        >{$messages("Daily token limit per user (optional)")}</label
+      >
+      <TextField
+        id="contact-token-budget"
+        name="contactTokenBudget"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        bind:value={contactTokenBudget}
+      />
+      <label for="contacts-token-budget"
+        >{$messages("Daily token limit for all users (optional)")}</label
+      >
+      <TextField
+        id="contacts-token-budget"
+        name="contactsTokenBudget"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        aria-describedby="token-budget-help"
+        bind:value={contactsTokenBudget}
+      />
+      <p id="token-budget-help">
+        {$messages(
+          "Days start at 00:00 UTC. Once a limit is reached, users are asked to try again tomorrow. Leave empty for no limit. Your own chat is not limited.",
         )}
       </p>
       <p data-tone="warning">

@@ -1,3 +1,4 @@
+import type { GlobalAgentSettings } from "./panel-contracts.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { readdir } from "node:fs/promises";
 import { openAgentRegistry } from "../agents/agent-registry.js";
@@ -410,7 +411,7 @@ it("authenticates agent registration and validates owner fields without echoing 
 function apiSetup(overrides: PanelDeps = {}) {
   const records = new Map<
     string,
-    { name: string; instructions: string; referenceText?: string }
+    { name: string; instructions: string; global?: GlobalAgentSettings }
   >([
     ["dev", { name: "Developer", instructions: "Be brief" }],
     ["other", { name: "Other", instructions: "Other instructions" }],
@@ -418,11 +419,11 @@ function apiSetup(overrides: PanelDeps = {}) {
   const calls: unknown[] = [];
   const settings: NonNullable<PanelDeps["agentSettings"]> = {
     get: (id) => records.get(id),
-    save: (id, name, instructions, referenceText) => {
+    save: (id, name, instructions, global) => {
       records.set(id, {
         name,
         instructions,
-        ...(referenceText === undefined ? {} : { referenceText }),
+        ...(global === undefined ? {} : { global }),
       });
     },
     saveToken: async (id, token) => {
@@ -746,6 +747,18 @@ it("edits only the selected agent, rejects malformed fields and hides service er
     { name: "a".repeat(129), instructions: "" },
     { name: "Dev", instructions: "x".repeat(4001) },
     { name: "Dev", instructions: "", referenceText: "x".repeat(32_001) },
+    {
+      name: "Dev",
+      instructions: "",
+      referenceText: "",
+      contactTokenBudget: "0",
+    },
+    {
+      name: "Dev",
+      instructions: "",
+      referenceText: "",
+      contactsTokenBudget: "x",
+    },
   ]) {
     expect(
       (await post("/api/agents/dev/settings", values, cookie)).status,
@@ -766,10 +779,20 @@ it("edits only the selected agent, rejects malformed fields and hides service er
   });
   await post(
     "/api/agents/dev/settings",
-    { name: "Edited", instructions: "", referenceText: "Open 9 to 18." },
+    {
+      name: "Edited",
+      instructions: "",
+      referenceText: "Open 9 to 18.",
+      contactTokenBudget: "50000",
+      contactsTokenBudget: "",
+    },
     cookie,
   );
-  expect(records.get("dev")).toMatchObject({ referenceText: "Open 9 to 18." });
+  expect(records.get("dev")!.global).toEqual({
+    referenceText: "Open 9 to 18.",
+    contactTokenBudget: 50_000,
+    contactsTokenBudget: null,
+  });
   expect(records.get("other")!.name).toBe("Other");
   expect(
     (

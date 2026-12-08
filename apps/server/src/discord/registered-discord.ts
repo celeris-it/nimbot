@@ -5,7 +5,10 @@ import type { openDiscordInbox } from "./discord-inbox.js";
 import { createDiscordGateway } from "./discord-gateway.js";
 import { syncDiscordAvatar } from "./discord-avatar.js";
 import { log } from "../logger.js";
-import type { ContactStore } from "../contacts/contact-store.js";
+import {
+  CONTACT_NOTICES,
+  type ContactStore,
+} from "../contacts/contact-store.js";
 import type { DiscordQueuedTask } from "../tasks/task-queue.js";
 
 /** Independent Gateway per configured agent. Tokens and incoming DMs stay on the server. */
@@ -132,8 +135,8 @@ export function createRegisteredDiscord(
               };
               const text = message.content.trim();
               const notice =
-                admission.status === "rate_limited"
-                  ? "You are sending messages too quickly. Wait a moment and try again."
+                admission.status !== "accepted"
+                  ? CONTACT_NOTICES[admission.status]
                   : !text
                     ? "I can only read text messages."
                     : text.startsWith("/") && text !== "/stop"

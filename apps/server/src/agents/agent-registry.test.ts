@@ -30,6 +30,8 @@ it("creates its schema once and restores metadata without storing tokens", async
           credentialRef: "file:telegram-saved",
           globalListening: false,
           referenceText: "",
+          contactTokenBudget: null,
+          contactsTokenBudget: null,
         });
       } finally {
         restored.close();
@@ -118,20 +120,30 @@ it("fixes global listening at creation", () => {
   }
 });
 
-it("keeps reference text unless a new one is saved and sends it with each task", () => {
+it("keeps global settings unless new ones are saved and sends the reference with each task", () => {
   const registry = openAgentRegistry(":memory:");
+  const global = {
+    referenceText: "Open 9 to 18.",
+    contactTokenBudget: 50_000,
+    contactsTokenBudget: null,
+  };
   try {
     registry.createPending({ id: "shop", name: "Shop", globalListening: true });
-    registry.updateSettings("shop", "Shop", "", "Open 9 to 18.");
+    registry.updateSettings("shop", "Shop", "", global);
     registry.updateSettings("shop", "Shop", "Be kind");
-    expect(registry.get("shop")?.referenceText).toBe("Open 9 to 18.");
+    expect(registry.get("shop")).toMatchObject(global);
     expect(registry.taskInstructions("shop")).toMatchObject({
       instructions: "Be kind",
       reference: "Open 9 to 18.",
     });
-    expect(() =>
-      registry.updateSettings("shop", "Shop", "", "x".repeat(32_001)),
-    ).toThrow("Invalid agent settings");
+    for (const invalid of [
+      { referenceText: "x".repeat(32_001) },
+      { contactTokenBudget: 0 },
+      { contactsTokenBudget: 1.5 },
+    ])
+      expect(() =>
+        registry.updateSettings("shop", "Shop", "", { ...global, ...invalid }),
+      ).toThrow("Invalid agent settings");
   } finally {
     registry.close();
   }

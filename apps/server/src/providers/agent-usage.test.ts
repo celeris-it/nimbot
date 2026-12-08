@@ -329,3 +329,47 @@ it("keeps distinct quota windows and reports the tightest reading for each", asy
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("counts contact task tokens per contact and for all contacts since a time", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nimbot-usage-contacts-"));
+  const path = join(root, "server.sqlite");
+  const { openAgentRegistry } = await import("../agents/agent-registry.js");
+  const registry = openAgentRegistry(path);
+  registry.createPending({ id: "shop", name: "Shop", globalListening: true });
+  const tasks = openTaskStore(path);
+  const usage = openAgentUsage(path);
+  try {
+    const run = (updateId: number, contactId?: string) => {
+      const task = tasks.enqueue({
+        agentId: "shop",
+        botId: 1,
+        chatId: 42,
+        prompt: "hello",
+        updateId,
+        ...(contactId ? { contactId } : {}),
+      });
+      expect(tasks.claimNext("shop")?.id).toBe(task.id);
+      const hostId = randomUUID();
+      expect(tasks.bindHostTask("shop", task.id, hostId)).toBe(true);
+      usage.record("shop", task.id, hostId, {
+        model,
+        state: "reported",
+        tokens,
+        costUsd: null,
+      });
+      tasks.finish(task.id, "completed");
+    };
+    run(1, "contact-a");
+    run(2, "contact-a");
+    run(3, "contact-b");
+    run(4);
+    expect(usage.contactTokens("shop", "contact-a", 0)).toBe(60);
+    expect(usage.contactTokens("shop", null, 0)).toBe(90);
+    expect(usage.contactTokens("shop", null, Date.now() + 1000)).toBe(0);
+  } finally {
+    usage.close();
+    tasks.close();
+    registry.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

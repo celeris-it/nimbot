@@ -57,6 +57,7 @@ import { createDiscordNotifications } from "./discord/discord-notifications.js";
 import { log } from "./logger.js";
 import { createRegisteredBots } from "./telegram/registered-bots.js";
 import {
+  CONTACT_NOTICES,
   openContactStore,
   type ContactStore,
 } from "./contacts/contact-store.js";
@@ -119,7 +120,7 @@ async function openRuntime(
   const stateDir = serverMode.stateDirectory;
   let statePath;
   let taskStore;
-  let usageStore;
+  let usageStore!: ReturnType<typeof openAgentUsage>;
   let scheduleStore;
   let approvalStore;
   let approvalRules;
@@ -182,7 +183,19 @@ async function openRuntime(
     notificationStore = openNotificationStore(statePath);
     operationalAlertStore = openOperationalAlertStore(statePath);
     taskStore = openTaskStore(statePath);
-    contactStore = openContactStore(statePath);
+    // Budgets count today's tokens in UTC, like the panel's usage overview.
+    contactStore = openContactStore(statePath, Date.now, (contact) => {
+      const agent = registry.get(contact.agentId);
+      const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+      const exhausted = (budget: number | null, contactId: string | null) =>
+        budget !== null &&
+        usageStore.contactTokens(contact.agentId, contactId, today) >= budget;
+      return (
+        !!agent &&
+        (exhausted(agent.contactTokenBudget, contact.id) ||
+          exhausted(agent.contactsTokenBudget, null))
+      );
+    });
     usageStore = openAgentUsage(statePath);
     scheduleStore = openScheduleStore(statePath);
     approvalStore = openApprovalStore(statePath);
@@ -689,7 +702,7 @@ async function openRuntime(
           displayName: message.name,
         });
         if (admission.status === "blocked") return { duplicate: true };
-        if (admission.status === "rate_limited") {
+        if (admission.status !== "accepted") {
           const task = {
             agentId: id,
             contactId: admission.contact.id,
@@ -702,9 +715,9 @@ async function openRuntime(
           void whatsappDelivery
             .sendTask(
               task,
-              "You are sending messages too quickly. Wait a moment and try again.",
+              CONTACT_NOTICES[admission.status],
               () => servesWhatsAppContact(task),
-              `rate:${message.id}`,
+              `${admission.status}:${message.id}`,
             )
             .catch(() => {});
           return { duplicate: true };
@@ -978,7 +991,13 @@ async function openRuntime(
                   instructions: agent.instructions,
                   globalListening: agent.globalListening,
                   ...(agent.globalListening
-                    ? { referenceText: agent.referenceText }
+                    ? {
+                        global: {
+                          referenceText: agent.referenceText,
+                          contactTokenBudget: agent.contactTokenBudget,
+                          contactsTokenBudget: agent.contactsTokenBudget,
+                        },
+                      }
                     : {}),
                 }
               : undefined;
@@ -989,13 +1008,13 @@ async function openRuntime(
             requireAgent(id);
             await createBotTokenUpdate(id, registry, botSecrets)(token);
           },
-          save: (id, name, instructions, referenceText) => {
+          save: (id, name, instructions, global) => {
             const agent = requireAgent(id);
             registry.updateSettings(
               id,
               name,
               instructions,
-              agent.globalListening ? referenceText : undefined,
+              agent.globalListening ? global : undefined,
             );
           },
         },

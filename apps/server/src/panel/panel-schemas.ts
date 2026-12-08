@@ -25,10 +25,19 @@ export const approvalRuleForm = z.object({
     .pipe(z.number().int().min(1).max(365).optional()),
 });
 
+/** An empty field is an unlimited budget. */
+const tokenBudget = z
+  .string()
+  .transform((value) => (value === "" ? null : Number(value)))
+  .pipe(z.number().int().min(1).max(1_000_000_000).nullable())
+  .optional();
+
 export const settingsForm = z.object({
   name: z.string().trim().min(1).max(128),
   instructions: z.string().max(4000),
   referenceText: z.string().max(AGENT_REFERENCE_LIMIT).optional(),
+  contactTokenBudget: tokenBudget,
+  contactsTokenBudget: tokenBudget,
 });
 
 export const ruleForm = z.strictObject({

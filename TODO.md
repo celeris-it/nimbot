@@ -51,7 +51,8 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 ### Concurrency and cost
 
 - [ ] Today each agent runs one turn at a time in FIFO order, which does not scale to many customers. Investigate running conversations in parallel (several ACP sessions in one OpenCode process, or several processes).
-- [ ] Per-contact and per-agent daily token or cost budget. Stop answering, with a polite message, when the budget is exhausted.
+- [x] Per-contact and per-agent daily token or cost budget. Stop answering, with a polite message, when the budget is exhausted.
+  Decision: token budgets, because some providers report no cost. Days are UTC, like the usage overview. The owner's chat is not limited.
 - [ ] Show per-contact usage in the panel.
 
 ### Panel

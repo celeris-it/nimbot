@@ -136,6 +136,13 @@ export interface WhatsAppPanelDetail {
   /** Meta delivers only to a public HTTPS URL; loopback HTTP cannot work. */
   publicHttps: boolean;
 }
+/** Settings that only a global listening agent has; a null budget is unlimited. */
+export interface GlobalAgentSettings {
+  referenceText: string;
+  contactTokenBudget: number | null;
+  contactsTokenBudget: number | null;
+}
+
 export interface AgentDetail extends AgentSummary {
   whatsapp?: WhatsAppPanelDetail;
   discord?: {
@@ -146,7 +153,7 @@ export interface AgentDetail extends AgentSummary {
     name: string;
     instructions: string;
     globalListening?: boolean;
-    referenceText?: string;
+    global?: GlobalAgentSettings;
   };
   providerChecks?: import("../providers/provider-contracts.js").ProviderCheck[];
   hostState?: "ready" | "busy" | "unavailable";

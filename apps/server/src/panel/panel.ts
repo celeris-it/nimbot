@@ -25,6 +25,7 @@ import type { PanelConfig } from "./panel-config.js";
 import type {
   PanelAuthStatus,
   AgentDetail,
+  GlobalAgentSettings,
   PanelSession,
   PanelStatus,
   ScheduleList,
@@ -82,15 +83,15 @@ export interface RegisteredAgentSettings {
         name: string;
         instructions: string;
         globalListening?: boolean;
-        referenceText?: string;
+        global?: GlobalAgentSettings;
       }
     | undefined;
-  /** `referenceText` is kept when omitted and saved only for global listening agents. */
+  /** Global settings are kept when omitted and saved only for global listening agents. */
   save(
     id: string,
     name: string,
     instructions: string,
-    referenceText?: string,
+    global?: GlobalAgentSettings,
   ): void;
   saveToken?(id: string, token: string): Promise<void>;
   providerChecks?(id: string): ProviderCheck[];
@@ -1293,11 +1294,18 @@ export function createPanel(
     const form = await parseForm(c, settingsForm, "invalid_agent_details");
     if (form.response) return form.response;
     try {
+      const { name, instructions, referenceText } = form.data;
       agentSettings.save(
         id,
-        form.data.name,
-        form.data.instructions,
-        form.data.referenceText,
+        name,
+        instructions,
+        referenceText === undefined
+          ? undefined
+          : {
+              referenceText,
+              contactTokenBudget: form.data.contactTokenBudget ?? null,
+              contactsTokenBudget: form.data.contactsTokenBudget ?? null,
+            },
       );
       return c.json({ saved: true });
     } catch {

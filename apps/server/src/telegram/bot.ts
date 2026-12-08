@@ -4,6 +4,10 @@ import {
   type TelegramDocument,
 } from "./telegram-attachments.js";
 import { log } from "../logger.js";
+import {
+  CONTACT_NOTICES,
+  type ContactAdmission,
+} from "../contacts/contact-store.js";
 import type { HostStatus } from "../host/agent-host.js";
 import type { ChatBinding } from "./chat-binding.js";
 import { splitTelegramText } from "./telegram-text.js";
@@ -100,10 +104,7 @@ export type SubmitTask = (
  * The Server records the contact and chooses its isolated conversation.
  */
 export interface TelegramContacts {
-  admit(user: {
-    id: number;
-    name: string;
-  }): "accepted" | "blocked" | "rate_limited";
+  admit(user: { id: number; name: string }): ContactAdmission["status"];
   submit(
     botId: number,
     chatId: number,
@@ -111,7 +112,7 @@ export interface TelegramContacts {
     name: string,
     prompt: string,
     updateId: number,
-  ): { ahead: number; duplicate?: boolean } | "blocked" | "rate_limited";
+  ): { ahead: number; duplicate?: boolean } | ContactAdmission["status"];
 }
 
 /** What one agent bot needs: its own token and the one owner it serves. */
@@ -497,10 +498,8 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
       (typeof result === "object" && result.duplicate)
     )
       return;
-    if (result === "rate_limited") {
-      await ctx.reply(
-        "You are sending messages too quickly. Wait a moment and try again.",
-      );
+    if (typeof result === "string") {
+      if (result !== "accepted") await ctx.reply(CONTACT_NOTICES[result]);
       return;
     }
     if (result.ahead > 0) await ctx.reply("Received. I will answer shortly.");
