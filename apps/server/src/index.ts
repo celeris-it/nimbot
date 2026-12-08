@@ -855,7 +855,31 @@ async function openRuntime(
         gitCredentials,
         deploymentMode: serverMode.mode,
         rules: registry.rules,
-        contacts: contactStore,
+        contacts: {
+          list(agentId) {
+            const date = new Date();
+            const today = usageStore.tokensByContact(
+              agentId,
+              Date.UTC(
+                date.getUTCFullYear(),
+                date.getUTCMonth(),
+                date.getUTCDate(),
+              ),
+            );
+            const month = usageStore.tokensByContact(
+              agentId,
+              Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1),
+            );
+            return contactStore.list(agentId).map((contact) => ({
+              ...contact,
+              tokens: {
+                today: today.get(contact.id) ?? 0,
+                month: month.get(contact.id) ?? 0,
+              },
+            }));
+          },
+          setBlocked: contactStore.setBlocked,
+        },
         skills,
         loadAvatar: avatars.get,
         async refreshAvatar(id) {

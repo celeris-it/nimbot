@@ -1,4 +1,4 @@
-import type { Contact, ContactStore } from "../contacts/contact-store.js";
+import type { ContactStore } from "../contacts/contact-store.js";
 import { createChatPanel } from "../chat/chat-panel.js";
 import type { createWebChat } from "../chat/web-chat.js";
 import { createSkillsPanel } from "../skills/skills-panel.js";
@@ -26,6 +26,7 @@ import type {
   PanelAuthStatus,
   AgentDetail,
   GlobalAgentSettings,
+  PanelContact,
   PanelSession,
   PanelStatus,
   ScheduleList,
@@ -171,7 +172,9 @@ export interface PanelDeps {
     cancel(sourceAgentId: string, id: string): Promise<boolean>;
   };
   /** People who wrote to a global listening agent. */
-  contacts?: Pick<ContactStore, "list" | "setBlocked">;
+  contacts?: Pick<ContactStore, "setBlocked"> & {
+    list(agentId: string): PanelContact[];
+  };
   memories?: ReturnType<
     typeof import("../memory/host-memories.js").createHostMemories
   >;
@@ -1147,7 +1150,7 @@ export function createPanel(
     });
   app.get("/api/agents/:id/contacts", (c) =>
     c.json({
-      contacts: deps.contacts!.list(c.req.param("id")) satisfies Contact[],
+      contacts: deps.contacts!.list(c.req.param("id")),
     }),
   );
   app.post("/api/agents/:id/contacts/:contactId/block", async (c) => {

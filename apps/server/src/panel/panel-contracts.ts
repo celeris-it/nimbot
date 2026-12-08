@@ -1,3 +1,4 @@
+import type { Contact } from "../contacts/contact-store.js";
 import type { PanelDeps } from "./panel.js";
 import type {
   Schedule,
@@ -136,6 +137,11 @@ export interface WhatsAppPanelDetail {
   /** Meta delivers only to a public HTTPS URL; loopback HTTP cannot work. */
   publicHttps: boolean;
 }
+/** A contact with its token usage; days and months start in UTC. */
+export type PanelContact = Contact & {
+  tokens: { today: number; month: number };
+};
+
 /** Settings that only a global listening agent has; a null budget is unlimited. */
 export interface GlobalAgentSettings {
   referenceText: string;

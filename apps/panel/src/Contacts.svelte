@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { formattingLocale, messages } from "./i18n/language.js";
+  import { formattingLocale, messages, numberFormat } from "./i18n/language.js";
   import { ActionButton, StatusBadge } from "./components/index.js";
-  import type { Contact } from "../../server/src/contacts/contact-store.js";
+  import type { PanelContact as Contact } from "../../server/src/panel/panel-contracts.js";
   let {
     agent,
     contacts,
@@ -29,7 +29,7 @@
 </div>
 <p>
   {$messages(
-    "People who wrote to this agent. Each contact has a separate conversation. A blocked contact gets no answer.",
+    "People who wrote to this agent. Each contact has a separate conversation. A blocked contact gets no answer. Token days and months start in UTC.",
   )}
 </p>
 <section class="card" aria-label={$messages("Contacts")}>
@@ -44,6 +44,8 @@
           <th scope="col">{$messages("Name")}</th>
           <th scope="col">{$messages("Channel")}</th>
           <th scope="col">{$messages("Last message")}</th>
+          <th scope="col">{$messages("Tokens today")}</th>
+          <th scope="col">{$messages("Tokens this month")}</th>
           <th scope="col">{$messages("Status")}</th>
           <th scope="col"
             ><span class="sr-only">{$messages("Actions")}</span></th
@@ -56,6 +58,8 @@
             <td>{contact.displayName || contact.platformUserId}</td>
             <td>{channels[contact.channel]}</td>
             <td>{date(contact.lastSeenAt)}</td>
+            <td>{$numberFormat.format(contact.tokens.today)}</td>
+            <td>{$numberFormat.format(contact.tokens.month)}</td>
             <td>
               <StatusBadge
                 tone={contact.blockedAt ? "danger" : "good"}

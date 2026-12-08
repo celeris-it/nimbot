@@ -77,7 +77,7 @@
   import Delegations from "./Delegations.svelte";
   import McpAgentAccess from "./McpAgentAccess.svelte";
   import Contacts from "./Contacts.svelte";
-  import type { Contact } from "../../server/src/contacts/contact-store.js";
+  import type { PanelContact as Contact } from "../../server/src/panel/panel-contracts.js";
   import { mcpActivationMessage } from "./mcp-activation-message.js";
   import McpCatalog from "./McpCatalog.svelte";
   import type { McpDefinitionSettings } from "../../server/src/mcp/mcp-catalog.js";

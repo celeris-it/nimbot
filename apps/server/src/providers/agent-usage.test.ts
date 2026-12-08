@@ -366,6 +366,12 @@ it("counts contact task tokens per contact and for all contacts since a time", a
     expect(usage.contactTokens("shop", "contact-a", 0)).toBe(60);
     expect(usage.contactTokens("shop", null, 0)).toBe(90);
     expect(usage.contactTokens("shop", null, Date.now() + 1000)).toBe(0);
+    expect(usage.tokensByContact("shop", 0)).toEqual(
+      new Map([
+        ["contact-a", 60],
+        ["contact-b", 30],
+      ]),
+    );
   } finally {
     usage.close();
     tasks.close();

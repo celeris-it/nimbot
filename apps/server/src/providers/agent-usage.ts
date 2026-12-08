@@ -89,6 +89,20 @@ export function openAgentUsage(path: string, now = Date.now) {
           .get(agentId, contactId, contactId, from)!.tokens,
       );
     },
+    /** Tokens per contact since `from`; contacts without usage are absent. */
+    tokensByContact(agentId: string, from: number) {
+      return new Map(
+        db
+          .prepare(
+            `SELECT t.contact_id AS id, SUM(u.total_tokens) AS tokens
+          FROM tasks t JOIN task_usage u ON u.task_id = t.id
+          WHERE t.agent_id = ? AND t.contact_id IS NOT NULL AND t.created_at >= ?
+          GROUP BY t.contact_id`,
+          )
+          .all(agentId, from)
+          .map((row) => [String(row.id), Number(row.tokens ?? 0)]),
+      );
+    },
     setModel(id: string, model: ModelSelection | null) {
       db.prepare(
         `INSERT INTO agent_models (agent_id, model, revision) VALUES (?, ?, 1)

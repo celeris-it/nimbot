@@ -1077,6 +1077,7 @@ describe("contacts", () => {
       firstSeenAt: 1,
       lastSeenAt: 2,
       blockedAt: null,
+      tokens: { today: 10, month: 30 },
     };
     const setBlocked = vi.fn(
       (agentId: string, contactId: string) =>
