@@ -753,3 +753,45 @@ it("validates and persists execution mode before invoking the engine", async () 
   expect((await settled(f.store, id)).status).toBe("completed");
   expect(run.mock.calls[0]?.[0]).toBe("inspect");
 });
+
+it("runs one turn per conversation lane and contacts in parallel up to the cap", async () => {
+  const releases: (() => void)[] = [];
+  const stopped: (string | undefined)[] = [];
+  const f = await setup({
+    run: () =>
+      new Promise<string>((resolve) =>
+        releases.push(() => resolve("end_turn")),
+      ),
+    async stop(id) {
+      stopped.push(id);
+    },
+  });
+  const serverTaskId = (n: number) => `a0000000-0000-4000-8000-00000000000${n}`;
+  const submit = (n: number, contactKey?: string) =>
+    f.runner.submit(
+      "hi",
+      { ...identity, serverTaskId: serverTaskId(n) },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "build",
+      contactKey,
+    );
+  const owner = await submit(1);
+  expect(owner).toBeDefined();
+  expect(await submit(2)).toBeUndefined();
+  const a = await submit(3, "contact-a");
+  expect(a).toBeDefined();
+  expect(await submit(4, "contact-a")).toBeUndefined();
+  expect(await submit(5, "contact-b")).toBeDefined();
+  expect(await submit(6, "contact-c")).toBeDefined();
+  expect(await submit(7, "contact-d")).toBeUndefined();
+  await vi.waitFor(() => expect(releases).toHaveLength(4));
+  expect(f.runner.cancel(a!)).toBe(true);
+  expect((await settled(f.store, a!)).status).toBe("cancelled");
+  expect(stopped).toContain(a);
+  expect(await submit(8, "contact-d")).toBeDefined();
+  for (const release of releases) release();
+  expect((await settled(f.store, owner!)).status).toBe("completed");
+});

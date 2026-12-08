@@ -42,5 +42,6 @@ export interface Engine {
     requestApproval?: (title: string) => Promise<boolean>,
     context?: EngineTaskContext,
   ): Promise<string>;
-  stop(): Promise<void>;
+  /** Stops one turn by its Host task ID, or every turn when omitted. */
+  stop(hostTaskId?: string): Promise<void>;
 }

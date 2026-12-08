@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { spawnOpenCode, type PermissionOption } from "./acp-client.js";
@@ -89,29 +90,50 @@ export function createOpenCodeEngine(
   /** One saved conversation per global listening contact, never the owner session. */
   contactSessions?: (contactKey: string) => SessionStore,
 ): Engine {
-  let active: ReturnType<typeof spawnOpenCode> | undefined;
-  let stopped = false;
-  let activeBridge: ToolBridge | undefined;
-  let turnAbort: AbortController | undefined;
-  let turnDone: Promise<void> | undefined;
-  async function shutdown(engine: ReturnType<typeof spawnOpenCode>) {
+  /** Each turn runs its own OpenCode process, so turns for different conversations can overlap. */
+  interface Turn {
+    abort: AbortController;
+    done: Promise<void>;
+    stopped: boolean;
+    engine?: ReturnType<typeof spawnOpenCode>;
+    bridge?: ToolBridge;
+  }
+  const turns = new Map<string, Turn>();
+  async function shutdown(
+    turn: Turn,
+    engine: ReturnType<typeof spawnOpenCode>,
+  ) {
     engine.client.close();
     try {
       if (engine.process.pid) await stopEngine(engine.process);
     } finally {
-      if (active === engine) active = undefined;
+      if (turn.engine === engine) turn.engine = undefined;
     }
+  }
+  async function stopTurn(turn: Turn) {
+    turn.stopped = true;
+    turn.abort.abort();
+    await turn.bridge?.close();
+    if (turn.engine) {
+      turn.engine.client.close();
+      if (turn.engine.process.pid) await stopEngine(turn.engine.process);
+    }
+    await turn.done;
   }
   return {
     async run(prompt, onText, onProgress, requestApproval, context) {
-      if (turnAbort) throw new Error("Engine is busy");
-      stopped = false;
+      const key = context?.hostTaskId ?? randomUUID();
+      if (turns.has(key)) throw new Error("Engine is busy");
       const controller = new AbortController();
-      turnAbort = controller;
       let finishTurn = () => {};
-      turnDone = new Promise<void>((resolve) => {
-        finishTurn = resolve;
-      });
+      const turn: Turn = {
+        abort: controller,
+        stopped: false,
+        done: new Promise<void>((resolve) => {
+          finishTurn = resolve;
+        }),
+      };
+      turns.set(key, turn);
       try {
         if (
           context?.sessionMode !== undefined &&
@@ -128,11 +150,11 @@ export function createOpenCodeEngine(
               ? contactSessions!(context.contactKey)
               : sessions;
         if (context?.tools)
-          activeBridge = await createToolBridge(context, tools, {
+          turn.bridge = await createToolBridge(context, tools, {
             signal: controller.signal,
           });
         if (controller.signal.aborted) throw new Error("Task stopped");
-        const mcpServers = activeBridge ? [activeBridge.server] : [];
+        const mcpServers = turn.bridge ? [turn.bridge.server] : [];
         // Loading a session replays its history as updates; those are not new output.
         let replaying = false;
         /** Starts the engine and opens its session; nothing has been sent to the model yet. */
@@ -164,7 +186,7 @@ export function createOpenCodeEngine(
               return chooseOption(options, allow);
             },
           });
-          active = engine;
+          turn.engine = engine;
           try {
             await engine.client.initialize();
             let session = await sessionStore?.read();
@@ -197,7 +219,7 @@ export function createOpenCodeEngine(
               );
             return { engine, session };
           } catch (error) {
-            await shutdown(engine);
+            await shutdown(turn, engine);
             throw error;
           }
         }
@@ -210,9 +232,9 @@ export function createOpenCodeEngine(
             break;
           } catch (error) {
             const wait = startRetryDelaysMs[failures];
-            if (wait === undefined || stopped) throw error;
+            if (wait === undefined || turn.stopped) throw error;
             await delay(wait, undefined, { signal: controller.signal });
-            if (stopped) throw error;
+            if (turn.stopped) throw error;
           }
         }
         const baseline =
@@ -241,8 +263,8 @@ export function createOpenCodeEngine(
           // End tool access as soon as the prompt ends, before engine exit grace.
           controller.abort();
           try {
-            await activeBridge?.close();
-            await shutdown(ready.engine);
+            await turn.bridge?.close();
+            await shutdown(turn, ready.engine);
           } finally {
             if (baseline && promptStarted && telemetry)
               await context
@@ -255,24 +277,20 @@ export function createOpenCodeEngine(
       } finally {
         controller.abort();
         try {
-          await activeBridge?.close();
+          await turn.bridge?.close();
         } finally {
-          activeBridge = undefined;
-          turnAbort = undefined;
-          turnDone = undefined;
+          turn.bridge = undefined;
+          if (turns.get(key) === turn) turns.delete(key);
           finishTurn();
         }
       }
     },
-    async stop() {
-      stopped = true;
-      turnAbort?.abort();
-      await activeBridge?.close();
-      if (active) {
-        active.client.close();
-        if (active.process.pid) await stopEngine(active.process);
-      }
-      await turnDone;
+    async stop(hostTaskId) {
+      const selected =
+        hostTaskId === undefined
+          ? [...turns.values()]
+          : [turns.get(hostTaskId)].filter((turn) => !!turn);
+      await Promise.all(selected.map(stopTurn));
     },
   };
 }

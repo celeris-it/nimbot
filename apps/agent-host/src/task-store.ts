@@ -1,6 +1,6 @@
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
-import { eq, gt, and, asc, inArray } from "drizzle-orm";
+import { eq, gt, and, asc, inArray, isNull } from "drizzle-orm";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import type { TaskIdentity } from "./task-identity.js";
 import type {
@@ -296,11 +296,17 @@ export async function openTaskStore(url: string) {
       const active = await db
         .select({ id: tasks.id, status: tasks.status })
         .from(tasks)
-        .where(inArray(tasks.status, ["accepted", "running"]))
+        .where(
+          and(
+            inArray(tasks.status, ["accepted", "running"]),
+            isNull(tasks.contactKey),
+          ),
+        )
         .limit(2);
+      // Contact turns run in parallel in their own lanes; the owner's lane has one turn.
       if (active.length > 1)
         throw new Error(
-          "Multiple active tasks violate the single-turn invariant",
+          "Multiple active owner tasks violate the single-turn invariant",
         );
       return active[0] ?? null;
     },

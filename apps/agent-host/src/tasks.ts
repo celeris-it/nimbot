@@ -13,6 +13,8 @@ import { createToolRequests, type ToolOutcome } from "./tool-requests.js";
 import { modelSelection, type ModelSelection } from "./engine-usage.js";
 
 const MAX_PROGRESS_EVENTS = 100;
+/** Turns one Host runs at once: the owner's conversation plus global listening contacts. */
+export const MAX_CONCURRENT_TURNS = 4;
 
 export function createTaskRunner(
   store: TaskStore,
@@ -27,21 +29,34 @@ export function createTaskRunner(
     string,
     { taskId: string; settle: (allow: boolean, reason: string) => void }
   >();
-  let busy = false;
   let closing = false;
-  let inserting: Promise<void> = Promise.resolve();
-  let running: Promise<void> = Promise.resolve();
-  let currentId: string | undefined;
-  let cancelNow: (() => void) | undefined;
-  let toolRequests: ReturnType<typeof createToolRequests> | undefined;
-  function reserve() {
-    if (busy || closing) return undefined;
-    busy = true;
+  /**
+   * One turn per conversation lane: the owner's lane ("") and each contact's
+   * own lane. Turns in different lanes run in parallel up to the cap.
+   */
+  const lanes = new Set<string>();
+  const pending = new Set<Promise<unknown>>();
+  const turns = new Map<
+    string,
+    {
+      cancel: () => void;
+      requests?: ReturnType<typeof createToolRequests>;
+    }
+  >();
+  function track(work: Promise<unknown>) {
+    pending.add(work);
+    void work.finally(() => pending.delete(work)).catch(() => {});
+  }
+  function reserve(contactKey?: string) {
+    const lane = contactKey ?? "";
+    if (closing || lanes.has(lane) || lanes.size >= MAX_CONCURRENT_TURNS)
+      return undefined;
+    lanes.add(lane);
     let released = false;
     return () => {
       if (!released) {
         released = true;
-        busy = false;
+        lanes.delete(lane);
       }
     };
   }
@@ -82,11 +97,11 @@ export function createTaskRunner(
         identity === undefined ? undefined : { ...identity };
       const toolAccess =
         tools === undefined ? undefined : structuredClone(tools);
-      const release = reserve();
+      const release = reserve(contactKey);
       if (!release) return undefined;
       const id = randomUUID();
       try {
-        inserting = store.insert(
+        const inserting = store.insert(
           id,
           prompt,
           executionIdentity,
@@ -95,12 +110,12 @@ export function createTaskRunner(
           executionMode,
           contactKey,
         );
+        track(inserting);
         await inserting;
       } catch (error) {
         release();
         throw error;
       }
-      currentId = id;
       log.info("task.accepted", { taskId: id });
       let cancelRequested = false;
       let approvalCount = 0;
@@ -110,10 +125,9 @@ export function createTaskRunner(
             store,
             hostTaskId: id,
             access: toolAccess,
-            isActive: () => currentId === id && !cancelRequested && !closing,
+            isActive: () => turns.has(id) && !cancelRequested && !closing,
           })
         : undefined;
-      toolRequests = requests;
       const denyPending = (reason: string) => {
         for (const entry of [...approvals.values()])
           if (entry.taskId === id) entry.settle(false, reason);
@@ -161,15 +175,18 @@ export function createTaskRunner(
             .catch(() => settle(false, "could not be requested"));
         });
       const cancelled = new Promise<never>((_, reject) => {
-        cancelNow = () => {
-          cancelRequested = true;
-          denyPending("task cancelled");
-          void requests?.close();
-          reject(new Error("Task cancelled"));
-        };
+        turns.set(id, {
+          cancel: () => {
+            cancelRequested = true;
+            denyPending("task cancelled");
+            void requests?.close();
+            reject(new Error("Task cancelled"));
+          },
+          ...(requests ? { requests } : {}),
+        });
       });
       cancelled.catch(() => {});
-      running = (async () => {
+      const running = (async () => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         let output = "";
         let progressCount = 0;
@@ -256,22 +273,21 @@ export function createTaskRunner(
               : "failed";
           log.warn("task.finished", { taskId: id, status });
           if (model) {
-            await engine.stop().catch(() => {});
+            await engine.stop(id).catch(() => {});
             await recordUnavailableUsage();
           }
           await store.update(id, { status, output });
         } finally {
           if (timer) clearTimeout(timer);
-          currentId = undefined;
-          cancelNow = undefined;
-          toolRequests = undefined;
+          turns.delete(id);
           try {
-            await engine.stop();
+            await engine.stop(id);
           } finally {
             release();
           }
         }
       })();
+      track(running);
       // Storage failures remain failures; never crash the host through an unhandled rejection.
       void running.catch(() =>
         log.error("task.finalize_failed", { taskId: id }),
@@ -280,8 +296,9 @@ export function createTaskRunner(
     },
     /** Cancels only the named task, and only while it is the one running. */
     cancel(id: string): boolean {
-      if (!busy || currentId !== id || !cancelNow) return false;
-      cancelNow();
+      const turn = turns.get(id);
+      if (!turn) return false;
+      turn.cancel();
       return true;
     },
     /** Answers one pending approval; the approval must belong to that task. */
@@ -296,31 +313,33 @@ export function createTaskRunner(
       invocationId: string,
       outcome: ToolOutcome,
     ): Promise<boolean> {
-      return currentId === taskId
-        ? ((await toolRequests?.reply(invocationId, outcome)) ?? false)
-        : false;
+      return (
+        (await turns.get(taskId)?.requests?.reply(invocationId, outcome)) ??
+        false
+      );
     },
     async isToolPending(
       taskId: string,
       invocationId: string,
     ): Promise<boolean> {
-      return currentId === taskId
-        ? ((await toolRequests?.isPending(invocationId)) ?? false)
-        : false;
+      return (
+        (await turns.get(taskId)?.requests?.isPending(invocationId)) ?? false
+      );
     },
     getCurrent: store.getCurrent,
     get: store.get,
     getEvents: store.getEvents,
     getUsage: store.getUsage,
-    isBusy: () => busy,
+    isBusy: () => lanes.size > 0,
     async close() {
       closing = true;
       for (const entry of [...approvals.values()])
         entry.settle(false, "host stopping");
-      await inserting.catch(() => {});
-      await toolRequests?.close();
+      await Promise.all(
+        [...turns.values()].map((turn) => turn.requests?.close()),
+      );
       await engine.stop();
-      await running;
+      while (pending.size) await Promise.allSettled([...pending]);
     },
   };
 }
