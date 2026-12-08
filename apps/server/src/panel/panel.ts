@@ -180,6 +180,10 @@ export interface PanelDeps {
       agentId: string,
       contactId: string,
     ): ContactMessage[] | undefined;
+    deleteConversation(
+      agentId: string,
+      contactId: string,
+    ): Promise<"deleted" | "busy" | "unavailable" | "not_found">;
   };
   memories?: ReturnType<
     typeof import("../memory/host-memories.js").createHostMemories
@@ -1167,6 +1171,19 @@ export function createPanel(
     return messages
       ? c.json({ messages })
       : c.json(panelError("contact_not_found"), 404);
+  });
+  app.post("/api/agents/:id/contacts/:contactId/delete", async (c) => {
+    const result = await deps.contacts!.deleteConversation(
+      c.req.param("id"),
+      c.req.param("contactId"),
+    );
+    return result === "deleted"
+      ? c.json({ deleted: true })
+      : result === "not_found"
+        ? c.json(panelError("contact_not_found"), 404)
+        : result === "busy"
+          ? c.json(panelError("contact_busy"), 409)
+          : c.json(panelError("contact_delete_unavailable"), 503);
   });
   app.post("/api/agents/:id/contacts/:contactId/block", async (c) => {
     const form = await parseForm(

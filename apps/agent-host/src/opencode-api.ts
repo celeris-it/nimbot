@@ -44,6 +44,21 @@ export class OpenCodeStartupError extends Error {
   }
 }
 
+/** Deletes an OpenCode session and its messages; an unknown session is already gone. */
+export async function deleteOpenCodeSession(
+  request: OpenCodeRequest,
+  sessionId: string,
+) {
+  try {
+    await request(`/api/session/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (!(error instanceof OpenCodeApiError && error.status === 404))
+      throw error;
+  }
+}
+
 export type OpenCodeRequest = (
   path: string,
   options?: { method?: string; body?: object; timeout?: number },

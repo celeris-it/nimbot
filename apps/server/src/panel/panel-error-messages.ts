@@ -81,6 +81,10 @@ export const panelErrorMessages = {
   invalid_rule: "Invalid rule.",
   rule_not_found: "Rule not found.",
   contact_not_found: "This contact is no longer available.",
+  contact_busy:
+    "The agent is still answering this contact. Try again when it finishes.",
+  contact_delete_unavailable:
+    "The conversation could not be deleted. Start the agent and try again.",
   invalid_contact_setting: "Invalid contact setting.",
   contacts_unavailable: "Contacts are unavailable.",
   memory_unavailable: "Memory unavailable.",

@@ -179,6 +179,10 @@ describe("Agent Host API", () => {
         contactKey: "contact-1",
         sessionMode: null,
       });
+      expect(await store.deleteContact("contact-1")).toBe(true);
+      expect(await store.get(contact)).toBeUndefined();
+      expect(await store.getEvents(contact)).toEqual([]);
+      expect(await store.get(ordinary)).toBeDefined();
       for (const extra of [
         { contactKey: "contact-1" },
         { execution: identity, contactKey: "../owner" },
@@ -368,4 +372,37 @@ it("adds shared and agent instructions within a separate task request budget", a
     (await send({ prompt: prompt + "字", sharedRules: "Default" })).status,
   ).toBe(400);
   expect(submit).toHaveBeenCalledTimes(1);
+});
+
+describe("contact deletion", () => {
+  it("validates the key and reports busy or failed deletions", async () => {
+    const outcomes: (boolean | Error)[] = [true, false, new Error("private")];
+    const forget = vi.fn(async () => {
+      const next = outcomes.shift()!;
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    const app = createHostApi(
+      { token, workspace: "/missing" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      forget,
+    );
+    const remove = (key: string) =>
+      app.request(`/contacts/${key}/delete`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    expect((await remove("Bad_Key")).status).toBe(400);
+    expect(forget).not.toHaveBeenCalled();
+    expect((await remove("contact-1")).status).toBe(200);
+    expect(forget).toHaveBeenCalledWith("contact-1");
+    expect((await remove("contact-1")).status).toBe(409);
+    const failed = await remove("contact-1");
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).not.toContain("private");
+  });
 });

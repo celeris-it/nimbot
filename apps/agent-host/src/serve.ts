@@ -2,7 +2,7 @@ import { prepareStateSchema } from "../../../scripts/state-schema.mjs";
 import { createAttachments } from "./attachments.js";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { openTaskStore } from "./task-store.js";
 import { createTaskRunner } from "./tasks.js";
 import { createOpenCodeEngine, createSessionFile } from "./opencode-engine.js";
@@ -12,6 +12,7 @@ import { log } from "./logger.js";
 import { readTaskTimeoutMs } from "./task-timeout.js";
 import {
   createOpenCodeReadApi,
+  deleteOpenCodeSession,
   openCodeCredentialRevision,
 } from "./opencode-api.js";
 import { createOpenCodeModels } from "./opencode-models.js";
@@ -38,6 +39,17 @@ try {
   const memory = openMemoryStore(memoryPath);
   const attachments = createAttachments(config.workspace, stateDir);
   const openCode = createOpenCodeReadApi(config.workspace);
+  const contactSessionPath = (contactKey: string) =>
+    resolve(stateDir, "contact-sessions", `${contactKey}.json`);
+  /** Deletes a contact's tasks, then its OpenCode session; false while it has an active task. */
+  async function forgetContact(contactKey: string) {
+    if (!(await store.deleteContact(contactKey))) return false;
+    const path = contactSessionPath(contactKey);
+    const sessionId = await createSessionFile(path).read();
+    if (sessionId) await deleteOpenCodeSession(openCode.request, sessionId);
+    await rm(path, { force: true });
+    return true;
+  }
   const usage = createOpenCodeUsage(openCode.request);
   for (const { id, baseline } of await store.unfinishedUsage())
     await store.recordUsage(id, await usage.finish(baseline, true));
@@ -62,10 +74,7 @@ try {
         attachments.tool,
       ],
       { usage, hasCost: models.hasCost },
-      (contactKey) =>
-        createSessionFile(
-          resolve(stateDir, "contact-sessions", `${contactKey}.json`),
-        ),
+      (contactKey) => createSessionFile(contactSessionPath(contactKey)),
     ),
     readTaskTimeoutMs(process.env),
     undefined,
@@ -80,6 +89,7 @@ try {
     memory,
     attachments,
     models,
+    forgetContact,
   );
   const server = serve({ fetch: app.fetch, ...listener });
   server.once("listening", () => {

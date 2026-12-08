@@ -452,9 +452,17 @@ export const spanish = {
   "Latest 100 messages, oldest first.":
     "Últimos 100 mensajes, del más antiguo al más reciente.",
   "Answering…": "Respondiendo…",
+  "Delete conversation": "Eliminar conversación",
+  "Conversation deleted.": "Conversación eliminada.",
+  "Delete the conversation with {0}? The agent forgets it and the messages cannot be recovered.":
+    "¿Eliminar la conversación con {0}? El agente la olvida y los mensajes no se pueden recuperar.",
   "No answer.": "Sin respuesta.",
   "Tokens this month": "Tokens este mes",
   Unblock: "Desbloquear",
+  "The agent is still answering this contact. Try again when it finishes.":
+    "El agente todavía le está respondiendo a este contacto. Vuelve a intentarlo cuando termine.",
+  "The conversation could not be deleted. Start the agent and try again.":
+    "No se pudo eliminar la conversación. Inicia el agente y vuelve a intentarlo.",
   "This contact is no longer available.":
     "Este contacto ya no está disponible.",
   "Invalid contact setting.": "Configuración de contacto no válida.",

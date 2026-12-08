@@ -161,3 +161,23 @@ it("lists a contact's messages with the agent's answers, oldest first", async ()
     f.tasks.contactConversation("shop", admission.contact.id, 1),
   ).toHaveLength(1);
 });
+
+it("deletes a finished conversation but keeps the contact and its block", async () => {
+  const f = await fixture();
+  const admission = f.admit();
+  const other = f.admit("43");
+  if (admission.status !== "accepted" || other.status !== "accepted")
+    throw new Error("not admitted");
+  const id = admission.contact.id;
+  f.send(id, 1);
+  f.send(other.contact.id, 2);
+  expect(f.contacts.isAnswering("shop", id)).toBe(true);
+  expect(f.contacts.deleteConversation("shop", id)).toBe(false);
+  const task = f.tasks.claimNext("shop")!;
+  f.tasks.finish(task.id, "completed", { ok: true, output: "Hi" }, true);
+  f.contacts.setBlocked("shop", id, true);
+  expect(f.contacts.deleteConversation("shop", id)).toBe(true);
+  expect(f.tasks.contactConversation("shop", id)).toEqual([]);
+  expect(f.tasks.contactConversation("shop", other.contact.id)).toHaveLength(1);
+  expect(f.contacts.get("shop", id)?.blockedAt).not.toBeNull();
+});

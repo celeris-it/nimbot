@@ -148,6 +148,8 @@ export function createHostApi(
   memory?: Pick<MemoryStore, "list" | "delete">,
   attachments?: ReturnType<typeof createAttachments>,
   models?: EngineModels,
+  /** Deletes a global listening contact's conversation; false while it is answering. */
+  forgetContact?: (contactKey: string) => Promise<boolean>,
 ) {
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -424,6 +426,19 @@ export function createHostApi(
     validated("query", pageQuery, "Invalid page"),
     (c) => c.json(memory!.list(c.req.valid("query").page)),
   );
+  app.post("/contacts/:key/delete", async (c) => {
+    const key = c.req.param("key");
+    if (!forgetContact)
+      return c.json({ error: "Contact deletion unavailable" }, 503);
+    if (!isContactKey(key)) return c.json({ error: "Invalid contact" }, 400);
+    try {
+      return (await forgetContact(key))
+        ? c.json({ deleted: true })
+        : c.json({ error: "Contact is being answered" }, 409);
+    } catch {
+      return c.json({ error: "Contact deletion failed" }, 503);
+    }
+  });
   app.post("/memories/:id/delete", (c) => {
     if (!memory) return c.json({ error: "Memory unavailable" }, 503);
     return memory.delete(c.req.param("id"))

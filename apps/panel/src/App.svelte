@@ -1346,6 +1346,17 @@
       },
     );
   }
+  async function deleteContactConversation(contact: Contact) {
+    if (!agent) return;
+    await mutate(
+      `/api/agents/${encodeURIComponent(agent.id)}/contacts/${encodeURIComponent(contact.id)}/delete`,
+      {},
+      () => {
+        noticeMessage = () => $messages("Conversation deleted.");
+        void load();
+      },
+    );
+  }
   async function deleteMemory(id: string) {
     if (!agent) return;
     await mutate(
@@ -2006,6 +2017,7 @@
               {contacts}
               {busy}
               block={blockContact}
+              deleteConversation={deleteContactConversation}
               loadConversation={async (contact) =>
                 (
                   await request<{ messages: ContactMessage[] }>(

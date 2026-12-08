@@ -29,6 +29,7 @@ import {
   openAgentUsage,
 } from "./providers/agent-usage.js";
 import { createHostMemories } from "./memory/host-memories.js";
+import { createHostContacts } from "./contacts/host-contacts.js";
 import { openApprovalStore } from "./approvals/approval-store.js";
 import { openAgentGrants } from "./peers/agent-grants.js";
 import { openAgentNotes } from "./peers/agent-notes.js";
@@ -883,6 +884,19 @@ async function openRuntime(
             contactStore.get(agentId, contactId)
               ? taskStore.contactConversation(agentId, contactId)
               : undefined,
+          // The Host goes first: a failure there leaves the Server's copy to retry.
+          async deleteConversation(agentId, contactId) {
+            if (!contactStore.get(agentId, contactId)) return "not_found";
+            if (contactStore.isAnswering(agentId, contactId)) return "busy";
+            if (!hosts) return "unavailable";
+            const forgotten = await createHostContacts((id) =>
+              hosts!.read(id),
+            ).forget(agentId, contactId);
+            if (forgotten !== "deleted") return forgotten;
+            return contactStore.deleteConversation(agentId, contactId)
+              ? "deleted"
+              : "busy";
+          },
         },
         skills,
         loadAvatar: avatars.get,

@@ -314,6 +314,34 @@ export async function openTaskStore(url: string) {
         .where(and(eq(events.taskId, id), gt(events.sequence, after)))
         .orderBy(asc(events.sequence));
     },
+    /** Deletes a contact's finished tasks; false while one is still active. */
+    async deleteContact(contactKey: string): Promise<boolean> {
+      const scope = "SELECT id FROM tasks WHERE contact_key = ?";
+      const transaction = await client.transaction("write");
+      try {
+        const active = await transaction.execute({
+          sql: "SELECT 1 FROM tasks WHERE contact_key = ? AND status IN ('accepted', 'running') LIMIT 1",
+          args: [contactKey],
+        });
+        if (active.rows.length) {
+          await transaction.rollback();
+          return false;
+        }
+        for (const table of ["tool_requests", "task_usage", "task_events"])
+          await transaction.execute({
+            sql: `DELETE FROM ${table} WHERE task_id IN (${scope})`,
+            args: [contactKey],
+          });
+        await transaction.execute({
+          sql: "DELETE FROM tasks WHERE contact_key = ?",
+          args: [contactKey],
+        });
+        await transaction.commit();
+        return true;
+      } finally {
+        transaction.close();
+      }
+    },
     close() {
       client.close();
     },

@@ -11,17 +11,33 @@
     busy,
     block,
     loadConversation,
+    deleteConversation,
   }: {
     agent: { id: string; name: string };
     contacts: Contact[] | undefined;
     busy: boolean;
     block: (contact: Contact, blocked: boolean) => Promise<void>;
     loadConversation: (contact: Contact) => Promise<ContactMessage[]>;
+    deleteConversation: (contact: Contact) => Promise<void>;
   } = $props();
   let open = $state<{
     contact: Contact;
     messages: ContactMessage[] | undefined;
   }>();
+  async function remove(contact: Contact) {
+    if (
+      busy ||
+      !window.confirm(
+        $messages(
+          "Delete the conversation with {0}? The agent forgets it and the messages cannot be recovered.",
+          contact.displayName || contact.platformUserId,
+        ),
+      )
+    )
+      return;
+    await deleteConversation(contact);
+    await show(contact);
+  }
   async function show(contact: Contact) {
     open = { contact, messages: undefined };
     try {
@@ -111,6 +127,13 @@
       {$messages("Conversation with")}
       {open.contact.displayName || open.contact.platformUserId}
     </h2>
+    <ActionButton
+      class="self-start"
+      variant="danger"
+      disabled={busy || !open.messages?.length}
+      onclick={() => open && remove(open.contact)}
+      >{$messages("Delete conversation")}</ActionButton
+    >
     {#if !open.messages}
       <p role="status">{$messages("Loading…")}</p>
     {:else if open.messages.length === 0}

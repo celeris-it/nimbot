@@ -1103,9 +1103,27 @@ describe("contacts", () => {
                 },
               ]
             : undefined,
+        deleteConversation: async (agentId, contactId) =>
+          contactId === contact.id
+            ? "deleted"
+            : contactId === "busy"
+              ? "busy"
+              : contactId === "down"
+                ? "unavailable"
+                : "not_found",
       },
     });
     const { cookie } = await login();
+    for (const [id, status] of [
+      ["contact-1", 200],
+      ["busy", 409],
+      ["down", 503],
+      ["other", 404],
+    ] as const)
+      expect(
+        (await post(`/api/agents/shop/contacts/${id}/delete`, "", cookie))
+          .status,
+      ).toBe(status);
     const list = await app.request("/api/agents/shop/contacts", {
       headers: { Cookie: cookie },
     });

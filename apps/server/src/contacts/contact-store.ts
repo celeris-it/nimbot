@@ -80,6 +80,16 @@ export function openContactStore(
       .get(contactId, agentId);
     return row ? contactRow(row) : undefined;
   }
+  /** Unfinished work would recreate the conversation after it is deleted. */
+  function isAnswering(agentId: string, contactId: string): boolean {
+    return !!db
+      .prepare(
+        `SELECT 1 FROM tasks WHERE agent_id = ? AND contact_id = ? AND status IN ('queued', 'running')
+        UNION ALL SELECT 1 FROM whatsapp_incoming_messages
+        WHERE agent_id = ? AND contact_id = ? AND handled_at IS NULL LIMIT 1`,
+      )
+      .get(agentId, contactId, agentId, contactId);
+  }
   function sentSince(contactId: string, since: number) {
     return Number(
       db
@@ -155,6 +165,43 @@ export function openContactStore(
           )
           .run(blocked ? now() : null, contactId, agentId).changes === 1
       );
+    },
+    isAnswering,
+    /**
+     * Deletes the Server's copy of a contact's messages, answers, tool calls and
+     * usage. The contact itself stays, so a block still applies.
+     */
+    deleteConversation(agentId: string, contactId: string): boolean {
+      const scope =
+        "SELECT id FROM tasks WHERE agent_id = ? AND contact_id = ?";
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (isAnswering(agentId, contactId)) {
+          db.exec("ROLLBACK");
+          return false;
+        }
+        for (const table of [
+          "task_usage",
+          "tool_invocations",
+          "mcp_attempts",
+          "approval_requests",
+        ])
+          db.prepare(`DELETE FROM ${table} WHERE task_id IN (${scope})`).run(
+            agentId,
+            contactId,
+          );
+        db.prepare(
+          "DELETE FROM tasks WHERE agent_id = ? AND contact_id = ?",
+        ).run(agentId, contactId);
+        db.prepare(
+          "DELETE FROM whatsapp_incoming_messages WHERE agent_id = ? AND contact_id = ?",
+        ).run(agentId, contactId);
+        db.exec("COMMIT");
+        return true;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     close() {
       db.close();
