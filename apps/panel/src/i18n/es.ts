@@ -431,6 +431,25 @@ export const spanish = {
   Name: "Nombre",
   "Instructions (optional)": "Instrucciones (opcional)",
   "Allow replies to all users": "Permitir respuestas a todos los usuarios",
+  Actions: "Acciones",
+  Active: "Activo",
+  Block: "Bloquear",
+  Blocked: "Bloqueado",
+  Channel: "Canal",
+  "Contact blocked.": "Contacto bloqueado.",
+  "Contact unblocked.": "Contacto desbloqueado.",
+  "Contacts are unavailable.": "Los contactos no están disponibles.",
+  "Contacts of": "Contactos de",
+  Contacts: "Contactos",
+  "Last message": "Último mensaje",
+  "Nobody has written to this agent yet.":
+    "Todavía nadie le escribió a este agente.",
+  "People who wrote to this agent. Each contact has a separate conversation. A blocked contact gets no answer.":
+    "Personas que le escribieron a este agente. Cada contacto tiene una conversación separada. Un contacto bloqueado no recibe respuesta.",
+  Unblock: "Desbloquear",
+  "This contact is no longer available.":
+    "Este contacto ya no está disponible.",
+  "Invalid contact setting.": "Configuración de contacto no válida.",
   "This agent replies to all users. Each tool you enable runs for any user without approval, and its results are visible to that user.":
     "Este agente responde a todos los usuarios. Cada herramienta que habilites se ejecuta para cualquier usuario sin aprobación, y sus resultados son visibles para ese usuario.",
   "Enable {0} (read)": "Habilitar {0} (lectura)",

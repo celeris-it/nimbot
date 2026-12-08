@@ -93,6 +93,10 @@ export const registerAgentForm = z
     ({ ownerId, token }) => (ownerId === undefined) === (token === undefined),
   );
 
+export const contactBlockForm = z.object({
+  blocked: z.enum(["true", "false"]).transform((value) => value === "true"),
+});
+
 /** The agent being confirmed is the one in the path. */
 export const confirmForm = (id: string) => z.object({ confirm: z.literal(id) });
 

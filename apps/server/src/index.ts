@@ -750,6 +750,7 @@ async function openRuntime(
         gitCredentials,
         deploymentMode: serverMode.mode,
         rules: registry.rules,
+        contacts: contactStore,
         skills,
         loadAvatar: avatars.get,
         async refreshAvatar(id) {

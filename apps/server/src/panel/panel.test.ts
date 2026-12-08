@@ -1028,3 +1028,73 @@ it("authenticates rule edits, isolates scopes, and validates each list", async (
     registry.close();
   }
 });
+
+describe("contacts", () => {
+  it("lists a global listening agent's contacts and blocks or unblocks them", async () => {
+    const contact = {
+      id: "contact-1",
+      agentId: "shop",
+      channel: "telegram" as const,
+      platformUserId: "7",
+      displayName: "Ana",
+      firstSeenAt: 1,
+      lastSeenAt: 2,
+      blockedAt: null,
+    };
+    const setBlocked = vi.fn(
+      (agentId: string, contactId: string) =>
+        agentId === "shop" && contactId === contact.id,
+    );
+    const { app, post, login } = setup({
+      getAgentSetup: (id) =>
+        id === "shop"
+          ? { name: id, botUsername: null, provisioning: "ready" }
+          : undefined,
+      contacts: {
+        list: (agentId) => (agentId === "shop" ? [contact] : []),
+        setBlocked,
+      },
+    });
+    const { cookie } = await login();
+    const list = await app.request("/api/agents/shop/contacts", {
+      headers: { Cookie: cookie },
+    });
+    expect(await list.json()).toEqual({ contacts: [contact] });
+    expect(
+      (
+        await app.request("/api/agents/missing/contacts", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(404);
+    const blocked = await post(
+      "/api/agents/shop/contacts/contact-1/block",
+      "blocked=true",
+      cookie,
+    );
+    expect(await blocked.json()).toEqual({ blocked: true });
+    expect(setBlocked).toHaveBeenLastCalledWith("shop", "contact-1", true);
+    expect(
+      (
+        await post(
+          "/api/agents/shop/contacts/contact-1/block",
+          "blocked=maybe",
+          cookie,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await post(
+          "/api/agents/shop/contacts/other/block",
+          "blocked=false",
+          cookie,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (await post("/api/agents/shop/contacts/contact-1/block", "blocked=true"))
+        .status,
+    ).toBe(401);
+  });
+});

@@ -76,6 +76,8 @@
   import Executions from "./Executions.svelte";
   import Delegations from "./Delegations.svelte";
   import McpAgentAccess from "./McpAgentAccess.svelte";
+  import Contacts from "./Contacts.svelte";
+  import type { Contact } from "../../server/src/contacts/contact-store.js";
   import { mcpActivationMessage } from "./mcp-activation-message.js";
   import McpCatalog from "./McpCatalog.svelte";
   import type { McpDefinitionSettings } from "../../server/src/mcp/mcp-catalog.js";
@@ -119,6 +121,7 @@
     scheduleTimeZoneErrorMessage?.() ?? "",
   );
   let memories = $state<{ memories: MemoryEntry[]; hasMore: boolean }>();
+  let contacts = $state<Contact[]>();
   let memoryPage = $state(1);
   let delegations = $state<DelegationHistory>();
   let executionQuery = $state(new URLSearchParams(location.search));
@@ -254,6 +257,12 @@
           label: $messages("Skills"),
           icon: "notebook",
           hidden: !session?.capabilities.skills,
+        },
+        {
+          view: "contacts",
+          label: $messages("Contacts"),
+          icon: "chat",
+          hidden: !agent?.settings?.globalListening,
         },
         { view: "memory", label: $messages("Memory"), icon: "notebook" },
         { view: "approvals", label: $messages("Approvals"), icon: "shield" },
@@ -682,6 +691,23 @@
               throw cause;
             approvalHistory = undefined;
             approvalRules = undefined;
+          }
+        }
+        if (route[2] === "contacts") {
+          try {
+            contacts = (
+              await request<{ contacts: Contact[] }>(
+                `/api/agents/${route[1]}/contacts`,
+                { signal: current.signal },
+              )
+            ).contacts;
+          } catch (cause) {
+            if (
+              current.signal.aborted ||
+              (cause instanceof ApiError && cause.status === 401)
+            )
+              throw cause;
+            contacts = undefined;
           }
         }
         if (route[2] === "memory") {
@@ -1299,6 +1325,20 @@
       {},
       () => {
         noticeMessage = () => $messages("Rule revoked.");
+        void load();
+      },
+    );
+  }
+  async function blockContact(contact: Contact, blocked: boolean) {
+    if (!agent) return;
+    await mutate(
+      `/api/agents/${encodeURIComponent(agent.id)}/contacts/${encodeURIComponent(contact.id)}/block`,
+      { blocked: String(blocked) },
+      () => {
+        noticeMessage = () =>
+          blocked
+            ? $messages("Contact blocked.")
+            : $messages("Contact unblocked.");
         void load();
       },
     );
@@ -1956,6 +1996,13 @@
               createRule={createApprovalRule}
               revokeRule={revokeApprovalRule}
               refresh={() => load()}
+            />{/key}
+        {:else if route[2] === "contacts"}
+          {#key agent.id}<Contacts
+              {agent}
+              {contacts}
+              {busy}
+              block={blockContact}
             />{/key}
         {:else if route[2] === "memory"}
           {#key agent.id}<Memory

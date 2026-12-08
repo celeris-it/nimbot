@@ -24,7 +24,7 @@ from the prompt. The agent has no tool that could read another session.
   Decision: Telegram, Discord, and WhatsApp. On WhatsApp, each contact's own 24-hour window applies.
 - [x] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
 - [x] Per-contact rate limit (messages per minute and per day).
-- [ ] Block and unblock contacts.
+- [x] Block and unblock contacts.
 - [ ] The owner keeps their own chat as today. Decide whether the owner's chat with a global agent uses the normal tools or the same restricted mode.
   Decision: the same restricted mode. A global agent never has shell, workspace, memory, or application tools, in any chat.
 
@@ -59,6 +59,7 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 
 - [ ] Global listening toggle with a clear warning about what the setting does.
 - [ ] Contacts page: list contacts, view each conversation, block, and delete a contact's conversation and files.
+  Progress: list, block, and unblock done. Viewing and deleting a conversation pending.
 - [ ] Conversation retention setting (automatic deletion after N days).
 - [ ] Human handoff: notify the owner when a customer asks for a person, and let the owner reply from the panel.
   Decision: a Server-side `request_human` tool, the only application tool a global task receives. It reads no data.

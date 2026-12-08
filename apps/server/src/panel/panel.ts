@@ -1,3 +1,4 @@
+import type { Contact, ContactStore } from "../contacts/contact-store.js";
 import { createChatPanel } from "../chat/chat-panel.js";
 import type { createWebChat } from "../chat/web-chat.js";
 import { createSkillsPanel } from "../skills/skills-panel.js";
@@ -56,6 +57,7 @@ import {
   scheduleForm,
   providerKeyForm,
   registerAgentForm,
+  contactBlockForm,
   settingsForm,
   ruleForm,
   tokenForm,
@@ -158,6 +160,8 @@ export interface PanelDeps {
     >;
     cancel(sourceAgentId: string, id: string): Promise<boolean>;
   };
+  /** People who wrote to a global listening agent. */
+  contacts?: Pick<ContactStore, "list" | "setBlocked">;
   memories?: ReturnType<
     typeof import("../memory/host-memories.js").createHostMemories
   >;
@@ -1120,6 +1124,37 @@ export function createPanel(
       ? c.json({ revoked: true })
       : c.json(panelError("rule_not_found"), 404),
   );
+  for (const route of [
+    "/api/agents/:id/contacts",
+    "/api/agents/:id/contacts/*",
+  ])
+    app.use(route, async (c, next) => {
+      if (!getAgentSetup?.(c.req.param("id")!))
+        return c.json(panelError("agent_not_found"), 404);
+      if (!deps.contacts)
+        return c.json(panelError("contacts_unavailable"), 503);
+      await next();
+    });
+  app.get("/api/agents/:id/contacts", (c) =>
+    c.json({
+      contacts: deps.contacts!.list(c.req.param("id")) satisfies Contact[],
+    }),
+  );
+  app.post("/api/agents/:id/contacts/:contactId/block", async (c) => {
+    const form = await parseForm(
+      c,
+      contactBlockForm,
+      "invalid_contact_setting",
+    );
+    if (form.response) return form.response;
+    return deps.contacts!.setBlocked(
+      c.req.param("id"),
+      c.req.param("contactId"),
+      form.data.blocked,
+    )
+      ? c.json({ blocked: form.data.blocked })
+      : c.json(panelError("contact_not_found"), 404);
+  });
   app.use("/api/agents/:id/memories", async (c, next) => {
     if (!getAgentSetup?.(c.req.param("id")!))
       return c.json(panelError("agent_not_found"), 404);
