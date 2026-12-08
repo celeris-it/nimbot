@@ -50,7 +50,8 @@ Turning off shell is not enough. OpenCode's built-in file tools can read `/data`
 
 ### Concurrency and cost
 
-- [ ] Today each agent runs one turn at a time in FIFO order, which does not scale to many customers. Investigate running conversations in parallel (several ACP sessions in one OpenCode process, or several processes).
+- [x] Today each agent runs one turn at a time in FIFO order, which does not scale to many customers. Investigate running conversations in parallel (several ACP sessions in one OpenCode process, or several processes).
+  Finding: several ACP sessions in one OpenCode process is feasible. The ACP client already routes updates by session ID, and usage is measured per session. Four places enforce one turn per agent: the Server queue's claim (`NOT EXISTS ... status = 'running'` per agent), the Host runner's `busy` flag, the Host task store's single active task check, and the per-turn engine state (one bridge endpoint, capability, and current task). Contact tasks would need a per-contact claim and per-session engine state, with a cap on concurrent turns. Changing this invariant changes the original design and needs approval before work starts.
 - [x] Per-contact and per-agent daily token or cost budget. Stop answering, with a polite message, when the budget is exhausted.
   Decision: token budgets, because some providers report no cost. Days are UTC, like the usage overview. The owner's chat is not limited.
 - [x] Show per-contact usage in the panel.
