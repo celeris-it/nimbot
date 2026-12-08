@@ -8,14 +8,14 @@ export interface PeerGrant {
   createdAt: number;
 }
 /** The verified origin of the request, as the Server recorded it. */
-export type PeerOrigin = "telegram" | "discord" | "web";
+export type PeerOrigin = "telegram" | "discord" | "whatsapp" | "web";
 
 export const GRANT_LIMITS = { perAgent: 50, pageSize: 50 } as const;
 
 /**
  * Directed grants between agents. The default is no grant and no self-target.
  * A grant works only while both agents share the same configured Telegram owner;
- * a request that began in Discord also needs matching Discord owners. Ownership
+ * a request that began in Discord or WhatsApp also needs matching owners there. Ownership
  * is read from the registry on every check, so a changed owner or binding stops
  * the grant at once, and `prune` removes the ones that no longer qualify.
  */
@@ -25,6 +25,7 @@ export function openAgentGrants(
     exists(agentId: string): boolean;
     telegramOwner(agentId: string): number | undefined;
     discordOwner(agentId: string): string | undefined;
+    whatsappOwner?(agentId: string): string | undefined;
   },
   now: () => number = Date.now,
 ) {
@@ -55,6 +56,10 @@ export function openAgentGrants(
     if (origin === "discord") {
       const d = owners.discordOwner(source);
       return d !== undefined && d === owners.discordOwner(target);
+    }
+    if (origin === "whatsapp") {
+      const w = owners.whatsappOwner?.(source);
+      return w !== undefined && w === owners.whatsappOwner?.(target);
     }
     return true;
   }

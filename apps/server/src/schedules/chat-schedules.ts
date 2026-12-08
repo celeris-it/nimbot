@@ -14,7 +14,9 @@ const settings = z.strictObject({
   name: z.string().trim().min(1).max(SCHEDULE_LIMITS.maxNameLength),
   prompt: z.string().trim().min(1).max(SCHEDULE_LIMITS.maxPromptLength),
   timeZone: z.string(),
-  deliveryChannel: z.enum(["telegram", "discord", "web"]).optional(),
+  deliveryChannel: z
+    .enum(["telegram", "discord", "whatsapp", "web"])
+    .optional(),
   cadence: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("webhook") }),
     z.strictObject({
@@ -66,7 +68,9 @@ export function formatScheduleList(
         ? "Web"
         : schedule.deliveryChannel === "discord"
           ? "Discord"
-          : "Telegram";
+          : schedule.deliveryChannel === "whatsapp"
+            ? "WhatsApp"
+            : "Telegram";
     const next =
       schedule.cadence.kind === "webhook"
         ? "Runs on webhook request"

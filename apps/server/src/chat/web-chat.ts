@@ -54,7 +54,8 @@ export function createWebChat(
               attachment:
                 !!task &&
                 (("telegramDocument" in task && !!task.telegramDocument) ||
-                  ("discordAttachment" in task && !!task.discordAttachment)),
+                  ("discordAttachment" in task && !!task.discordAttachment) ||
+                  ("whatsappAttachment" in task && !!task.whatsappAttachment)),
               notices: store.chatNotices(id),
             },
           ];

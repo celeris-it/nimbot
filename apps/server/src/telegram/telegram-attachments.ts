@@ -72,10 +72,15 @@ export function createWorkspaceAttachments(
       declared: number | undefined,
       signal: AbortSignal,
       canTransfer: () => boolean,
+      headers?: Record<string, string>,
     ) {
       signal.throwIfAborted();
       if (!canTransfer()) throw new Error("Chat is unavailable");
-      const download = await request(url, { signal, redirect: "error" });
+      const download = await request(url, {
+        signal,
+        redirect: "error",
+        ...(headers ? { headers } : {}),
+      });
       try {
         if (!download.ok) throw new Error("Attachment download failed");
         const length = sizeHeader(download.headers.get("Content-Length"));

@@ -41,6 +41,9 @@ import type {
   DiscordConversation,
   DiscordDestination,
   DiscordQueuedTask,
+  WhatsAppConversation,
+  WhatsAppDestination,
+  WhatsAppQueuedTask,
   RoutedTask,
 } from "./tasks/task-queue.js";
 import { openDiscordInbox } from "./discord/discord-inbox.js";
@@ -68,6 +71,13 @@ import {
 } from "./schedules/scheduler.js";
 import { openBotSecrets } from "./telegram/bot-secret.js";
 import { openDiscordSecrets } from "./discord/discord-secret.js";
+import { openWhatsAppSecrets } from "./whatsapp/whatsapp-secret.js";
+import { openWhatsAppInbox } from "./whatsapp/whatsapp-inbox.js";
+import { createWhatsAppConfiguration } from "./whatsapp/whatsapp-configuration.js";
+import { createWhatsAppNotifications } from "./whatsapp/whatsapp-notifications.js";
+import { createWhatsAppAttachments } from "./whatsapp/whatsapp-attachments.js";
+import { createRegisteredWhatsApp } from "./whatsapp/registered-whatsapp.js";
+import { createWhatsAppWebhook } from "./whatsapp/whatsapp-webhook.js";
 import { openMcpCatalog } from "./mcp/mcp-catalog.js";
 import { openMcpCredentials } from "./mcp/mcp-credentials.js";
 import { createMcpDiscovery } from "./mcp/mcp-discovery.js";
@@ -114,9 +124,11 @@ async function openRuntime(
   let notificationStore;
   let operationalAlertStore;
   let discordInbox!: ReturnType<typeof openDiscordInbox>;
+  let whatsappInbox!: ReturnType<typeof openWhatsAppInbox>;
   let registry!: ReturnType<typeof openAgentRegistry>;
   let botSecrets;
   let discordSecrets;
+  let whatsappSecrets;
   let gitCredentials;
   let skills: Awaited<ReturnType<typeof openSkills>> | undefined;
   let mcpCatalog;
@@ -154,6 +166,10 @@ async function openRuntime(
       resolve(stateDir, "discord-secrets"),
     );
     discordInbox = openDiscordInbox(statePath);
+    whatsappSecrets = await openWhatsAppSecrets(
+      resolve(stateDir, "whatsapp-secrets"),
+    );
+    whatsappInbox = openWhatsAppInbox(statePath);
     notificationStore = openNotificationStore(statePath);
     operationalAlertStore = openOperationalAlertStore(statePath);
     taskStore = openTaskStore(statePath);
@@ -166,6 +182,7 @@ async function openRuntime(
       exists: (id) => !!registry.get(id),
       telegramOwner: (id) => registry.get(id)?.ownerId ?? undefined,
       discordOwner: (id) => registry.getDiscordConnection(id)?.ownerId,
+      whatsappOwner: (id) => registry.getWhatsAppConnection(id)?.ownerId,
     });
     agentNotes = openAgentNotes(statePath);
     // A task left running by the previous process cannot be proven finished.
@@ -186,6 +203,7 @@ async function openRuntime(
     taskStore?.close();
     usageStore?.close();
     discordInbox?.close();
+    whatsappInbox?.close();
     operationalAlertStore?.close();
     notificationStore?.close();
     registry?.close();
@@ -214,6 +232,7 @@ async function openRuntime(
     approvalStore.close();
     scheduleStore.close();
     discordInbox.close();
+    whatsappInbox.close();
     operationalAlertStore.close();
     notificationStore.close();
     taskStore.close();
@@ -265,6 +284,34 @@ async function openRuntime(
         !!registry.getHostCredentialRef(task.agentId)
       );
     }
+    const whatsapp = createWhatsAppConfiguration(registry, whatsappSecrets);
+    const whatsappDelivery = createWhatsAppNotifications(
+      whatsapp.resolve,
+      (id) => registry.getWhatsAppConnection(id)?.lastInboundAt,
+    );
+    function linkedWhatsApp(id: string): WhatsAppConversation | undefined {
+      const connection = registry.getWhatsAppConnection(id);
+      if (!connection) return undefined;
+      return {
+        platform: "whatsapp",
+        phoneNumberId: connection.phoneNumberId,
+        ownerId: connection.ownerId,
+      };
+    }
+    function matchesWhatsApp(task: WhatsAppDestination) {
+      const current = linkedWhatsApp(task.agentId);
+      return (
+        current?.phoneNumberId === task.origin.phoneNumberId &&
+        current.ownerId === task.origin.ownerId
+      );
+    }
+    function whatsappAdmit(task: WhatsAppDestination) {
+      return (
+        runtimeReady(task.agentId) &&
+        matchesWhatsApp(task) &&
+        !!registry.getHostCredentialRef(task.agentId)
+      );
+    }
     async function sendDiscordTask(task: DiscordDestination, text: string) {
       if (!discordAdmit(task)) return "not_sent" as const;
       return notificationDelivery(
@@ -309,11 +356,13 @@ async function openRuntime(
               ? !!registry.get(task.agentId) && runtimeReady(task.agentId)
               : task.origin.platform === "discord"
                 ? discordAdmit(task as DiscordQueuedTask)
-                : agentAccess(task.agentId).canExecute(
-                    task.origin.botId,
-                    registry.get(task.agentId)?.ownerId ?? 0,
-                    task.origin.chatId,
-                  );
+                : task.origin.platform === "whatsapp"
+                  ? whatsappAdmit(task as WhatsAppQueuedTask)
+                  : agentAccess(task.agentId).canExecute(
+                      task.origin.botId,
+                      registry.get(task.agentId)?.ownerId ?? 0,
+                      task.origin.chatId,
+                    );
         const peerTools = createPeerTools({
           agentId: id,
           grants: agentGrants,
@@ -426,6 +475,30 @@ async function openRuntime(
             sendDelegation: (task, text, canSend) =>
               discordDelivery.sendTask(task, text, canSend),
           },
+          whatsapp: {
+            admit: whatsappAdmit,
+            attachments: createWhatsAppAttachments(host, whatsapp.resolve),
+            sendFile: whatsappDelivery.sendFile,
+            sendText: whatsappDelivery.sendTask,
+            sendTyping: whatsappDelivery.sendTyping,
+            // A closed 24-hour window is recorded as not delivered; the reply stays in the panel.
+            deliver: async (task, outcome) => {
+              if (!whatsappAdmit(task)) return "not_sent";
+              return notificationDelivery(
+                await whatsappDelivery.sendTask(
+                  task,
+                  !outcome.ok &&
+                    outcome.kind === "attachment_unavailable" &&
+                    task.whatsappAttachment?.error === "too_large"
+                    ? "Documents must be 10 MiB or smaller."
+                    : taskOutcomeText(outcome, task.scheduleName),
+                  () => whatsappAdmit(task),
+                  `task:${task.id}:${outcome.ok ? (outcome.output === undefined ? "done" : "output") : outcome.kind}`,
+                ),
+              );
+            },
+            sendApproval: whatsappDelivery.sendApproval,
+          },
         };
       },
       {
@@ -502,6 +575,38 @@ async function openRuntime(
         : undefined,
       avatars.get,
     );
+    const registeredWhatsApp = createRegisteredWhatsApp({
+      inbox: whatsappInbox,
+      get: (id) => taskServices.get(id),
+      async listSchedules(agentId, origin) {
+        const agent = registry.get(agentId);
+        if (!agent) return;
+        const task = { agentId, origin };
+        await whatsappDelivery.sendTask(
+          task,
+          formatScheduleList(
+            scheduleStore.listByAgent(agentId),
+            agent.name,
+            "Ask in this chat to create a schedule. Manage schedules in this agent's panel.",
+          ),
+          () => matchesWhatsApp(task),
+        );
+      },
+    });
+    const whatsappWebhook = createWhatsAppWebhook({
+      async connection(id) {
+        const connection = registry.getWhatsAppConnection(id);
+        if (!connection) return undefined;
+        const { appSecret } = await whatsappSecrets.read(
+          connection.credentialRef,
+        );
+        return { ...connection, appSecret };
+      },
+      accept: (id, identity, message) =>
+        whatsappInbox.accept(id, identity, message),
+      received: (id) => registeredWhatsApp.received(id),
+      answer: (id, reply) => registeredWhatsApp.answer(id, reply),
+    });
     const processAgents: ReturnType<typeof createProcessAgents> =
       createProcessAgents({
         registry,
@@ -521,12 +626,14 @@ async function openRuntime(
         beforeStop: async (id) => {
           await registeredBots?.stop(id);
           registeredDiscord.stop(id);
+          registeredWhatsApp.stop(id);
           taskServices.stop(id);
         },
         afterStart: async (id) => {
           if (agentAccess(id).getSetup().bot === "linked")
             registeredBots?.start(id);
           void registeredDiscord.start(id);
+          void registeredWhatsApp.start(id);
           await taskServices.wake([id]);
         },
         onUnexpectedExit: (id) => {
@@ -539,6 +646,7 @@ async function openRuntime(
       notificationStore,
       createNotifications({
         discord: discordDelivery,
+        whatsapp: whatsappDelivery,
         ...(registeredBots ? { telegram: registeredBots.notifications } : {}),
       }),
     );
@@ -748,6 +856,7 @@ async function openRuntime(
           },
         },
         listAgentIds: () => registry.listIds(),
+        whatsappWebhook,
         deleteAgent: async (id, deleteData) => {
           requireAgent(id);
           if (deleteData)
@@ -806,6 +915,7 @@ async function openRuntime(
           skills?.close(),
           scheduler.close(),
           registeredDiscord.close(),
+          registeredWhatsApp.close(),
           registeredBots?.close(),
           operationalAlerts?.close(),
           localRuntime.close(),

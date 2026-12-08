@@ -20,8 +20,15 @@ export function notificationDelivery(
 export interface ExecutionEntry {
   id: string;
   status: TaskStatus;
-  origin: "telegram" | "discord" | "web" | "schedule" | "webhook" | "delegated";
-  channel: "telegram" | "discord" | "web" | null;
+  origin:
+    | "telegram"
+    | "discord"
+    | "whatsapp"
+    | "web"
+    | "schedule"
+    | "webhook"
+    | "delegated";
+  channel: "telegram" | "discord" | "whatsapp" | "web" | null;
   scheduleName: string | null;
   createdAt: number;
   startedAt: number | null;

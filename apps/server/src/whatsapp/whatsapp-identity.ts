@@ -59,3 +59,8 @@ export async function verifyWhatsAppNumber(
     throw new Error("Could not verify WhatsApp number");
   return { phoneNumberId, displayNumber };
 }
+
+/** Message IDs (`wamid.…`) are opaque, printable and bounded. */
+export function isWhatsAppMessageId(value: unknown): value is string {
+  return typeof value === "string" && /^[\x21-\x7e]{1,256}$/.test(value);
+}

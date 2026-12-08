@@ -29,6 +29,12 @@ import {
   type DiscordApprovalInteraction,
 } from "../discord/discord-approvals.js";
 import { acknowledgeDiscordApproval } from "../discord/discord-interactions.js";
+import {
+  createWhatsAppApprovals,
+  type WhatsAppButtonReply,
+} from "../whatsapp/whatsapp-approvals.js";
+import type { WhatsAppButton } from "../whatsapp/whatsapp-notifications.js";
+import type { createWhatsAppAttachments } from "../whatsapp/whatsapp-attachments.js";
 import { createTaskCapabilities } from "./task-capabilities.js";
 import {
   createToolDispatcher,
@@ -55,6 +61,8 @@ import {
   type RoutedTask,
   type TaskOutcome,
   type TaskStore,
+  type WhatsAppDestination,
+  type WhatsAppQueuedTask,
 } from "./task-queue.js";
 import type {
   ModelAdmission,
@@ -155,6 +163,35 @@ export function createBotTasks(config: {
     sendApproval: Parameters<typeof createDiscordApprovals>[0]["send"];
     acknowledge?: typeof acknowledgeDiscordApproval;
   };
+  /** Server-side WhatsApp transport; credentials stay behind these callbacks. */
+  whatsapp?: {
+    admit(task: WhatsAppDestination): boolean;
+    attachments?: ReturnType<typeof createWhatsAppAttachments>;
+    sendFile?(
+      task: WhatsAppQueuedTask,
+      file: WorkspaceFile,
+      canSend: () => boolean,
+    ): Promise<NotificationResult>;
+    sendText(
+      task: WhatsAppDestination,
+      text: string,
+      canSend: () => boolean,
+      key?: string,
+    ): Promise<NotificationResult>;
+    sendTyping?(
+      task: WhatsAppQueuedTask,
+      canSend: () => boolean,
+    ): Promise<void>;
+    deliver(
+      task: WhatsAppQueuedTask,
+      outcome: TaskOutcome,
+    ): Promise<void | DeliveryOutcome>;
+    sendApproval(
+      task: WhatsAppDestination,
+      text: string,
+      buttons: WhatsAppButton[],
+    ): Promise<string>;
+  };
 }) {
   let bot: Bot | undefined;
   let closed = false;
@@ -167,12 +204,14 @@ export function createBotTasks(config: {
         ? !closed && (config.webAvailable?.() ?? false)
         : task.origin.platform === "discord"
           ? !!config.discord?.admit(task as DiscordQueuedTask)
-          : !config.access ||
-            config.access.canExecute(
-              task.origin.botId,
-              config.ownerId(),
-              task.origin.chatId,
-            );
+          : task.origin.platform === "whatsapp"
+            ? !!config.whatsapp?.admit(task as WhatsAppQueuedTask)
+            : !config.access ||
+              config.access.canExecute(
+                task.origin.botId,
+                config.ownerId(),
+                task.origin.chatId,
+              );
   const discordDestination = (
     origin: DiscordDestination["origin"],
   ): DiscordDestination => ({
@@ -192,12 +231,14 @@ export function createBotTasks(config: {
           : origin.platform === "discord"
             ? !!config.discord?.sendText &&
               config.discord.admit(discordDestination(origin))
-            : bot?.botInfo.id === origin.botId &&
-              config.access?.canExecute(
-                origin.botId,
-                config.ownerId(),
-                origin.chatId,
-              ) === true),
+            : origin.platform === "whatsapp"
+              ? !!config.whatsapp?.admit({ agentId: config.agentId, origin })
+              : bot?.botInfo.id === origin.botId &&
+                config.access?.canExecute(
+                  origin.botId,
+                  config.ownerId(),
+                  origin.chatId,
+                ) === true),
     });
   const capabilities = createTaskCapabilities({
     store: config.store,
@@ -205,6 +246,7 @@ export function createBotTasks(config: {
     config.attachments ||
     config.webFiles ||
     config.discord?.attachments ||
+    config.whatsapp?.attachments ||
     schedules
       ? {
           policy: {
@@ -218,9 +260,12 @@ export function createBotTasks(config: {
                 ? !!config.attachments
                 : task.origin.platform === "web"
                   ? !!config.webFiles
-                  : task.origin.platform === "discord" &&
-                    !!config.discord?.attachments &&
-                    !!config.discord.sendFile)
+                  : task.origin.platform === "whatsapp"
+                    ? !!config.whatsapp?.attachments &&
+                      !!config.whatsapp.sendFile
+                    : task.origin.platform === "discord" &&
+                      !!config.discord?.attachments &&
+                      !!config.discord.sendFile)
                 ? [ATTACHMENT_OPERATION]
                 : []),
             ],
@@ -277,6 +322,17 @@ export function createBotTasks(config: {
         context?.task.origin.platform === "delegated",
       );
     }
+    if (destination.origin.platform === "whatsapp") {
+      if (!config.whatsapp) throw new Error("WhatsApp is unavailable");
+      return config.whatsapp.sendApproval(
+        destination as WhatsAppQueuedTask,
+        text.slice(0, 1024),
+        [
+          { id: `ap:${keys.approve}:y`, title: "Approve", allow: true },
+          { id: `ap:${keys.deny}:n`, title: "Deny", allow: false },
+        ],
+      );
+    }
     if (destination.origin.platform === "discord") {
       if (!config.discord) throw new Error("Discord is unavailable");
       return config.discord.sendApproval(
@@ -313,11 +369,21 @@ export function createBotTasks(config: {
           admit(parent) &&
           (parent.origin.platform === "telegram"
             ? !!bot
-            : parent.origin.platform === "web" ||
-              !!config.discord?.sendDelegation),
+            : parent.origin.platform === "whatsapp"
+              ? !!config.whatsapp
+              : parent.origin.platform === "web" ||
+                !!config.discord?.sendDelegation),
         allowed: (parent, target) =>
           config.delegation?.canHandoff(parent, target) ?? false,
         async send(parent, text, canSend) {
+          if (parent.origin.platform === "whatsapp")
+            return (
+              config.whatsapp?.sendText(
+                parent as WhatsAppQueuedTask,
+                text,
+                canSend,
+              ) ?? { status: "failed", sentParts: 0, reason: "not_configured" }
+            );
           if (parent.origin.platform === "discord")
             return (
               config.discord?.sendDelegation?.(
@@ -508,6 +574,19 @@ export function createBotTasks(config: {
       config.decide?.(approval.taskId, approval.id, allow) ??
       Promise.resolve(false),
   });
+  const whatsappApprovals = createWhatsAppApprovals({
+    isActive: (task) =>
+      !!config.whatsapp?.admit(task) &&
+      config.store.getTask(task.id)?.status === "running" &&
+      queue.isRunning(task.origin),
+    send: (task, text, buttons) => {
+      if (!config.whatsapp) throw new Error("WhatsApp is unavailable");
+      return config.whatsapp.sendApproval(task, text, buttons);
+    },
+    decide: (_task, approval, allow) =>
+      config.decide?.(approval.taskId, approval.id, allow) ??
+      Promise.resolve(false),
+  });
   async function deliverAttachment<File>(
     canSend: () => boolean,
     take: () => Promise<File | undefined>,
@@ -565,6 +644,30 @@ export function createBotTasks(config: {
         }
       }
       return "delivered";
+    }
+    if (task.origin.platform === "whatsapp") {
+      const whatsappTask = task as WhatsAppQueuedTask;
+      const whatsapp = config.whatsapp;
+      const canSend = () => !closed && !!whatsapp?.admit(whatsappTask);
+      if (!whatsapp || !canSend()) return "not_sent";
+      const sendText = async () =>
+        (await whatsapp.deliver(whatsappTask, outcome)) ?? "delivered";
+      if (!hostTaskId || !whatsapp.attachments || !whatsapp.sendFile)
+        return sendText();
+      const { attachments, sendFile } = whatsapp;
+      return deliverAttachment(
+        canSend,
+        () => attachments.take(hostTaskId),
+        async (file) =>
+          notificationDelivery(await sendFile(whatsappTask, file, canSend)),
+        sendText,
+        outcome.ok && !!outcome.output,
+        () =>
+          whatsapp.deliver(whatsappTask, {
+            ok: true,
+            output: attachmentWarning,
+          }),
+      );
     }
     if (task.origin.platform === "discord") {
       const discordTask = task as DiscordQueuedTask;
@@ -638,6 +741,20 @@ export function createBotTasks(config: {
     const telegram = bot;
     const discord = config.discord;
     if (task.origin.platform === "web") return;
+    if (task.origin.platform === "whatsapp") {
+      // WhatsApp shows the indicator once per received message, until the reply.
+      const whatsappTask = task as WhatsAppQueuedTask;
+      void config.whatsapp
+        ?.sendTyping?.(
+          whatsappTask,
+          () =>
+            !closed &&
+            !signal.aborted &&
+            !!config.whatsapp?.admit(whatsappTask),
+        )
+        .catch(() => {});
+      return;
+    }
     const isDiscord = task.origin.platform === "discord";
     if (signal.aborted || (isDiscord ? !discord : !telegram)) return;
     const canSend = () =>
@@ -716,6 +833,12 @@ export function createBotTasks(config: {
               "discordAttachment" in task &&
               (task.discordAttachment?.error ||
                 (task.discordAttachment?.document && !task.prompt.trim()))
+            )
+              return true;
+            if (
+              "whatsappAttachment" in task &&
+              (task.whatsappAttachment?.error ||
+                (task.whatsappAttachment?.document && !task.prompt.trim()))
             )
               return true;
             admission = await config.prepareModel!();
@@ -856,6 +979,42 @@ export function createBotTasks(config: {
           path = documentPath;
         }
       }
+      if ("whatsappAttachment" in saved && saved.whatsappAttachment) {
+        const { document, replyMessageId, error } = saved.whatsappAttachment;
+        const canTransfer = () => !closed && admit(saved);
+        if (error) throw new HostTaskError("attachment_unavailable");
+        if (document) {
+          try {
+            if (!config.whatsapp?.attachments || !canTransfer())
+              throw new Error("Attachment transfer unavailable");
+            await config.whatsapp.attachments.save(
+              saved,
+              document,
+              signal,
+              canTransfer,
+            );
+            signal.throwIfAborted();
+            if (!canTransfer() || !config.store.markAttachmentSaved(saved.id))
+              throw new Error("Attachment task unavailable");
+          } catch {
+            throw new HostTaskError(
+              signal.aborted ? "cancelled" : "attachment_unavailable",
+            );
+          }
+          path = `attachments/${saved.id}/${document.name}`;
+          if (!prompt.trim())
+            return `Saved document to ${path}. Reply to the original document with instructions to use it.`;
+        } else if (replyMessageId) {
+          const documentPath = config.store.savedWhatsAppDocument(
+            saved.agentId,
+            saved.origin,
+            replyMessageId,
+          );
+          if (documentPath === null)
+            throw new HostTaskError("attachment_unavailable");
+          path = documentPath;
+        }
+      }
       if (
         saved.origin.platform === "web" &&
         saved.scheduleId === undefined &&
@@ -912,10 +1071,15 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
                   ? askOwner(saved.origin, approval)
                   : saved.origin.platform === "web"
                     ? askWebOwner(saved, approval, signal)
-                    : discordApprovals.ask(
-                        saved as DiscordQueuedTask,
-                        approval,
-                      );
+                    : saved.origin.platform === "whatsapp"
+                      ? whatsappApprovals.ask(
+                          saved as WhatsAppQueuedTask,
+                          approval,
+                        )
+                      : discordApprovals.ask(
+                          saved as DiscordQueuedTask,
+                          approval,
+                        );
             void request.catch(() => {});
           },
           {
@@ -1050,6 +1214,44 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
       }
       return saved;
     },
+    submitWhatsApp(...args: Parameters<typeof queue.submitWhatsApp>) {
+      const saved = queue.submitWhatsApp(...args);
+      if (saved.confirmation && !saved.duplicate && config.whatsapp) {
+        const destination = { agentId: config.agentId, origin: args[0] };
+        void config.whatsapp
+          .sendText(
+            destination,
+            saved.confirmation,
+            () => !closed && !!config.whatsapp?.admit(destination),
+            `confirmation:${saved.id}`,
+          )
+          .catch(() => {});
+      }
+      return saved;
+    },
+    whatsappControl: {
+      isRunning: (origin: WhatsAppQueuedTask["origin"]) =>
+        queue.isRunning(origin),
+      stop: (origin: WhatsAppQueuedTask["origin"]) => queue.stop(origin),
+    },
+    /** A verified owner button press; every approval path is single use. */
+    async answerWhatsApp(
+      reply: WhatsAppButtonReply,
+    ): Promise<"ok" | "expired"> {
+      const key = /^ap:([A-Za-z0-9_-]{12}):(y|n)$/.exec(reply.buttonId);
+      if (!key || !config.whatsapp) return "expired";
+      const who = {
+        platform: "whatsapp" as const,
+        phoneNumberId: reply.phoneNumberId,
+        ownerId: reply.ownerId,
+        messageId: reply.messageId,
+      };
+      const structured = gate?.answer(key[1]!, who);
+      if (structured && structured !== "unknown") return structured;
+      const forwarded = await relay.answer(key[1]!, who);
+      if (forwarded !== "unknown") return forwarded;
+      return whatsappApprovals.answer(config.agentId, reply);
+    },
     discordControl: {
       isRunning: (origin: DiscordQueuedTask["origin"]) =>
         queue.isRunning(origin),
@@ -1121,6 +1323,7 @@ If the owner explicitly asks for a file, place the file in exports/${saved.id}/ 
       gate?.close();
       webApprovals.close();
       discordApprovals.close();
+      whatsappApprovals.close();
       queue.close();
       return Promise.allSettled([
         queue.idle(),

@@ -149,12 +149,19 @@ export function createApprovalRelay(config: {
             ? who.platform === "telegram" &&
               who.botId === origin.botId &&
               who.chatId === origin.chatId
-            : who.platform === "discord" &&
-              who.botId === origin.botId &&
-              who.ownerId === origin.ownerId &&
-              who.channelId === origin.channelId &&
-              entry.messageId !== undefined &&
-              who.messageId === entry.messageId;
+            : origin.platform === "whatsapp"
+              ? who.platform === "whatsapp" &&
+                who.phoneNumberId === origin.phoneNumberId &&
+                who.ownerId === origin.ownerId &&
+                entry.messageId !== undefined &&
+                who.messageId === entry.messageId
+              : who.platform === "discord" &&
+                origin.platform === "discord" &&
+                who.botId === origin.botId &&
+                who.ownerId === origin.ownerId &&
+                who.channelId === origin.channelId &&
+                entry.messageId !== undefined &&
+                who.messageId === entry.messageId;
       if (!matches) return "expired";
       entry.close();
       if (!current(entry.destination, entry.context)) {

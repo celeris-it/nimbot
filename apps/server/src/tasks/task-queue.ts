@@ -17,6 +17,14 @@ import type {
 } from "../discord/discord-attachments.js";
 import type { TelegramDocument } from "../telegram/telegram-attachments.js";
 import { isDiscordId } from "../discord/discord-identity.js";
+import type {
+  WhatsAppAttachmentInput,
+  WhatsAppDocument,
+} from "../whatsapp/whatsapp-attachments.js";
+import {
+  isWhatsAppId,
+  isWhatsAppMessageId,
+} from "../whatsapp/whatsapp-identity.js";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -63,6 +71,27 @@ export interface DiscordQueuedTask extends DiscordDestination {
   scheduleName?: string;
   scheduledFor?: number;
 }
+export interface WhatsAppConversation {
+  platform: "whatsapp";
+  phoneNumberId: string;
+  /** The owner's `wa_id`. */
+  ownerId: string;
+}
+
+export interface WhatsAppDestination {
+  agentId: string;
+  origin: WhatsAppConversation;
+}
+
+export interface WhatsAppQueuedTask extends WhatsAppDestination {
+  id: string;
+  prompt: string;
+  origin: WhatsAppConversation & { messageId?: string };
+  whatsappAttachment?: WhatsAppAttachmentInput;
+  scheduleId?: string;
+  scheduleName?: string;
+  scheduledFor?: number;
+}
 export interface ChatFile {
   id: string;
   agentId: string;
@@ -83,6 +112,7 @@ export interface WebQueuedTask {
 export type ChatTask = (
   | WebQueuedTask
   | DiscordQueuedTask
+  | WhatsAppQueuedTask
   | (QueuedTask & {
       origin: { platform: "telegram"; botId: number; chatId: number };
     })
@@ -243,7 +273,7 @@ function executionEntry(row: Record<string, unknown>): ExecutionEntry {
   const channel =
     row.platform === "delegated"
       ? null
-      : (row.platform as "telegram" | "discord" | "web");
+      : (row.platform as "telegram" | "discord" | "whatsapp" | "web");
   return {
     id: String(row.id),
     status,
@@ -433,7 +463,7 @@ export function openTaskStore(path: string) {
     return undefined;
   }
   const columns =
-    "execution_mode, id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment";
+    "execution_mode, id, agent_id AS agentId, bot_id AS botId, chat_id AS chatId, prompt, schedule_id AS scheduleId, schedule_name AS scheduleName, scheduled_for AS scheduledFor, delegation_id, parent_task_id, source_agent_id, telegram_document, reply_document_id, discord_attachment, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment";
   function scheduleMetadata(row: Record<string, unknown>) {
     return row.scheduleId == null
       ? {}
@@ -463,6 +493,25 @@ export function openTaskStore(path: string) {
           delegationId: String(row.delegation_id),
           parentTaskId: String(row.parent_task_id),
           sourceAgentId: String(row.source_agent_id),
+        },
+      };
+    if (row.platform === "whatsapp")
+      return {
+        ...base,
+        ...(typeof row.whatsapp_attachment === "string"
+          ? {
+              whatsappAttachment: JSON.parse(
+                row.whatsapp_attachment,
+              ) as WhatsAppAttachmentInput,
+            }
+          : {}),
+        origin: {
+          platform: "whatsapp",
+          phoneNumberId: String(row.whatsapp_phone_number_id),
+          ownerId: String(row.whatsapp_owner_id),
+          ...(typeof row.whatsapp_message_id === "string"
+            ? { messageId: row.whatsapp_message_id }
+            : {}),
         },
       };
     if (row.platform === "discord")
@@ -1285,7 +1334,7 @@ export function openTaskStore(path: string) {
       return (
         db
           .prepare(
-            "UPDATE tasks SET attachment_saved = 1 WHERE id = ? AND status = 'running' AND (telegram_document IS NOT NULL OR discord_attachment IS NOT NULL)",
+            "UPDATE tasks SET attachment_saved = 1 WHERE id = ? AND status = 'running' AND (telegram_document IS NOT NULL OR discord_attachment IS NOT NULL OR whatsapp_attachment IS NOT NULL)",
           )
           .run(taskId).changes === 1
       );
@@ -1368,6 +1417,110 @@ export function openTaskStore(path: string) {
       return row.attachment_saved === 1
         ? `attachments/${String(row.id)}/${document.name}`
         : null;
+    },
+    savedWhatsAppDocument(
+      agentId: string,
+      origin: WhatsAppConversation,
+      messageId: string,
+    ) {
+      const row = db
+        .prepare(
+          `SELECT id, whatsapp_attachment, attachment_saved FROM tasks
+        WHERE agent_id = ? AND platform = 'whatsapp' AND whatsapp_phone_number_id = ?
+          AND whatsapp_owner_id = ? AND whatsapp_message_id = ?`,
+        )
+        .get(agentId, origin.phoneNumberId, origin.ownerId, messageId);
+      if (typeof row?.whatsapp_attachment !== "string") return undefined;
+      const { document } = JSON.parse(row.whatsapp_attachment) as {
+        document?: WhatsAppDocument;
+      };
+      if (!document) return undefined;
+      return row.attachment_saved === 1
+        ? `attachments/${String(row.id)}/${document.name}`
+        : null;
+    },
+    enqueueWhatsApp(task: Omit<WhatsAppQueuedTask, "id">): {
+      id: string;
+      ahead: number;
+      duplicate: boolean;
+      confirmation?: string;
+    } {
+      const origin = task.origin;
+      const messageId = origin.messageId;
+      const attachment = task.whatsappAttachment
+        ? JSON.stringify(task.whatsappAttachment)
+        : null;
+      if (
+        !isWhatsAppId(origin.phoneNumberId) ||
+        !isWhatsAppId(origin.ownerId) ||
+        !isWhatsAppMessageId(messageId) ||
+        (!task.prompt.trim() &&
+          !task.whatsappAttachment?.document &&
+          !task.whatsappAttachment?.error)
+      )
+        throw new Error("Invalid WhatsApp task");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        // Meta redelivers webhooks; the message ID identifies one owner message.
+        const existing = db
+          .prepare(
+            "SELECT id, agent_id, whatsapp_owner_id, prompt, whatsapp_attachment FROM tasks WHERE platform = 'whatsapp' AND whatsapp_phone_number_id = ? AND whatsapp_message_id = ?",
+          )
+          .get(origin.phoneNumberId, messageId);
+        if (existing) {
+          if (
+            existing.agent_id !== task.agentId ||
+            existing.whatsapp_owner_id !== origin.ownerId ||
+            existing.prompt !== task.prompt ||
+            existing.whatsapp_attachment !== attachment
+          )
+            throw new Error("WhatsApp task identity conflict");
+          db.exec("COMMIT");
+          return { id: String(existing.id), ahead: 0, duplicate: true };
+        }
+        const ahead = Number(
+          db
+            .prepare(
+              "SELECT COUNT(*) AS n FROM tasks WHERE agent_id = ? AND status IN ('queued', 'running')",
+            )
+            .get(task.agentId)!.n,
+        );
+        const id = randomUUID();
+        const now = Date.now();
+        db.prepare(
+          `INSERT INTO tasks (id, agent_id, platform, whatsapp_phone_number_id, whatsapp_owner_id, whatsapp_message_id, whatsapp_attachment, prompt, status, created_at, updated_at) VALUES (?, ?, 'whatsapp', ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+        ).run(
+          id,
+          task.agentId,
+          origin.phoneNumberId,
+          origin.ownerId,
+          messageId,
+          attachment,
+          task.prompt,
+          now,
+          now,
+        );
+        const confirmation = admitMode(
+          id,
+          task.agentId,
+          task.prompt,
+          !!(
+            task.whatsappAttachment?.document ||
+            task.whatsappAttachment?.replyMessageId ||
+            task.whatsappAttachment?.error
+          ),
+        );
+        db.exec("COMMIT");
+        return {
+          id,
+          ahead,
+          duplicate: false,
+          ...(confirmation ? { confirmation } : {}),
+        };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     enqueueDiscord(task: Omit<DiscordQueuedTask, "id">): {
       id: string;
@@ -1974,6 +2127,8 @@ export function taskOriginKey(origin: RoutedTask["origin"]) {
   if (origin.platform === "web") return `web:${origin.agentId}`;
   if (origin.platform === "delegated")
     return `delegated:${origin.delegationId}`;
+  if (origin.platform === "whatsapp")
+    return `whatsapp:${origin.phoneNumberId}:${origin.ownerId}`;
   return origin.platform === "telegram"
     ? `telegram:${origin.botId}:${origin.chatId}`
     : `discord:${origin.botId}:${origin.ownerId}:${origin.channelId}`;
@@ -1990,7 +2145,13 @@ export function createRoutedTaskQueue(
       "enqueue" | "enqueueDiscord" | "claimNextTask" | "finish"
     > &
       Partial<
-        Pick<TaskStore, "peekNextTask" | "requeueUnaccepted" | "enqueueWeb">
+        Pick<
+          TaskStore,
+          | "peekNextTask"
+          | "requeueUnaccepted"
+          | "enqueueWeb"
+          | "enqueueWhatsApp"
+        >
       >;
   },
 ) {
@@ -2099,6 +2260,28 @@ export function createRoutedTaskQueue(
         origin,
         prompt,
         discordAttachment,
+      });
+      if (!saved.duplicate)
+        (config.log ?? defaultLog).info("task.queued", {
+          agentId: config.agentId,
+          taskId: saved.id,
+          ahead: saved.ahead,
+        });
+      queue.kick();
+      return saved;
+    },
+    submitWhatsApp(
+      origin: WhatsAppQueuedTask["origin"],
+      prompt: string,
+      whatsappAttachment?: WhatsAppAttachmentInput,
+    ) {
+      if (!config.store.enqueueWhatsApp)
+        throw new Error("WhatsApp is unavailable");
+      const saved = config.store.enqueueWhatsApp({
+        agentId: config.agentId,
+        origin,
+        prompt,
+        ...(whatsappAttachment ? { whatsappAttachment } : {}),
       });
       if (!saved.duplicate)
         (config.log ?? defaultLog).info("task.queued", {

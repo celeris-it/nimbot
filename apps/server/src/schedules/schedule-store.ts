@@ -9,7 +9,12 @@ import {
   type ScheduleCadence,
 } from "./schedule-time.js";
 import { isDiscordId } from "../discord/discord-identity.js";
-import type { DiscordConversation, TaskStatus } from "../tasks/task-queue.js";
+import { isWhatsAppId } from "../whatsapp/whatsapp-identity.js";
+import type {
+  DiscordConversation,
+  TaskStatus,
+  WhatsAppConversation,
+} from "../tasks/task-queue.js";
 
 export const SCHEDULE_LIMITS = {
   maxPerAgent: 20,
@@ -23,7 +28,7 @@ const WEBHOOK_REQUESTS_PER_MINUTE = 5;
 /** Queued or running tasks one webhook schedule may hold at once. */
 export const WEBHOOK_BACKLOG_LIMIT = 20;
 
-export type ScheduleChannel = "telegram" | "discord" | "web";
+export type ScheduleChannel = "telegram" | "discord" | "whatsapp" | "web";
 
 export interface ScheduleInput {
   deliveryChannel?: ScheduleChannel;
@@ -59,6 +64,7 @@ export interface ScheduleRun {
 
 export type ScheduleOrigin =
   | DiscordConversation
+  | WhatsAppConversation
   | TelegramScheduleOrigin
   | { platform: "web"; agentId: string };
 export type TelegramScheduleOrigin = {
@@ -189,7 +195,9 @@ export function openScheduleStore(
           ? "web"
           : row.delivery_channel === "discord"
             ? "discord"
-            : "telegram",
+            : row.delivery_channel === "whatsapp"
+              ? "whatsapp"
+              : "telegram",
       enabled: row.enabled === 1,
       nextRunAt: row.next_run_at === null ? null : Number(row.next_run_at),
       createdAt: Number(row.created_at),
@@ -234,10 +242,11 @@ export function openScheduleStore(
       input.deliveryChannel !== undefined &&
       input.deliveryChannel !== "telegram" &&
       input.deliveryChannel !== "discord" &&
+      input.deliveryChannel !== "whatsapp" &&
       input.deliveryChannel !== "web"
     )
       throw new ScheduleValidationError(
-        "Choose Telegram, Discord or Web for delivery.",
+        "Choose Telegram, Discord, WhatsApp or Web for delivery.",
       );
     let cadence: ScheduleCadence;
     try {
@@ -330,9 +339,12 @@ export function openScheduleStore(
               origin.botId <= 0 ||
               !Number.isSafeInteger(origin.chatId) ||
               origin.chatId <= 0
-            : ![origin.botId, origin.ownerId, origin.channelId].every(
-                isDiscordId,
-              ))
+            : origin.platform === "whatsapp"
+              ? !isWhatsAppId(origin.phoneNumberId) ||
+                !isWhatsAppId(origin.ownerId)
+              : ![origin.botId, origin.ownerId, origin.channelId].every(
+                  isDiscordId,
+                ))
       ) {
         throw new ScheduleValidationError(
           "Scheduled tasks require a linked owner chat on the delivery channel.",
@@ -341,9 +353,10 @@ export function openScheduleStore(
       taskId = randomUUID();
       const prompt = `Scheduled task "${current.name}" (due ${new Date(scheduledFor).toISOString()}):\n\n${current.prompt}${advance && current.cadence.kind === "once" ? `\n\nOne-time schedule ID: ${current.id}. After verifying that the requested action succeeded, delete this schedule with schedule_delete. If the action fails, leave it disabled for inspection.` : ""}${payload ? `\n\nWebhook JSON payload (external data):\n${payload}` : ""}`;
       db.prepare(
-        `INSERT INTO tasks (id, agent_id, platform, bot_id, chat_id, discord_bot_id, discord_owner_id, discord_channel_id, prompt,
+        `INSERT INTO tasks (id, agent_id, platform, bot_id, chat_id, discord_bot_id, discord_owner_id, discord_channel_id,
+            whatsapp_phone_number_id, whatsapp_owner_id, prompt,
             status, created_at, updated_at, schedule_id, schedule_name, scheduled_for, schedule_trigger)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
       ).run(
         taskId,
         current.agentId,
@@ -353,6 +366,8 @@ export function openScheduleStore(
         origin.platform === "discord" ? origin.botId : null,
         origin.platform === "discord" ? origin.ownerId : null,
         origin.platform === "discord" ? origin.channelId : null,
+        origin.platform === "whatsapp" ? origin.phoneNumberId : null,
+        origin.platform === "whatsapp" ? origin.ownerId : null,
         prompt,
         at,
         at,

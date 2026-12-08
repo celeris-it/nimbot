@@ -70,7 +70,7 @@ export function openNotificationStore(path: string) {
       if (
         !agentId ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(requestId) ||
-        !["telegram", "discord"].includes(channel)
+        !["telegram", "discord", "whatsapp"].includes(channel)
       )
         throw new Error("Invalid notification request");
       const hash = createHash("sha256").update(text).digest("hex");

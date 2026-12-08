@@ -1,4 +1,4 @@
-export type NotificationChannel = "telegram" | "discord";
+export type NotificationChannel = "telegram" | "discord" | "whatsapp";
 
 export type NotificationResult =
   | { status: "delivered"; sentParts: number }
@@ -10,7 +10,9 @@ export type NotificationResult =
         | "not_configured"
         | "unavailable"
         | "rejected"
-        | "rate_limited";
+        | "rate_limited"
+        /** WhatsApp only answers within 24 hours of the owner's last message. */
+        | "window_closed";
     };
 
 /** Internal server API. Destinations and credentials are never caller arguments. */

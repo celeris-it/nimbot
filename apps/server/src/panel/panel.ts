@@ -198,6 +198,8 @@ export interface PanelDeps {
   /** Re-applies the saved avatar to the agent's connected bots, replacing their current photos. */
   refreshAvatar?: (id: string) => Promise<void>;
   deleteAgent?: (agentId: string, deleteData: boolean) => Promise<void>;
+  /** Public Meta webhook routes, authenticated by signature rather than panel sessions. */
+  whatsappWebhook?: Hono;
 }
 
 const ttl = 8 * 60 * 60 * 1000;
@@ -338,6 +340,7 @@ export function createPanel(
       }
     },
   );
+  if (deps.whatsappWebhook) app.route("/whatsapp", deps.whatsappWebhook);
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (
