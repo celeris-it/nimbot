@@ -14,6 +14,8 @@ export interface EngineTaskContext {
   tools?: TaskToolAccess;
   /** A separate conversation that must never read or replace the saved owner session. */
   sessionMode?: "fresh";
+  /** A global listening contact's own conversation, isolated from every other session. */
+  contactKey?: string;
   model?: ModelSelection;
   recordUsageBaseline?: (reading: UsageReading) => Promise<void>;
   recordUsage?: (usage: TaskUsage) => Promise<void>;

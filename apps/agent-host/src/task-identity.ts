@@ -87,6 +87,11 @@ export function isTaskToolAccess(
   );
 }
 
+/** Server-chosen key for one contact's conversation; never derived from the prompt. */
+export function isContactKey(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
+}
+
 export function isTaskIdentity(value: unknown): value is TaskIdentity {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const data = value as Record<string, unknown>;

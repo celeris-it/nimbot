@@ -86,6 +86,8 @@ export function createOpenCodeEngine(
     usage: ReturnType<typeof createOpenCodeUsage>;
     hasCost(model: ModelReference): Promise<boolean>;
   },
+  /** One saved conversation per global listening contact, never the owner session. */
+  contactSessions?: (contactKey: string) => SessionStore,
 ): Engine {
   let active: ReturnType<typeof spawnOpenCode> | undefined;
   let stopped = false;
@@ -116,9 +118,15 @@ export function createOpenCodeEngine(
           context.sessionMode !== "fresh"
         )
           throw new Error("Invalid session mode");
+        if (context?.contactKey !== undefined && !contactSessions)
+          throw new Error("Contact sessions are unavailable");
         // Capture before bridge startup awaits; a caller cannot change the mode mid-turn.
         const sessionStore =
-          context?.sessionMode === "fresh" ? undefined : sessions;
+          context?.sessionMode === "fresh"
+            ? undefined
+            : context?.contactKey !== undefined
+              ? contactSessions!(context.contactKey)
+              : sessions;
         if (context?.tools)
           activeBridge = await createToolBridge(context, tools, {
             signal: controller.signal,

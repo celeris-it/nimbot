@@ -356,6 +356,40 @@ describe("session continuity", () => {
     expect(replacement).toMatch(/^fresh-/);
   });
 
+  it("keeps each contact in its own saved session without touching the owner session", async () => {
+    const { sessions, log } = await setup();
+    await sessions.write("owner-session");
+    const contacts = (key: string) =>
+      createSessionFile(join(dir, "state", "contacts", `${key}.json`));
+    const engine = createOpenCodeEngine(
+      dir,
+      sessions,
+      [],
+      [],
+      undefined,
+      contacts,
+    );
+    const contact = (contactKey: string) => ({
+      hostTaskId: context().hostTaskId,
+      identity: context().identity,
+      contactKey,
+    });
+    await run(engine, contact("alice"));
+    await run(engine, contact("bob"));
+    const alice = await contacts("alice").read();
+    const bob = await contacts("bob").read();
+    expect(alice).toMatch(/^fresh-/);
+    expect(bob).toMatch(/^fresh-/);
+    expect(alice).not.toBe(bob);
+    expect(await sessions.read()).toBe("owner-session");
+    vi.stubEnv("FAKE_KNOWN_SESSION", alice!);
+    expect(await run(engine, contact("alice"))).toBe(`answer from ${alice}`);
+    expect(await log()).toEqual(["new", "new", `load:${alice}`]);
+    await expect(
+      run(createOpenCodeEngine(dir, sessions), contact("alice")),
+    ).rejects.toThrow("Contact sessions are unavailable");
+  });
+
   it("isolates fresh turns without reading or replacing the owner session, then resumes its conversation", async () => {
     const { sessions, log } = await setup({
       FAKE_KNOWN_SESSION: "owner-session",

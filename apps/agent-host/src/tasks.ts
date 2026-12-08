@@ -3,6 +3,7 @@ import type { Engine } from "./engine.js";
 import type { TaskStore } from "./task-store.js";
 import { log as defaultLog, type Logger } from "./logger.js";
 import {
+  isContactKey,
   isTaskIdentity,
   isTaskToolAccess,
   type TaskIdentity,
@@ -54,6 +55,7 @@ export function createTaskRunner(
       model?: ModelSelection,
       attachmentMode?: "multiple",
       executionMode: "plan" | "build" = "build",
+      contactKey?: string,
     ): Promise<string | undefined> {
       if (identity !== undefined && !isTaskIdentity(identity))
         throw new Error("Invalid task identity");
@@ -61,6 +63,11 @@ export function createTaskRunner(
         throw new Error("Invalid task tool access");
       if (sessionMode !== undefined && (sessionMode !== "fresh" || !identity))
         throw new Error("Invalid session mode");
+      if (
+        contactKey !== undefined &&
+        (!isContactKey(contactKey) || !identity || sessionMode !== undefined)
+      )
+        throw new Error("Invalid contact key");
       if (
         attachmentMode !== undefined &&
         (attachmentMode !== "multiple" || !identity || !tools)
@@ -86,6 +93,7 @@ export function createTaskRunner(
           sessionMode,
           model,
           executionMode,
+          contactKey,
         );
         await inserting;
       } catch (error) {
@@ -199,6 +207,7 @@ export function createTaskRunner(
                 hostTaskId: id,
                 executionMode,
                 ...(sessionMode ? { sessionMode } : {}),
+                ...(contactKey ? { contactKey } : {}),
                 ...(model
                   ? {
                       model,

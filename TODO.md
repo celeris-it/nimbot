@@ -29,7 +29,7 @@ from the prompt. The agent has no tool that could read another session.
 
 ### Per-contact conversation (Agent Host)
 
-- [ ] Store a session map `contactKey -> OpenCode session ID` instead of the single ordinary session.
+- [x] Store a session map `contactKey -> OpenCode session ID` instead of the single ordinary session.
 - [ ] The Server sends the contact key as task metadata outside the prompt, like `sessionMode`.
 - [ ] Store customer attachments per contact, outside the shared workspace.
 

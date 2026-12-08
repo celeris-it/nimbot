@@ -20,6 +20,7 @@ import {
 } from "./engine-usage.js";
 import type { MemoryStore } from "./memory-store.js";
 import {
+  isContactKey,
   isTaskIdentity,
   isTaskToolAccess,
   type TaskIdentity,
@@ -64,6 +65,7 @@ const taskRequest = z
         .optional(),
       tools: z.unknown().optional(),
       sessionMode: z.unknown().optional(),
+      contactKey: z.unknown().optional(),
       executionMode: z.enum(["plan", "build"]).default("build"),
       attachmentMode: z.literal("multiple").optional(),
       admission: modelAdmission.optional(),
@@ -81,6 +83,13 @@ const taskRequest = z
       (request.sessionMode !== "fresh" || !request.execution)
     )
       ctx.addIssue({ code: "custom", message: "Invalid session mode" });
+    if (
+      request.contactKey !== undefined &&
+      (!isContactKey(request.contactKey) ||
+        !request.execution ||
+        request.sessionMode !== undefined)
+    )
+      ctx.addIssue({ code: "custom", message: "Invalid contact key" });
     if (request.attachmentMode && (!request.execution || !request.tools))
       ctx.addIssue({ code: "custom", message: "Invalid attachment mode" });
     if (request.admission && !request.execution)
@@ -303,6 +312,7 @@ export function createHostApi(
       admission?.model,
       parsed.data.attachmentMode,
       executionMode,
+      parsed.data.contactKey as string | undefined,
     );
     return id
       ? c.json({ id, status: "accepted" }, 202)

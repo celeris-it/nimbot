@@ -66,7 +66,7 @@ it.each([
       prepareStateSchema(path, kind);
       prepareStateSchema(path, kind);
       expect(read(path, "PRAGMA user_version")).toEqual({
-        user_version: kind === "server" ? 3 : kind === "tasks" ? 2 : 1,
+        user_version: kind === "server" ? 3 : kind === "tasks" ? 3 : 1,
       });
     }
     expect(read(database, select)).toEqual({ data: "saved" });
@@ -829,7 +829,10 @@ it("upgrades version 1 Host tasks transactionally and keeps the saved execution 
     output: "Retained answer",
     execution_mode: "build",
   });
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 2 });
+  expect(read(path, "SELECT contact_key FROM tasks")).toEqual({
+    contact_key: null,
+  });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 3 });
 });
 
 it("upgrades version 16 to WhatsApp channels while preserving tasks, schedules, notifications and sequence", () => {

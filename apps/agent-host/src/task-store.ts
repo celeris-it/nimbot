@@ -28,6 +28,7 @@ const tasks = sqliteTable("tasks", {
     .notNull()
     .default("build"),
   sessionMode: text("session_mode").$type<"fresh">(),
+  contactKey: text("contact_key"),
   model: text("model", { mode: "json" }).$type<ModelSelection>(),
   status: text("status", {
     enum: [
@@ -70,7 +71,7 @@ export async function openTaskStore(url: string) {
     await client.execute("PRAGMA foreign_keys = ON");
     await client.batch(
       [
-        "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, agent_id TEXT, server_task_id TEXT, session_mode TEXT CHECK(session_mode IS NULL OR (session_mode = 'fresh' AND agent_id IS NOT NULL)), model TEXT, execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build')), status TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', stop_reason TEXT, CHECK ((agent_id IS NULL AND server_task_id IS NULL) OR (agent_id IS NOT NULL AND server_task_id IS NOT NULL)), UNIQUE (agent_id, server_task_id))",
+        "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, agent_id TEXT, server_task_id TEXT, session_mode TEXT CHECK(session_mode IS NULL OR (session_mode = 'fresh' AND agent_id IS NOT NULL)), model TEXT, execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build')), contact_key TEXT CHECK(contact_key IS NULL OR (session_mode IS NULL AND agent_id IS NOT NULL)), status TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', stop_reason TEXT, CHECK ((agent_id IS NULL AND server_task_id IS NULL) OR (agent_id IS NOT NULL AND server_task_id IS NOT NULL)), UNIQUE (agent_id, server_task_id))",
         "CREATE TABLE IF NOT EXISTS task_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id), status TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', stop_reason TEXT)",
         "CREATE INDEX IF NOT EXISTS task_events_task_sequence ON task_events(task_id, sequence)",
         "CREATE TABLE IF NOT EXISTS task_usage (task_id TEXT PRIMARY KEY REFERENCES tasks(id), baseline TEXT, result TEXT)",
@@ -244,6 +245,7 @@ export async function openTaskStore(url: string) {
       sessionMode?: "fresh",
       model?: ModelSelection,
       executionMode: "plan" | "build" = "build",
+      contactKey?: string,
     ) {
       await db.batch([
         db.insert(tasks).values({
@@ -253,6 +255,7 @@ export async function openTaskStore(url: string) {
           agentId: identity?.agentId,
           serverTaskId: identity?.serverTaskId,
           sessionMode,
+          contactKey,
           model,
           executionMode,
         }),

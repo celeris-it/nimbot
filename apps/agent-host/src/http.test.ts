@@ -166,6 +166,34 @@ describe("Agent Host API", () => {
     try {
       const fresh = await submit({ execution: identity, sessionMode: "fresh" });
       const ordinary = await submit({});
+      const contact = await submit({
+        execution: {
+          ...identity,
+          serverTaskId: "a0000000-0000-4000-8000-000000000002",
+        },
+        contactKey: "contact-1",
+      });
+      expect(contexts[2]).toMatchObject({ contactKey: "contact-1" });
+      expect(contexts[1]).not.toHaveProperty("contactKey");
+      expect(await store.get(contact)).toMatchObject({
+        contactKey: "contact-1",
+        sessionMode: null,
+      });
+      for (const extra of [
+        { contactKey: "contact-1" },
+        { execution: identity, contactKey: "../owner" },
+        { execution: identity, contactKey: "contact-1", sessionMode: "fresh" },
+      ]) {
+        const response = await app.request("/tasks", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ prompt: "hi", ...extra }),
+        });
+        expect(response.status).toBe(400);
+      }
       expect(contexts[0]).toMatchObject({
         hostTaskId: fresh,
         identity,

@@ -89,6 +89,8 @@ export const mcpAgentToolsSchema = readFileSync(
 );
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
+const hostContactKeySchema =
+  "ALTER TABLE tasks ADD COLUMN contact_key TEXT CHECK(contact_key IS NULL OR (session_mode IS NULL AND agent_id IS NOT NULL));";
 const definitions = {
   "server-process": {
     version: 19,
@@ -193,11 +195,18 @@ const definitions = {
     },
   },
   tasks: {
-    version: 2,
-    current: baseline("tasks") + "\n" + hostExecutionModeSchema,
+    version: 3,
+    current: [
+      baseline("tasks"),
+      hostExecutionModeSchema,
+      hostContactKeySchema,
+    ].join("\n"),
     migrations: {
       2(db) {
         db.exec(hostExecutionModeSchema);
+      },
+      3(db) {
+        db.exec(hostContactKeySchema);
       },
     },
   },

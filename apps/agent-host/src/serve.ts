@@ -62,6 +62,10 @@ try {
         attachments.tool,
       ],
       { usage, hasCost: models.hasCost },
+      (contactKey) =>
+        createSessionFile(
+          resolve(stateDir, "contact-sessions", `${contactKey}.json`),
+        ),
     ),
     readTaskTimeoutMs(process.env),
     undefined,
