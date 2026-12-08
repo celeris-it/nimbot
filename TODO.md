@@ -12,7 +12,7 @@ from the prompt. The agent has no tool that could read another session.
 ### Agent setting
 
 - [x] Add a "Global listening" setting to the agent (panel: "Allow replies to all users").
-- [ ] When enabled, all MCP integrations for the agent are disabled by default. The owner can enable individual tools explicitly.
+- [x] When enabled, all MCP integrations for the agent are disabled by default. The owner can enable individual tools explicitly.
 - [x] Decide whether existing personal agents can switch to global listening. Their workspace, memory, and instructions may contain the owner's private data. Options: only allow it at creation, or allow it only when the agent has no workspace or memory data.
   Decision: only at creation. The setting cannot be changed afterwards.
 - [x] Versioned SQLite migration for the new setting. Update the current schema for fresh installations.

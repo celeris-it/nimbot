@@ -69,6 +69,10 @@ const revisionFields = z.object({
   revision: z.int({ error: REVISION_ERROR }).min(1, { error: REVISION_ERROR }),
 });
 const accessFields = z.object({ enabled: z.boolean() });
+const toolAccessFields = z.object({
+  tool: z.string().min(1).max(128),
+  enabled: z.boolean(),
+});
 const credentialFields = z.object({
   token: z.string().refine(isMcpBearer).nullable(),
 });
@@ -426,11 +430,40 @@ export function createMcpPanel({
   app.get("/agents/:agentId/mcp", (c) => {
     const id = c.req.param("agentId");
     return c.json({
-      definitions: catalog.list().map((definition) => ({
-        ...summarize(definition),
-        accessEnabled: catalog.accessScope(id, definition.id) !== undefined,
-      })),
+      definitions: catalog.list().map((definition) => {
+        const grantedTools = catalog.toolGrants(id, definition.id);
+        return {
+          ...summarize(definition),
+          accessEnabled: catalog.accessScope(id, definition.id) !== undefined,
+          ...(grantedTools
+            ? {
+                tools: definition.tools.map(({ name, access }) => ({
+                  name,
+                  access,
+                })),
+                grantedTools,
+              }
+            : {}),
+        };
+      }),
     });
+  });
+  app.post("/agents/:agentId/mcp/:definitionId/tools", async (c) => {
+    const fields = await jsonFields(c);
+    const access = toolAccessFields.safeParse(fields);
+    if (!access.success)
+      throw new McpCatalogValidationError("Invalid MCP tool setting.");
+    const agentId = c.req.param("agentId");
+    const definitionId = c.req.param("definitionId");
+    return catalog.setToolGrant(
+      agentId,
+      definitionId,
+      revisionOf(fields),
+      access.data.tool,
+      access.data.enabled,
+    )
+      ? c.json({ grantedTools: catalog.toolGrants(agentId, definitionId) })
+      : changed(c);
   });
   app.post("/agents/:agentId/mcp/:definitionId/access", async (c) => {
     const fields = await jsonFields(c);

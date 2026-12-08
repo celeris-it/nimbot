@@ -431,6 +431,11 @@ export const spanish = {
   Name: "Nombre",
   "Instructions (optional)": "Instrucciones (opcional)",
   "Allow replies to all users": "Permitir respuestas a todos los usuarios",
+  "This agent replies to all users. Each tool you enable runs for any user without approval, and its results are visible to that user.":
+    "Este agente responde a todos los usuarios. Cada herramienta que habilites se ejecuta para cualquier usuario sin aprobación, y sus resultados son visibles para ese usuario.",
+  "Enable {0} (read)": "Habilitar {0} (lectura)",
+  "Enable {0} (write)": "Habilitar {0} (escritura)",
+  "No tools in this integration.": "Esta integración no tiene herramientas.",
   "Anyone who writes to this agent's bot gets an answer, each in a separate conversation. The agent has no shell, files, memory, or tools, and MCP tools stay off until you enable them. Instructions are visible to every user. This cannot be changed after creation.":
     "Cualquier persona que escriba al bot de este agente recibe una respuesta, cada una en una conversación separada. El agente no tiene shell, archivos, memoria ni herramientas, y las herramientas MCP quedan desactivadas hasta que las habilites. Las instrucciones son visibles para todos los usuarios. No se puede cambiar después de crear el agente.",
   "This agent replies to all users. Instructions are visible to every user.":

@@ -1220,6 +1220,23 @@
       },
     );
   }
+  async function mcpToolAction(
+    definition: McpAgentDefinition,
+    tool: string,
+    enabled: boolean,
+  ) {
+    if (!agent) return;
+    await mutate<{ grantedTools: string[] }>(
+      `/api/agents/${encodeURIComponent(agent.id)}/mcp/${encodeURIComponent(definition.id)}/tools`,
+      JSON.stringify({ revision: definition.revision, tool, enabled }),
+      ({ grantedTools }) => {
+        mcpAgentDefinitions = mcpAgentDefinitions?.map((item) =>
+          item.id === definition.id ? { ...item, grantedTools } : item,
+        );
+        noticeMessage = () => $messages("MCP access updated.");
+      },
+    );
+  }
   async function cancelDelegation(id: string) {
     if (!agent || busy) return;
     const startedPath = path;
@@ -1908,6 +1925,7 @@
                   definitions={mcpAgentDefinitions}
                   refresh={() => load("mcp")}
                   action={mcpAgentAction}
+                  toolAction={mcpToolAction}
                 />
               {/if}
             </div>

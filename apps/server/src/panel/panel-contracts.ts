@@ -57,6 +57,9 @@ export interface McpCatalogList {
 }
 export interface McpAgentDefinition extends McpDefinitionSummary {
   accessEnabled: boolean;
+  /** Present only for global listening agents, which use tools the owner enables one by one. */
+  tools?: { name: string; access: "read" | "write" }[];
+  grantedTools?: string[];
 }
 
 export interface ScheduleSettings {

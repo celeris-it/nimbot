@@ -154,7 +154,11 @@ async function openRuntime(
       resolve(stateDir, "git-secrets"),
     );
     mcpHistory = openMcpAttemptStore(statePath);
-    mcpCatalog = openMcpCatalog(statePath, (id) => !!registry.get(id));
+    mcpCatalog = openMcpCatalog(
+      statePath,
+      (id) => !!registry.get(id),
+      (id) => registry.get(id)?.globalListening === true,
+    );
     mcpCredentials = await openMcpCredentials(
       mcpCatalog,
       resolve(stateDir, "mcp-secrets"),

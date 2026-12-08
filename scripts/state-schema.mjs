@@ -83,11 +83,15 @@ const globalListeningSchema = readFileSync(
   new URL("./state-schema/global-listening.sql", import.meta.url),
   "utf8",
 );
+export const mcpAgentToolsSchema = readFileSync(
+  new URL("./state-schema/mcp-agent-tools.sql", import.meta.url),
+  "utf8",
+);
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const definitions = {
   "server-process": {
-    version: 18,
+    version: 19,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -111,6 +115,7 @@ const definitions = {
         executionModeSchema,
         whatsappSchema,
         globalListeningSchema,
+        mcpAgentToolsSchema,
       ].join("\n");
     },
     migrations: {
@@ -167,6 +172,9 @@ const definitions = {
       },
       18(db) {
         db.exec(globalListeningSchema);
+      },
+      19(db) {
+        db.exec(mcpAgentToolsSchema);
       },
     },
   },

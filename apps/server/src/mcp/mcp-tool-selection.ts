@@ -35,10 +35,13 @@ export function createMcpToolSelection(catalog: McpCatalog) {
     const selected: SelectedTool[] = [];
     const descriptors: RemoteToolDefinition[] = [];
     // Stable ordering prevents label edits from changing the bounded selection.
-    for (const { definition, scope } of catalog.availableForAgent(agentId)) {
+    for (const { definition, scope, allowedTools } of catalog.availableForAgent(
+      agentId,
+    )) {
       const definitionId = definition.id;
       for (const tool of definition.tools) {
         if (
+          allowedTools?.has(tool.name) === false ||
           tool.enabled === false ||
           definition.blockedTools?.includes(tool.name)
         )

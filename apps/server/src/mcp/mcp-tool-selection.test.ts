@@ -308,3 +308,81 @@ it("revokes a live task capability when its pinned catalog revision changes", ()
   expect(f.selection.descriptors("a")).toHaveLength(1);
   expect(capabilities.verify(call)).toBeUndefined();
 });
+
+it("exposes no MCP tools to a global listening agent until the owner enables each one", () => {
+  const catalog = openMcpCatalog(
+    ":memory:",
+    (id) => id === "shop" || id === "personal",
+    (id) => id === "shop",
+  );
+  cleanups.push(() => catalog.close());
+  const definition = catalog.create({
+    ...settings,
+    tools: [
+      settings.tools[0],
+      { ...settings.tools[0], name: "delete", access: "write" },
+    ],
+  });
+  const selection = createMcpToolSelection(catalog);
+  const names = (agentId: string) =>
+    selection.available(agentId).map(({ tool }) => tool.name);
+  expect(names("shop")).toEqual([]);
+  expect(names("personal")).toEqual(["search", "delete"]);
+  expect(catalog.toolGrants("personal", definition.id)).toBeUndefined();
+
+  expect(
+    catalog.setToolGrant(
+      "shop",
+      definition.id,
+      definition.revision,
+      "search",
+      true,
+    ),
+  ).toBe(true);
+  expect(names("shop")).toEqual(["search"]);
+  expect(
+    catalog.setToolGrant(
+      "shop",
+      definition.id,
+      definition.revision,
+      "absent",
+      true,
+    ),
+  ).toBe(false);
+  expect(
+    catalog.setToolGrant(
+      "shop",
+      definition.id,
+      definition.revision + 1,
+      "delete",
+      true,
+    ),
+  ).toBe(false);
+  expect(
+    catalog.setToolGrant(
+      "personal",
+      definition.id,
+      definition.revision,
+      "search",
+      true,
+    ),
+  ).toBe(false);
+
+  catalog.setToolGrant(
+    "shop",
+    definition.id,
+    definition.revision,
+    "search",
+    false,
+  );
+  expect(names("shop")).toEqual([]);
+  catalog.setToolGrant(
+    "shop",
+    definition.id,
+    definition.revision,
+    "delete",
+    true,
+  );
+  catalog.removeAgentAccess("shop");
+  expect(names("shop")).toEqual([]);
+});

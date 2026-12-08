@@ -1,3 +1,4 @@
+import { mcpAgentToolsSchema } from "../../../../scripts/state-schema.mjs";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
@@ -204,6 +205,8 @@ function definition(row: Record<string, unknown>): McpDefinition {
 export function openMcpCatalog(
   path: string,
   agentExists: (id: string) => boolean,
+  /** Global listening agents get only tools the owner enabled one by one. */
+  globalListening: (id: string) => boolean = () => false,
 ) {
   const db = new DatabaseSync(path);
   try {
@@ -247,9 +250,21 @@ export function openMcpCatalog(
       BEGIN
         INSERT INTO mcp_retired_secrets (ref) VALUES (OLD.secret_ref);
       END;`);
+    db.exec(mcpAgentToolsSchema);
   } catch (error) {
     db.close();
     throw error;
+  }
+
+  /** Tools the owner enabled for a global listening agent; undefined for personal agents. */
+  function toolGrants(agentId: string, id: string): string[] | undefined {
+    if (!globalListening(agentId)) return undefined;
+    return db
+      .prepare(
+        "SELECT tool_name FROM mcp_agent_tool_grants WHERE agent_id = ? AND definition_id = ? ORDER BY tool_name",
+      )
+      .all(agentId, id)
+      .map((row) => String(row.tool_name));
   }
 
   function readDefinition(row: Record<string, unknown>): McpDefinition {
@@ -495,6 +510,30 @@ export function openMcpCatalog(
           ).changes === 1
       );
     },
+    toolGrants,
+    setToolGrant(
+      agentId: string,
+      id: string,
+      revision: number,
+      tool: string,
+      enabled: boolean,
+    ): boolean {
+      if (!agentExists(agentId) || !globalListening(agentId)) return false;
+      const row = db
+        .prepare("SELECT * FROM mcp_definitions WHERE id = ? AND revision = ?")
+        .get(id, revision);
+      if (!row || !readDefinition(row).tools.some((t) => t.name === tool))
+        return false;
+      if (enabled)
+        db.prepare(
+          "INSERT OR IGNORE INTO mcp_agent_tool_grants (agent_id, definition_id, tool_name) VALUES (?, ?, ?)",
+        ).run(agentId, id, tool);
+      else
+        db.prepare(
+          "DELETE FROM mcp_agent_tool_grants WHERE agent_id = ? AND definition_id = ? AND tool_name = ?",
+        ).run(agentId, id, tool);
+      return true;
+    },
     accessScope(agentId: string, id: string): string | undefined {
       if (!agentExists(agentId)) return undefined;
       const row = db
@@ -516,14 +555,22 @@ export function openMcpCatalog(
          ORDER BY d.id`,
         )
         .iterate(agentId);
-      for (const row of rows)
+      for (const row of rows) {
+        const definition = readDefinition(row);
+        const grants = toolGrants(agentId, definition.id);
+        if (grants?.length === 0) continue;
         yield {
-          definition: readDefinition(row),
+          definition,
           scope: String(row.access_scope),
+          allowedTools: grants && new Set(grants),
         };
+      }
     },
     removeAgentAccess(agentId: string): void {
       db.prepare("DELETE FROM mcp_agent_access WHERE agent_id = ?").run(
+        agentId,
+      );
+      db.prepare("DELETE FROM mcp_agent_tool_grants WHERE agent_id = ?").run(
         agentId,
       );
     },

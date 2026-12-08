@@ -866,3 +866,77 @@ it("authenticates retained MCP history, scopes detail reads, and validates filte
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it("lets the owner enable individual MCP tools for a global listening agent", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "nimbot-mcp-panel-global-"));
+  const agentExists = (id: string) => ["shop", "personal"].includes(id);
+  const catalog = openMcpCatalog(
+    join(dir, "server.sqlite"),
+    agentExists,
+    (id) => id === "shop",
+  );
+  try {
+    const config = readPanelConfig({
+      PANEL_PASSWORD_HASH: await hashPassword("test-password"),
+    });
+    const panel = createPanel(config, {
+      mcp: {
+        catalog,
+        credentials: await openMcpCredentials(catalog, join(dir, "secrets")),
+        agentExists,
+        discover: vi.fn(),
+      },
+    });
+    const login = await panel.request("/api/login", {
+      method: "POST",
+      headers: { Origin: config.origin },
+      body: new URLSearchParams({ password: "test-password" }),
+    });
+    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+    const get = async (url: string) =>
+      (await panel.request(url, { headers: { Cookie: cookie } })).json();
+    const post = (url: string, body: object) =>
+      panel.request(url, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: config.origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    const { id, revision } = catalog.create(draft);
+    expect(await get("/api/agents/shop/mcp")).toMatchObject({
+      definitions: [
+        { id, tools: [{ name: "search", access: "read" }], grantedTools: [] },
+      ],
+    });
+    const personal = (await get("/api/agents/personal/mcp")) as {
+      definitions: object[];
+    };
+    expect(personal.definitions[0]).not.toHaveProperty("grantedTools");
+    const tools = `/api/agents/shop/mcp/${id}/tools`;
+    const enabled = await post(tools, {
+      revision,
+      tool: "search",
+      enabled: true,
+    });
+    expect(enabled.status).toBe(200);
+    expect(await enabled.json()).toEqual({ grantedTools: ["search"] });
+    expect(
+      (await post(tools, { revision, tool: "missing", enabled: true })).status,
+    ).toBe(409);
+    expect(
+      (
+        await post(`/api/agents/personal/mcp/${id}/tools`, {
+          revision,
+          tool: "search",
+          enabled: true,
+        })
+      ).status,
+    ).toBe(409);
+  } finally {
+    catalog.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
