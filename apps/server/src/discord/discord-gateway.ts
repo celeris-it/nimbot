@@ -26,6 +26,10 @@ export function createDiscordGateway(
     ownerId: string;
     isCurrent(): boolean;
     message(message: DiscordDirectMessage): void;
+    /** Text DMs from anyone else, for a global listening agent; omit to ignore them. */
+    contactMessage?(
+      message: DiscordDirectMessage & { authorId: string; authorName: string },
+    ): void;
     interaction?(interaction: DiscordApprovalInteraction): void;
   },
   connect: (url: string) => Socket = (url) => new WebSocket(url),
@@ -250,7 +254,26 @@ export function createDiscordGateway(
                   content: data.content,
                   ...(attachment ? { attachment } : {}),
                 });
-            }
+            } else if (
+              options.contactMessage &&
+              !data.guild_id &&
+              isDiscordId(author.id) &&
+              author.id !== options.ownerId &&
+              author.id !== options.botId &&
+              author.bot !== true &&
+              !data.webhook_id &&
+              isDiscordId(data.id) &&
+              isDiscordId(data.channel_id) &&
+              typeof data.content === "string" &&
+              data.content.length <= 4000
+            )
+              options.contactMessage({
+                id: data.id,
+                channelId: data.channel_id,
+                content: data.content,
+                authorId: author.id,
+                authorName: String(author.global_name ?? author.username ?? ""),
+              });
           }
           sequence = payload.s;
         }

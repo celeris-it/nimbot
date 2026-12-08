@@ -289,10 +289,27 @@ async function openRuntime(
         current.channelId === task.origin.channelId
       );
     }
+    /** A global listening contact's DM with the agent's current Discord bot. */
+    function servesDiscordContact(task: DiscordDestination) {
+      return (
+        task.contactId !== undefined &&
+        registry.get(task.agentId)?.globalListening === true &&
+        registry.getDiscordConnection(task.agentId)?.botId ===
+          task.origin.botId &&
+        contactStore.isActive(
+          task.agentId,
+          task.contactId,
+          "discord",
+          task.origin.ownerId,
+        )
+      );
+    }
     function discordAdmit(task: DiscordDestination) {
       return (
         runtimeReady(task.agentId) &&
-        matchesDiscord(task) &&
+        (task.contactId === undefined
+          ? matchesDiscord(task)
+          : servesDiscordContact(task)) &&
         !!registry.getHostCredentialRef(task.agentId)
       );
     }
@@ -577,6 +594,13 @@ async function openRuntime(
         ? {
             get: (id) => taskServices.get(id),
             inbox: discordInbox,
+            contacts: contactStore,
+            replyToContact: (agentId, contactId, origin, text) => {
+              const task = { agentId, contactId, origin };
+              return discordDelivery.sendTask(task, text, () =>
+                servesDiscordContact(task),
+              );
+            },
             async listSchedules(agentId, origin) {
               const agent = registry.get(agentId);
               if (!agent) return;

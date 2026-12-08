@@ -226,9 +226,16 @@ export function createDiscordNotifications(
     if (
       approval &&
       (target.botId !== approval.task.origin.botId ||
-        target.ownerId !== approval.task.origin.ownerId)
+        (approval.task.contactId === undefined &&
+          target.ownerId !== approval.task.origin.ownerId))
     )
       return { status: "failed", sentParts: 0, reason: "unavailable" };
+    if (approval?.task.contactId !== undefined) {
+      // A contact gets answers in its own DM and never approval buttons.
+      if (approval.buttons || !snowflake(approval.task.origin.ownerId))
+        return { status: "failed", sentParts: 0, reason: "unavailable" };
+      target = { ...target, ownerId: approval.task.origin.ownerId };
+    }
     // Serialize a bot's requests so concurrent callers also honor its cooldown.
     const previous = queues.get(target.botId) ?? Promise.resolve();
     const result = previous.then(() => deliver(target, text, approval));
@@ -253,7 +260,7 @@ export function createDiscordNotifications(
       if (
         !target ||
         target.botId !== botId ||
-        target.ownerId !== ownerId ||
+        (task.contactId === undefined && target.ownerId !== ownerId) ||
         !target.token.trim() ||
         !target.isCurrent() ||
         signal.aborted ||

@@ -105,7 +105,7 @@ it("limits each contact's messages per minute and per day", async () => {
   let update = 0;
   for (let i = 0; i < CONTACT_RATE_LIMITS.perMinute; i++)
     f.send(first.contact.id, update++);
-  expect(f.admit()).toEqual({ status: "rate_limited" });
+  expect(f.admit().status).toBe("rate_limited");
   expect(f.admit("43").status).toBe("accepted");
   f.clock.at += 60_001;
   expect(f.admit().status).toBe("accepted");
@@ -116,7 +116,7 @@ it("limits each contact's messages per minute and per day", async () => {
   )
     f.send(first.contact.id, update++);
   f.clock.at += 60_001;
-  expect(f.admit()).toEqual({ status: "rate_limited" });
+  expect(f.admit().status).toBe("rate_limited");
   f.clock.at += 86_400_000;
   expect(f.admit().status).toBe("accepted");
 });

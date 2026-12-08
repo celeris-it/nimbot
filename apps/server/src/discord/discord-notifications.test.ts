@@ -232,3 +232,37 @@ it("rechecks connection removal after opening the DM", async () => {
   });
   expect(f.request).toHaveBeenCalledTimes(1);
 });
+
+it("answers a global listening contact in its own DM and never sends it buttons", async () => {
+  const contactUser = "567890123456789012";
+  const f = setup([
+    Response.json({
+      id: channelId,
+      type: 1,
+      recipients: [{ id: contactUser }],
+    }),
+    message(),
+  ]);
+  const task = {
+    agentId: "a",
+    contactId: "contact-1",
+    origin: { platform: "discord", botId, ownerId: contactUser, channelId },
+  } as const;
+  expect(await f.adapter.sendTask(task, "Hello Ana")).toMatchObject({
+    status: "delivered",
+  });
+  expect(JSON.parse(String(f.request.mock.calls[0]![1]!.body))).toEqual({
+    recipient_id: contactUser,
+  });
+  await expect(
+    f.adapter.sendApproval(task, "Approve?", [
+      { label: "Yes", customId: "ap:abcdefghijkl:y", allow: true },
+      { label: "No", customId: "ap:abcdefghijkl:n", allow: false },
+    ]),
+  ).rejects.toThrow();
+  expect(f.request).toHaveBeenCalledTimes(2);
+  const ownerTask = { ...task, contactId: undefined };
+  expect(await f.adapter.sendTask(ownerTask, "Hello")).toMatchObject({
+    status: "failed",
+  });
+});

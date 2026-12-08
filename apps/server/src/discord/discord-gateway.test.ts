@@ -296,3 +296,63 @@ it("admits attachment-only DMs with sanitized metadata and no CDN URL", () => {
   });
   f.gateway.close();
 });
+
+it("passes other people's private text messages to the contact handler only when one is set", () => {
+  vi.useFakeTimers();
+  const sockets: Socket[] = [];
+  const message = vi.fn();
+  const contactMessage = vi.fn();
+  const gateway = createDiscordGateway(
+    {
+      token: "secret",
+      botId: "123",
+      ownerId: "456",
+      isCurrent: () => true,
+      message,
+      contactMessage,
+    },
+    () => {
+      const socket = new Socket();
+      sockets.push(socket);
+      return socket;
+    },
+    () => 0.5,
+  );
+  const socket = sockets[0]!;
+  socket.receive({ op: 10, d: { heartbeat_interval: 1000 } });
+  socket.receive({
+    op: 0,
+    s: 1,
+    t: "READY",
+    d: { user: { id: "123" }, session_id: "session" },
+  });
+  const data = {
+    id: "789",
+    channel_id: "987",
+    author: { id: "999", global_name: "Ana" },
+    content: "hello",
+  };
+  for (const change of [
+    { guild_id: "1" },
+    { author: { id: "999", bot: true } },
+    { author: { id: "123" } },
+    { webhook_id: "1" },
+  ])
+    socket.receive({
+      op: 0,
+      s: 2,
+      t: "MESSAGE_CREATE",
+      d: { ...data, ...change },
+    });
+  expect(contactMessage).not.toHaveBeenCalled();
+  socket.receive({ op: 0, s: 3, t: "MESSAGE_CREATE", d: data });
+  expect(contactMessage).toHaveBeenCalledWith({
+    id: "789",
+    channelId: "987",
+    content: "hello",
+    authorId: "999",
+    authorName: "Ana",
+  });
+  expect(message).not.toHaveBeenCalled();
+  gateway.close();
+});

@@ -21,7 +21,7 @@ export const CONTACT_RATE_LIMITS = { perMinute: 6, perDay: 200 } as const;
 export type ContactAdmission =
   | { status: "accepted"; contact: Contact }
   | { status: "blocked" }
-  | { status: "rate_limited" };
+  | { status: "rate_limited"; contact: Contact };
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -106,7 +106,7 @@ export function openContactStore(path: string, now: () => number = Date.now) {
         sentSince(contact.id, at - MINUTE) >= CONTACT_RATE_LIMITS.perMinute ||
         sentSince(contact.id, at - DAY) >= CONTACT_RATE_LIMITS.perDay
       )
-        return { status: "rate_limited" };
+        return { status: "rate_limited", contact };
       return { status: "accepted", contact };
     },
     get,

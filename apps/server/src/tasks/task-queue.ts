@@ -60,6 +60,8 @@ export interface DiscordConversation {
 
 export interface DiscordDestination {
   agentId: string;
+  /** For a global listening contact, `origin.ownerId` is that contact's user ID. */
+  contactId?: string;
   origin: DiscordConversation;
 }
 
@@ -1591,7 +1593,7 @@ export function openTaskStore(path: string) {
         const id = randomUUID();
         const now = Date.now();
         db.prepare(
-          `INSERT INTO tasks (id, agent_id, platform, discord_bot_id, discord_owner_id, discord_channel_id, discord_message_id, discord_attachment, prompt, status, created_at, updated_at) VALUES (?, ?, 'discord', ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+          `INSERT INTO tasks (id, agent_id, platform, discord_bot_id, discord_owner_id, discord_channel_id, discord_message_id, discord_attachment, prompt, status, created_at, updated_at, contact_id) VALUES (?, ?, 'discord', ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
         ).run(
           id,
           task.agentId,
@@ -1603,17 +1605,20 @@ export function openTaskStore(path: string) {
           task.prompt,
           now,
           now,
+          task.contactId ?? null,
         );
-        const confirmation = admitMode(
-          id,
-          task.agentId,
-          task.prompt,
-          !!(
-            task.discordAttachment?.document ||
-            task.discordAttachment?.replyMessageId ||
-            task.discordAttachment?.error
-          ),
-        );
+        const confirmation = task.contactId
+          ? undefined
+          : admitMode(
+              id,
+              task.agentId,
+              task.prompt,
+              !!(
+                task.discordAttachment?.document ||
+                task.discordAttachment?.replyMessageId ||
+                task.discordAttachment?.error
+              ),
+            );
         db.exec("COMMIT");
         return {
           id,
@@ -2277,12 +2282,14 @@ export function createRoutedTaskQueue(
       origin: DiscordQueuedTask["origin"],
       prompt: string,
       discordAttachment?: DiscordAttachmentInput,
+      contactId?: string,
     ) {
       const saved = config.store.enqueueDiscord({
         agentId: config.agentId,
         origin,
         prompt,
         discordAttachment,
+        ...(contactId === undefined ? {} : { contactId }),
       });
       if (!saved.duplicate)
         (config.log ?? defaultLog).info("task.queued", {

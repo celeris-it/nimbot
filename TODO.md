@@ -20,7 +20,7 @@ from the prompt. The agent has no tool that could read another session.
 ### Access (Server, Telegram and Discord)
 
 - [ ] `agent-access.ts`: in global listening mode, accept private chats from any user, not only the owner chat. Keep rejecting groups and channels.
-  Progress: Telegram done. Discord and WhatsApp pending.
+  Progress: Telegram and Discord done. WhatsApp pending.
   Decision: Telegram, Discord, and WhatsApp. On WhatsApp, each contact's own 24-hour window applies.
 - [x] New `contacts` table: agent, channel, platform user ID, display name, first seen, last seen, blocked.
 - [x] Per-contact rate limit (messages per minute and per day).

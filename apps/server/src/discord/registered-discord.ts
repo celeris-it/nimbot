@@ -5,6 +5,8 @@ import type { openDiscordInbox } from "./discord-inbox.js";
 import { createDiscordGateway } from "./discord-gateway.js";
 import { syncDiscordAvatar } from "./discord-avatar.js";
 import { log } from "../logger.js";
+import type { ContactStore } from "../contacts/contact-store.js";
+import type { DiscordQueuedTask } from "../tasks/task-queue.js";
 
 /** Independent Gateway per configured agent. Tokens and incoming DMs stay on the server. */
 export function createRegisteredDiscord(
@@ -19,6 +21,15 @@ export function createRegisteredDiscord(
       agentId: string,
       origin: Parameters<ReturnType<typeof createBotTasks>["submitDiscord"]>[0],
     ): Promise<void>;
+    /** Present when global listening agents may answer anyone. */
+    contacts?: Pick<ContactStore, "admit">;
+    /** A short notice in a contact's DM; it never creates a task. */
+    replyToContact?(
+      agentId: string,
+      contactId: string,
+      origin: DiscordQueuedTask["origin"],
+      text: string,
+    ): Promise<unknown>;
   },
   loadAvatar?: (id: string) => Promise<Buffer | undefined>,
 ) {
@@ -94,11 +105,69 @@ export function createRegisteredDiscord(
       }
       dispatch();
       runner?.resume();
+      const contacts = tasks?.contacts;
+      const contactMessage =
+        runner && contacts && registry.get(id)?.globalListening
+          ? (message: {
+              id: string;
+              channelId: string;
+              content: string;
+              authorId: string;
+              authorName: string;
+            }) => {
+              if (!current(id, entry, connection.credentialRef)) return;
+              const admission = contacts.admit({
+                agentId: id,
+                channel: "discord",
+                platformUserId: message.authorId,
+                displayName: message.authorName,
+              });
+              if (admission.status === "blocked") return;
+              const origin = {
+                platform: "discord" as const,
+                botId: connection.botId,
+                ownerId: message.authorId,
+                channelId: message.channelId,
+                messageId: message.id,
+              };
+              const text = message.content.trim();
+              const notice =
+                admission.status === "rate_limited"
+                  ? "You are sending messages too quickly. Wait a moment and try again."
+                  : !text
+                    ? "I can only read text messages."
+                    : text.startsWith("/") && text !== "/stop"
+                      ? "Command not available. Send a text message."
+                      : undefined;
+              if (admission.status === "accepted" && text === "/stop") {
+                runner.discordControl.stop(origin);
+                return;
+              }
+              if (notice) {
+                void track(
+                  tasks.replyToContact?.(
+                    id,
+                    admission.contact.id,
+                    origin,
+                    notice,
+                  ) ?? Promise.resolve(),
+                ).catch(() => {});
+                return;
+              }
+              runner.submitDiscord(
+                origin,
+                message.content,
+                undefined,
+                admission.contact.id,
+              );
+            }
+          : undefined;
       entry.gateway = makeGateway({
         token,
         botId: connection.botId,
         ownerId: connection.ownerId,
         isCurrent: () => current(id, entry, connection.credentialRef),
+        ...(contactMessage ? { contactMessage } : {}),
         interaction: (interaction) => {
           if (runner && current(id, entry, connection.credentialRef))
             void track(runner.answerDiscord(interaction)).catch(() => {});
