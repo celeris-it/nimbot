@@ -495,6 +495,7 @@ Open and inspect the supplied image to answer the owner's request. If you cannot
     }
     if (
       result === "blocked" ||
+      result === "handed_off" ||
       (typeof result === "object" && result.duplicate)
     )
       return;

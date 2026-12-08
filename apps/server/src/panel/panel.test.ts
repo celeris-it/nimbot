@@ -1085,6 +1085,8 @@ describe("contacts", () => {
       firstSeenAt: 1,
       lastSeenAt: 2,
       blockedAt: null,
+      handoffAt: null,
+      handoffReason: null,
       tokens: { today: 10, month: 30 },
     };
     const setBlocked = vi.fn(

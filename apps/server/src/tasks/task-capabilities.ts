@@ -42,8 +42,11 @@ const SCHEDULE_MCP_OPERATIONS = new Set([
   "catalog-mcp.call",
   "catalog-mcp.read-result",
 ]);
-/** The only operations a global listening task may hold: owner-granted MCP tools. */
-const GLOBAL_LISTENING_OPERATIONS = SCHEDULE_MCP_OPERATIONS;
+/** The only operations a global listening task may hold: owner-granted MCP tools and a handoff to a person. */
+const GLOBAL_LISTENING_OPERATIONS = new Set([
+  ...SCHEDULE_MCP_OPERATIONS,
+  "contact.request_human",
+]);
 const operationForTask = (task: RoutedTask, operation: string) =>
   task.scheduleId === undefined ||
   operation.startsWith("schedule.") ||

@@ -23,6 +23,7 @@ import { createMcpCatalogToolDefinitions } from "./mcp-catalog-tools.js";
 import { createMemoryTools } from "./memory-tools.js";
 import { createPeerToolDefinitions } from "./peer-tools.js";
 import { createScheduleToolDefinitions } from "./schedule-tools.js";
+import { createContactToolDefinitions } from "./contact-tools.js";
 import { readListenConfig } from "./listen-config.js";
 
 try {
@@ -71,6 +72,7 @@ try {
         ...createMcpCatalogToolDefinitions(),
         ...createPeerToolDefinitions(),
         ...createScheduleToolDefinitions(),
+        ...createContactToolDefinitions(),
         attachments.tool,
       ],
       { usage, hasCost: models.hasCost },

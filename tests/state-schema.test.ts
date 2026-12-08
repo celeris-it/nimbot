@@ -106,7 +106,7 @@ it("migrates subprocess state with saved Telegram and Discord connections to opt
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(
     read(path, "SELECT owner_id, bot_id, credential_ref FROM agents"),
@@ -232,7 +232,7 @@ it("upgrades subprocess v2 schedules and run history to the fresh v3 schema", ()
   const run = read(migrated, "SELECT * FROM schedule_runs");
   for (const path of [migrated, fresh]) {
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
     expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   }
   expect(read(migrated, "SELECT * FROM schedules")).toEqual({
@@ -269,7 +269,7 @@ it("migrates version 3 task history without changing execution identity or infer
   );
   const previous = read(path, "SELECT * FROM tasks");
   prepareStateSchema(path, kind);
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "SELECT * FROM tasks")).toEqual({
     ...previous,
     execution_mode: "build",
@@ -321,7 +321,7 @@ it("retires the memory switch in fresh and upgraded Server state while preservin
   for (const path of [existing, fixture(kind)]) {
     prepareStateSchema(path, kind);
     prepareStateSchema(path, kind);
-    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+    expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
     expect(
       read(
         path,
@@ -373,7 +373,7 @@ it("adds an empty rule list to fresh and upgraded Server state while preserving 
           name: "Agent A",
           instructions: "Be brief",
         });
-      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+      expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
       expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
       expect(registry.get("a")?.instructions).toBe("Be brief");
       expect(registry.rules.list(null)).toEqual([]);
@@ -481,7 +481,7 @@ it("preserves version 8 HTTPS catalog state while adding local MCP settings", ()
   `,
   );
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(
     read(
       path,
@@ -508,11 +508,11 @@ it("migrates the previous subprocess schema while retaining existing installatio
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
   db.exec(
-    "ALTER TABLE mcp_definitions DROP COLUMN public_environment_json; DROP TABLE mcp_attempts; ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json; DROP TABLE git_credentials; ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 9;",
+    "ALTER TABLE mcp_definitions DROP COLUMN public_environment_json; DROP TABLE mcp_attempts; ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json; DROP TABLE git_credentials; ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 9;",
   );
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "SELECT count(*) AS count FROM git_credentials")).toEqual({
     count: 0,
   });
@@ -526,10 +526,10 @@ it("migrates version 10 to MCP history while preserving Git credentials and invo
     ALTER TABLE tool_invocations DROP COLUMN mcp_diagnostic_json;
     INSERT INTO git_credentials (id, host, username, secret_ref) VALUES ('git', 'example.test', 'user', 'saved-ref');
     INSERT INTO tool_invocations (task_id, invocation_id, operation, arguments_json, result_json, created_at) VALUES ('task', 'invocation', 'write', '{}', '{"ok":true,"result":"saved"}', 1);
-    ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 10;`);
+    ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 10;`);
   db.close();
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "SELECT secret_ref FROM git_credentials")).toEqual({
     secret_ref: "saved-ref",
   });
@@ -551,7 +551,7 @@ it("migrates version 11 preserving MCP tools, access and private bindings", () =
   db.exec(`ALTER TABLE mcp_definitions DROP COLUMN public_environment_json;
     INSERT INTO mcp_definitions (id,label,endpoint,local_json,enabled,tools_json,secret_ref) VALUES ('mcp','Saved','','{"launcher":"pnpm","args":["example"]}',1,'[]','private-ref');
     INSERT INTO mcp_agent_access (agent_id,definition_id,enabled,scope) VALUES ('agent','mcp',0,'saved-scope');
-    ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 11;`);
+    ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 11;`);
   db.close();
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
@@ -569,7 +569,7 @@ it("migrates version 11 preserving MCP tools, access and private bindings", () =
     enabled: 0,
     scope: "saved-scope",
   });
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
 });
 
 it("upgrades version 12 to web chat without losing referenced tasks, indexes or sequence allocation", () => {
@@ -608,7 +608,7 @@ it("upgrades version 12 to web chat without losing referenced tasks, indexes or 
   const path = fixture("server-process", sql);
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "SELECT prompt, web_request_id FROM tasks")).toEqual({
     prompt: "Retained message",
@@ -693,7 +693,7 @@ it("migrates version 13 web messages and schedules without losing results, notic
   );
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "PRAGMA integrity_check")).toEqual({
     integrity_check: "ok",
@@ -755,7 +755,7 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
   try {
-    db.exec(`DROP TABLE web_chat_exports; DROP TABLE web_chat_files; DROP TABLE agent_execution_modes; ALTER TABLE tasks DROP COLUMN execution_mode; ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 14;
+    db.exec(`DROP TABLE web_chat_exports; DROP TABLE web_chat_files; DROP TABLE agent_execution_modes; ALTER TABLE tasks DROP COLUMN execution_mode; ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 14;
       INSERT INTO tasks(id,agent_id,platform,web_request_id,prompt,status,created_at,updated_at) VALUES ('saved-web','a','web','saved-request','Saved message','completed',1,2);
       INSERT INTO task_execution_details(task_id,response_text,delivery) VALUES ('saved-web','Saved result','delivered');`);
   } finally {
@@ -763,7 +763,7 @@ it("upgrades web chat files from version 14 transactionally while preserving mes
   }
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "SELECT prompt FROM tasks WHERE id='saved-web'")).toEqual({
     prompt: "Saved message",
   });
@@ -786,7 +786,7 @@ it("upgrades version 15 Server tasks to Build without losing history and persist
   try {
     db.exec(`ALTER TABLE tasks DROP COLUMN execution_mode;
       DROP TABLE agent_execution_modes;
-      ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id;
+      ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id;
       PRAGMA user_version = 15;
       INSERT INTO tasks(id,agent_id,platform,web_request_id,prompt,status,created_at,updated_at)
       VALUES ('old','a','web','request','Retained task','queued',1,1);`);
@@ -881,7 +881,7 @@ it("upgrades version 16 to WhatsApp channels while preserving tasks, schedules, 
   expect(() => read(path, "SELECT whatsapp_owner_id FROM tasks")).toThrow();
   prepareStateSchema(path, "server-process");
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(read(path, "PRAGMA foreign_key_check")).toBeUndefined();
   expect(read(path, "PRAGMA integrity_check")).toEqual({
     integrity_check: "ok",
@@ -943,13 +943,13 @@ it("upgrades version 17 agents to personal agents without changing saved setting
   prepareStateSchema(path, "server-process");
   const db = new DatabaseSync(path);
   try {
-    db.exec(`ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 17;
+    db.exec(`ALTER TABLE agents DROP COLUMN global_listening; ALTER TABLE agents DROP COLUMN reference_text; ALTER TABLE agents DROP COLUMN contact_token_budget; ALTER TABLE agents DROP COLUMN contacts_token_budget; ALTER TABLE agents DROP COLUMN contact_retention_days; DROP TABLE contact_messages; ALTER TABLE contacts DROP COLUMN handoff_at; ALTER TABLE contacts DROP COLUMN handoff_reason; ALTER TABLE tasks DROP COLUMN contact_id; ALTER TABLE whatsapp_incoming_messages DROP COLUMN contact_id; PRAGMA user_version = 17;
       INSERT INTO agents (id, name, owner_id, instructions) VALUES ('saved', 'Saved', 42, 'Kept');`);
   } finally {
     db.close();
   }
   prepareStateSchema(path, "server-process");
-  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 24 });
+  expect(read(path, "PRAGMA user_version")).toEqual({ user_version: 25 });
   expect(
     read(path, "SELECT owner_id, instructions, global_listening FROM agents"),
   ).toEqual({ owner_id: 42, instructions: "Kept", global_listening: 0 });

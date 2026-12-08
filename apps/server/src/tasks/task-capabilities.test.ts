@@ -404,7 +404,7 @@ it("rejects malformed call identities and revokes only the named agent's task", 
   expect(f.issue()).toBeUndefined();
 });
 
-it("grants a global listening task only catalog MCP operations", async () => {
+it("grants a global listening task only catalog MCP operations and the handoff", async () => {
   const f = await fixture();
   f.grants.set("a", [
     "memory.search",
@@ -413,6 +413,7 @@ it("grants a global listening task only catalog MCP operations", async () => {
     "peer.note",
     "catalog-mcp.list",
     "catalog-mcp.call",
+    "contact.request_human",
   ]);
   const restricted = createTaskCapabilities({
     store: f.store,
@@ -422,7 +423,7 @@ it("grants a global listening task only catalog MCP operations", async () => {
   cleanups.push(async () => restricted.close());
   expect(
     restricted.issue("a", f.taskId, f.controller.signal, 10000)?.operations,
-  ).toEqual(["catalog-mcp.call", "catalog-mcp.list"]);
+  ).toEqual(["catalog-mcp.call", "catalog-mcp.list", "contact.request_human"]);
   f.grants.set("a", ["memory.search"]);
   expect(
     restricted.issue("a", f.taskId, f.controller.signal, 10000),

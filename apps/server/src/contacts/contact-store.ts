@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { contactsSchema } from "../../../../scripts/state-schema.mjs";
 
@@ -13,6 +13,9 @@ export interface Contact {
   firstSeenAt: number;
   lastSeenAt: number;
   blockedAt: number | null;
+  /** Set while a person handles the conversation; the agent does not answer. */
+  handoffAt: number | null;
+  handoffReason: string | null;
 }
 
 /** Messages a contact may send before the agent stops answering for a while. */
@@ -21,6 +24,7 @@ export const CONTACT_RATE_LIMITS = { perMinute: 6, perDay: 200 } as const;
 export type ContactAdmission =
   | { status: "accepted"; contact: Contact }
   | { status: "blocked" }
+  | { status: "handed_off"; contact: Contact }
   | { status: keyof typeof CONTACT_NOTICES; contact: Contact };
 
 /** What a refused contact is told; a blocked contact is told nothing. */
@@ -44,6 +48,9 @@ function contactRow(row: Record<string, unknown>): Contact {
     firstSeenAt: Number(row.first_seen_at),
     lastSeenAt: Number(row.last_seen_at),
     blockedAt: row.blocked_at == null ? null : Number(row.blocked_at),
+    handoffAt: row.handoff_at == null ? null : Number(row.handoff_at),
+    handoffReason:
+      row.handoff_reason == null ? null : String(row.handoff_reason),
   };
 }
 
@@ -125,6 +132,7 @@ export function openContactStore(
       );
       const contact = find(input.agentId, input.channel, input.platformUserId)!;
       if (contact.blockedAt !== null) return { status: "blocked" };
+      if (contact.handoffAt !== null) return { status: "handed_off", contact };
       if (
         sentSince(contact.id, at - MINUTE) >= CONTACT_RATE_LIMITS.perMinute ||
         sentSince(contact.id, at - DAY) >= CONTACT_RATE_LIMITS.perDay
@@ -208,12 +216,73 @@ export function openContactStore(
         db.prepare(
           "DELETE FROM whatsapp_incoming_messages WHERE agent_id = ? AND contact_id = ?",
         ).run(agentId, contactId);
+        db.prepare(
+          "DELETE FROM contact_messages WHERE agent_id = ? AND contact_id = ?",
+        ).run(agentId, contactId);
         db.exec("COMMIT");
         return true;
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
       }
+    },
+    /** Pauses the agent for this contact until the owner resumes it; true when newly paused. */
+    requestHuman(agentId: string, contactId: string, reason: string): boolean {
+      return (
+        db
+          .prepare(
+            "UPDATE contacts SET handoff_at = ?, handoff_reason = ? WHERE id = ? AND agent_id = ? AND handoff_at IS NULL",
+          )
+          .run(now(), reason.trim().slice(0, 500) || null, contactId, agentId)
+          .changes === 1
+      );
+    },
+    resumeAgent(agentId: string, contactId: string): boolean {
+      return (
+        db
+          .prepare(
+            "UPDATE contacts SET handoff_at = NULL, handoff_reason = NULL WHERE id = ? AND agent_id = ?",
+          )
+          .run(contactId, agentId).changes === 1
+      );
+    },
+    /** A message the agent did not handle, kept for the owner; duplicates by external ID are ignored. */
+    recordMessage(
+      contact: Pick<Contact, "id" | "agentId">,
+      direction: "in" | "out",
+      content: string,
+      externalId?: string,
+    ) {
+      const text = content.trim().slice(0, 4096);
+      if (!text) return;
+      db.prepare(
+        `INSERT OR IGNORE INTO contact_messages (id, agent_id, contact_id, direction, external_id, content, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        randomUUID(),
+        contact.agentId,
+        contact.id,
+        direction,
+        externalId ?? null,
+        text,
+        now(),
+      );
+    },
+    /** Messages exchanged while a person handled the conversation, oldest first. */
+    handoffMessages(agentId: string, contactId: string, limit = 100) {
+      return db
+        .prepare(
+          `SELECT * FROM (SELECT rowid, id, direction, content, created_at FROM contact_messages
+          WHERE agent_id = ? AND contact_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)
+          ORDER BY created_at, rowid`,
+        )
+        .all(agentId, contactId, limit)
+        .map((row) => ({
+          id: String(row.id),
+          direction: row.direction as "in" | "out",
+          content: String(row.content),
+          createdAt: Number(row.created_at),
+        }));
     },
     close() {
       db.close();

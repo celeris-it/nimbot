@@ -25,7 +25,7 @@ export function createRegisteredDiscord(
       origin: Parameters<ReturnType<typeof createBotTasks>["submitDiscord"]>[0],
     ): Promise<void>;
     /** Present when global listening agents may answer anyone. */
-    contacts?: Pick<ContactStore, "admit">;
+    contacts?: Pick<ContactStore, "admit" | "recordMessage">;
     /** A short notice in a contact's DM; it never creates a task. */
     replyToContact?(
       agentId: string,
@@ -126,6 +126,16 @@ export function createRegisteredDiscord(
                 displayName: message.authorName,
               });
               if (admission.status === "blocked") return;
+              if (admission.status === "handed_off") {
+                // A person answers from the panel; keep the message for them.
+                contacts.recordMessage(
+                  admission.contact,
+                  "in",
+                  message.content,
+                  `dc:${message.id}`,
+                );
+                return;
+              }
               const origin = {
                 platform: "discord" as const,
                 botId: connection.botId,

@@ -53,7 +53,7 @@ export function createRegisteredBots(
     /** Shared agent runner owned outside the Telegram polling lifecycle. */
     tasks?: (agentId: string) => Promise<ReturnType<typeof createBotTasks>>;
     /** Present when global listening agents may answer anyone. */
-    contacts?: Pick<ContactStore, "admit" | "isActive">;
+    contacts?: Pick<ContactStore, "admit" | "isActive" | "recordMessage">;
   },
   secrets: Pick<Awaited<ReturnType<typeof openBotSecrets>>, "read">,
   hosts: { read(id: string): Promise<AgentHostConfig> },
@@ -125,6 +125,14 @@ export function createRegisteredBots(
               admit: (user) => admitContact(user).status,
               submit(botId, chatId, userId, name, prompt, updateId) {
                 const admission = admitContact({ id: userId, name });
+                if (admission.status === "handed_off")
+                  // A person answers from the panel; keep the message for them.
+                  contactStore!.recordMessage(
+                    admission.contact,
+                    "in",
+                    prompt,
+                    `tg:${updateId}`,
+                  );
                 if (admission.status !== "accepted") return admission.status;
                 return tasks.submit(
                   botId,

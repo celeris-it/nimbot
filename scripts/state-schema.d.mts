@@ -8,6 +8,7 @@ export const whatsappContactsSchema: string;
 export const agentReferenceSchema: string;
 export const contactBudgetsSchema: string;
 export const contactRetentionSchema: string;
+export const contactHandoffsSchema: string;
 export const taskExecutionSchema: string;
 export const executionModeSchema: string;
 

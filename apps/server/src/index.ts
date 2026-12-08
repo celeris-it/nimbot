@@ -30,6 +30,10 @@ import {
 } from "./providers/agent-usage.js";
 import { createHostMemories } from "./memory/host-memories.js";
 import { createHostContacts } from "./contacts/host-contacts.js";
+import {
+  createHandoffTool,
+  REQUEST_HUMAN_OPERATION,
+} from "./contacts/contact-handoff.js";
 import { openApprovalStore } from "./approvals/approval-store.js";
 import { openAgentGrants } from "./peers/agent-grants.js";
 import { openAgentNotes } from "./peers/agent-notes.js";
@@ -271,6 +275,33 @@ async function openRuntime(
   try {
     const hosts = { read: (id: string) => processAgents!.readHost(id) };
     const hostContacts = createHostContacts((id) => hosts.read(id));
+    /** Tells the owner on the first connected channel that a contact asked for a person. */
+    async function notifyHandoff(
+      agentId: string,
+      contact: { id: string; name: string; handoffAt: number },
+      reason: string,
+    ) {
+      const agent = registry.get(agentId);
+      const channel =
+        agent?.credentialRef && agent.ownerId
+          ? "telegram"
+          : registry.getDiscordConnection(agentId)
+            ? "discord"
+            : registry.getWhatsAppConnection(agentId)
+              ? "whatsapp"
+              : undefined;
+      if (!agent || !channel) return;
+      await notifications.send(
+        agentId,
+        `handoff-${contact.id}-${contact.handoffAt}`,
+        channel,
+        `${contact.name} asked ${agent.name} for a person${reason ? `: ${reason.slice(0, 300)}` : "."} The agent stopped answering them. Reply and resume it from Contacts in the panel.`,
+      );
+    }
+    const handoffTool = createHandoffTool({
+      contacts: contactStore,
+      notifyOwner: notifyHandoff,
+    });
     /** The Host goes first: a failure there leaves the Server's copy to retry. */
     async function deleteContactConversation(
       agentId: string,
@@ -513,11 +544,14 @@ async function openRuntime(
               ...memoryOperationsForTask(task),
               ...peerTools.operations(task),
               ...mcpTools.operations(task),
+              ...(task.contactId === undefined
+                ? []
+                : [REQUEST_HUMAN_OPERATION]),
             ],
             globalListening: () => registry.get(id)?.globalListening === true,
             onIssue: mcpTools.snapshot,
           },
-          toolHandlers: peerTools.handlers,
+          toolHandlers: (guard) => [...peerTools.handlers(guard), handoffTool],
           resolveToolHandler: mcpTools.resolveCatalog,
           delegation: {
             canHandoff,
@@ -717,6 +751,16 @@ async function openRuntime(
           displayName: message.name,
         });
         if (admission.status === "blocked") return { duplicate: true };
+        if (admission.status === "handed_off") {
+          // A person answers from the panel; keep the message for them.
+          contactStore.recordMessage(
+            admission.contact,
+            "in",
+            message.content,
+            `wa:${message.id}`,
+          );
+          return { duplicate: true };
+        }
         if (admission.status !== "accepted") {
           const task = {
             agentId: id,

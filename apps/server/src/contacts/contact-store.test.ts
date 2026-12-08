@@ -197,3 +197,31 @@ it("finds conversations without messages since a time", async () => {
   ]);
   expect(f.contacts.staleConversations("other", 9_000_000)).toEqual([]);
 });
+
+it("keeps messages for a person while the agent is paused for a contact", async () => {
+  const f = await fixture();
+  const admission = f.admit();
+  if (admission.status !== "accepted") throw new Error("not admitted");
+  const id = admission.contact.id;
+  expect(f.contacts.requestHuman("shop", id, "Refund")).toBe(true);
+  expect(f.contacts.requestHuman("shop", id, "Again")).toBe(false);
+  expect(f.contacts.get("shop", id)).toMatchObject({ handoffReason: "Refund" });
+  const paused = f.admit();
+  expect(paused.status).toBe("handed_off");
+  f.contacts.recordMessage(admission.contact, "in", "Hello?", "tg:1");
+  f.contacts.recordMessage(admission.contact, "in", "Hello?", "tg:1");
+  f.contacts.recordMessage(admission.contact, "out", "Hi, I am Bea.");
+  expect(
+    f.contacts.handoffMessages("shop", id).map((m) => [m.direction, m.content]),
+  ).toEqual([
+    ["in", "Hello?"],
+    ["out", "Hi, I am Bea."],
+  ]);
+  f.contacts.setBlocked("shop", id, true);
+  expect(f.admit().status).toBe("blocked");
+  f.contacts.setBlocked("shop", id, false);
+  expect(f.contacts.resumeAgent("shop", id)).toBe(true);
+  expect(f.admit().status).toBe("accepted");
+  expect(f.contacts.deleteConversation("shop", id)).toBe(true);
+  expect(f.contacts.handoffMessages("shop", id)).toEqual([]);
+});

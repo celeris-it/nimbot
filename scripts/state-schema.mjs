@@ -111,13 +111,17 @@ export const contactRetentionSchema = readFileSync(
   new URL("./state-schema/contact-retention.sql", import.meta.url),
   "utf8",
 );
+export const contactHandoffsSchema = readFileSync(
+  new URL("./state-schema/contact-handoffs.sql", import.meta.url),
+  "utf8",
+);
 const hostExecutionModeSchema =
   "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'build' CHECK(execution_mode IN ('plan', 'build'));";
 const hostContactKeySchema =
   "ALTER TABLE tasks ADD COLUMN contact_key TEXT CHECK(contact_key IS NULL OR (session_mode IS NULL AND agent_id IS NOT NULL));";
 const definitions = {
   "server-process": {
-    version: 24,
+    version: 25,
     applicationId: 0x4e494d50,
     get current() {
       return [
@@ -148,6 +152,7 @@ const definitions = {
         agentReferenceSchema,
         contactBudgetsSchema,
         contactRetentionSchema,
+        contactHandoffsSchema,
       ].join("\n");
     },
     migrations: {
@@ -223,6 +228,9 @@ const definitions = {
       },
       24(db) {
         db.exec(contactRetentionSchema);
+      },
+      25(db) {
+        db.exec(contactHandoffsSchema);
       },
     },
   },
