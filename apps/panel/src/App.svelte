@@ -51,14 +51,15 @@
     Select,
     TextField,
   } from "./components/index.js";
-  import type { IconName } from "./components/icons.js";
   import AgentForm from "./AgentForm.svelte";
   import AgentChannels from "./AgentChannels.svelte";
   import AgentStatus from "./AgentStatus.svelte";
   import OptionSearch from "./top-bar/OptionSearch.svelte";
-  import AgentSwitcher from "./top-bar/AgentSwitcher.svelte";
   import { configurationOptions } from "./option-search.js";
-  import AgentNavigation from "./AgentNavigation.svelte";
+  import AgentNavigation, {
+    type AgentSectionLink,
+  } from "./navigation/AgentNavigation.svelte";
+  import AgentDock from "./navigation/AgentDock.svelte";
   import Rules from "./Rules.svelte";
   import Skills from "./Skills.svelte";
   import ProviderSettings from "./ProviderSettings.svelte";
@@ -166,11 +167,10 @@
   const notice = $derived(noticeMessage?.() ?? "");
   let password = $state("");
   let deleteData = $state(false);
-  const labelsKey = "nimbot-panel-nav-labels";
   let compact = $state(false);
-  let rail = $state(false);
   let menuOpen = $state(false);
-  let navigationExpanded = $state(storedLabels());
+  let chatWidget = $state<ReturnType<typeof ChatWidget>>();
+  let unreadByAgent = $state<Record<string, number>>({});
   let controller: AbortController | undefined;
   let inFlight = false;
   let route = $derived(
@@ -234,7 +234,6 @@
     ).filter((link) => link.available),
   );
   const authenticationPage = $derived(path === "/login" || path === "/setup");
-  let desktopSidebar = $derived(rail && session && !authenticationPage);
   let pageCard = $derived(!!session && !authenticationPage);
   let agentListLoading = $derived(path === "/" ? !loaded : directoryLoading);
   let agentListUnavailable = $derived(
@@ -243,58 +242,90 @@
   let agentLinks = $derived(
     (
       [
-        { view: "setup", label: $messages("Overview"), icon: "home" },
-        { view: "channels", label: $messages("Channels"), icon: "link" },
+        {
+          view: "setup",
+          label: $messages("Overview"),
+          icon: "home",
+          group: "Agent",
+        },
+        {
+          view: "channels",
+          label: $messages("Channels"),
+          icon: "link",
+          group: "Agent",
+        },
         {
           view: "usage",
           label: $messages("Model and usage"),
           icon: "activity",
+          group: "Agent",
+        },
+        {
+          view: "contacts",
+          label: $messages("Contacts"),
+          icon: "chat",
+          group: "Agent",
+          hidden: !agent?.settings?.globalListening,
         },
         {
           view: "rules",
           label: $messages("Rules"),
           icon: "check",
+          group: "Behavior",
           hidden: !session?.capabilities.rules,
         },
         {
           view: "skills",
           label: $messages("Skills"),
           icon: "notebook",
+          group: "Behavior",
           hidden: !session?.capabilities.skills,
         },
         {
-          view: "contacts",
-          label: $messages("Contacts"),
-          icon: "chat",
-          hidden: !agent?.settings?.globalListening,
+          view: "memory",
+          label: $messages("Memory"),
+          icon: "notebook",
+          group: "Behavior",
         },
-        { view: "memory", label: $messages("Memory"), icon: "notebook" },
-        { view: "approvals", label: $messages("Approvals"), icon: "shield" },
-        { view: "access", label: $messages("Access"), icon: "key" },
+        {
+          view: "schedules",
+          label: scheduleText.link,
+          icon: "clock",
+          group: "Behavior",
+        },
+        {
+          view: "approvals",
+          label: $messages("Approvals"),
+          icon: "shield",
+          group: "Control",
+        },
+        {
+          view: "access",
+          label: $messages("Access"),
+          icon: "key",
+          group: "Control",
+        },
         {
           view: "executions",
           label: $messages("Executions"),
           icon: "activity",
+          group: "Control",
           hidden: !session?.capabilities.executions,
         },
         {
           view: "delegations",
           label: $messages("Delegations"),
           icon: "delegate",
+          group: "Control",
         },
-        { view: "schedules", label: scheduleText.link, icon: "clock" },
         {
           view: "settings",
           label: $messages("Agent settings"),
           icon: "settings",
+          group: "Control",
           hidden: !agent?.capabilities.edit,
         },
-      ] satisfies {
-        view: string;
-        label: string;
-        icon: IconName;
-        hidden?: boolean;
-      }[]
+      ] satisfies (AgentSectionLink & { hidden?: boolean })[]
     ).filter((link) => !link.hidden),
   );
   let currentAgent = $derived(
@@ -391,21 +422,6 @@
         : title,
   );
 
-  function storedLabels() {
-    try {
-      return localStorage.getItem(labelsKey) !== "hidden";
-    } catch {
-      return true;
-    }
-  }
-  function toggleLabels() {
-    navigationExpanded = !navigationExpanded;
-    try {
-      localStorage.setItem(labelsKey, navigationExpanded ? "shown" : "hidden");
-    } catch {
-      // Storage can be unavailable; the choice then lasts for this visit only.
-    }
-  }
   async function focusDestination(
     fallback = true,
     previousFocus = document.activeElement,
@@ -1504,15 +1520,12 @@
 
   onMount(() => {
     const compactWidth = window.matchMedia("(width < 600px)");
-    const railWidth = window.matchMedia("(width >= 840px)");
     const syncNavigation = () => {
       compact = compactWidth.matches;
-      rail = railWidth.matches;
       if (!compact) menuOpen = false;
     };
     syncNavigation();
     compactWidth.addEventListener("change", syncNavigation);
-    railWidth.addEventListener("change", syncNavigation);
     const syncAppearance = () => {
       if (appearance === "system") applyAppearance(appearance);
     };
@@ -1555,7 +1568,6 @@
       clearInterval(timer);
       mcpRuntimePoll?.abort();
       compactWidth.removeEventListener("change", syncNavigation);
-      railWidth.removeEventListener("change", syncNavigation);
       systemAppearance.removeEventListener("change", syncAppearance);
       controller?.abort();
       document.removeEventListener("click", click);
@@ -1578,43 +1590,30 @@
     >
   </a>
 {/snippet}
-{#snippet mainNavLink(link: (typeof mainLinks)[number])}
-  <li>
-    <a
-      href={link.href}
-      aria-label={link.label}
-      aria-current={path === link.href
-        ? "page"
-        : (link.href === "/" && route) || (link.href === "/mcp" && mcpRoute)
-          ? "location"
-          : undefined}
-    >
-      <Icon name={link.icon} />
-      <span aria-hidden="true" data-ui="navigation-label">{link.label}</span>
-    </a>
-  </li>
-{/snippet}
-{#snippet signOut(inSidebar: boolean)}
-  <ActionButton
-    variant="ghost"
-    type="button"
-    aria-label={$messages("Sign out")}
-    disabled={busy}
-    onclick={() => mutate("/api/logout", {}, expired)}
-  >
-    <Icon name="logout" size={inSidebar ? 18 : 16} />
-    <span
-      aria-hidden="true"
-      data-ui={inSidebar ? "navigation-label" : undefined}
-    >
-      {$messages("Sign out")}
-    </span>
-  </ActionButton>
-{/snippet}
-<header class="navbar" data-ui="top-bar">
-  <div class="navbar-start">{@render wordmark()}</div>
+{#if pageCard && (!compact || menuOpen)}
+  <AgentDock
+    agents={status.agents}
+    links={mainLinks}
+    {path}
+    currentAgentId={currentAgent?.id}
+    section={switchSection}
+    unread={unreadByAgent}
+    {busy}
+    signOut={() => mutate("/api/logout", {}, expired)}
+  />
+{/if}
+<header class="navbar" data-ui="top-bar" data-shell={pageCard || undefined}>
   {#if pageCard}
-    <div class="navbar-center">
+    <div class="navbar-start">
+      <p data-ui="breadcrumb">
+        {#if route && currentAgent}
+          <a href={`/agents/${route[1]}/setup`}>{currentAgent.name}</a>
+          <span aria-hidden="true">/</span>
+        {/if}
+        <span>{viewLabel}</span>
+      </p>
+    </div>
+    <div class="navbar-end" data-ui="header-actions">
       <OptionSearch
         {options}
         loading={agentListLoading}
@@ -1622,32 +1621,18 @@
         refresh={refreshAgentDirectory}
         bind:query={optionQuery}
       />
-    </div>
-    <div class="navbar-end" data-ui="header-actions">
-      {#if path !== "/"}
-        {#key path}
-          <AgentSwitcher
-            agents={status.agents}
-            current={currentAgent}
-            section={switchSection}
-            loading={agentListLoading}
-            unavailable={agentListUnavailable}
-            refresh={refreshAgentDirectory}
-          />
-        {/key}
-      {/if}
       {#if compact}<ActionButton
           variant="ghost"
           type="button"
           aria-expanded={menuOpen}
-          aria-controls="main-navigation-links"
+          aria-controls="main-navigation"
           onclick={() => (menuOpen = !menuOpen)}
           ><Icon name={menuOpen ? "collapsePanel" : "expandPanel"} size={16} />
           {$messages("Menu")}</ActionButton
         >{/if}
-      {#if !desktopSidebar}{@render signOut(false)}{/if}
     </div>
   {:else}
+    <div class="navbar-start">{@render wordmark()}</div>
     <div class="navbar-end">
       <span data-ui="installation"
         ><Icon name="shield" size={15} />
@@ -1657,56 +1642,15 @@
   {/if}
 </header>
 <div data-ui="panel-shell">
-  {#if session && !authenticationPage && (!compact || menuOpen)}
-    <nav
-      aria-label={$messages("Main navigation")}
-      data-ui="main-navigation"
-      data-expanded={!rail || navigationExpanded}
-    >
-      {#if desktopSidebar}
-        <ActionButton
-          variant="ghost"
-          type="button"
-          aria-label={navigationExpanded
-            ? $messages("Hide labels")
-            : $messages("Show labels")}
-          aria-expanded={navigationExpanded}
-          aria-controls="main-navigation-links"
-          onclick={toggleLabels}
-        >
-          <Icon name={navigationExpanded ? "collapsePanel" : "expandPanel"} />
-          {#if navigationExpanded}<span>{$messages("Hide labels")}</span>{/if}
-        </ActionButton>{/if}
-      <div id="main-navigation-links">
-        <ul class="menu">
-          {#each mainLinks as link (link.href)}
-            {#if !desktopSidebar || link.href !== "/settings"}
-              {@render mainNavLink(link)}
-            {/if}
-          {/each}
-        </ul>
-        {#if desktopSidebar}
-          {@const settings = mainLinks.find(
-            (link) => link.href === "/settings",
-          )}
-          <div data-ui="sidebar-actions">
-            {#if settings}
-              <ul class="menu">
-                {@render mainNavLink(settings)}
-              </ul>
-            {/if}
-            {@render signOut(true)}
-          </div>
-        {/if}
-      </div>
-    </nav>
-  {/if}
   <div data-ui="page-layout">
     {#if !missing && agent && route}
       {#key path}<AgentNavigation
           links={agentLinks}
-          agentId={agent.id}
+          {agent}
           currentView={route[2] === "token" ? "channels" : route[2]}
+          openChat={session?.capabilities.chat && chatWidget
+            ? () => void chatWidget?.openFor(agent!.id)
+            : undefined}
         />{/key}
     {/if}
     <main
@@ -2185,6 +2129,8 @@
 
 {#if session?.capabilities.chat && !authenticationPage}
   <ChatWidget
+    bind:this={chatWidget}
+    bind:unreadByAgent
     agents={status.agents}
     currentAgentId={currentAgent?.id}
     onExpired={expired}

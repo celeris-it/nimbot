@@ -32,13 +32,15 @@ test("creates a shared skill, edits files, customizes an agent copy and restores
     .getByRole("form", { name: "Create skill" })
     .getByRole("button", { name: "Create skill" })
     .click();
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
     "Skills updated. Changes are available from the next task.",
   );
   await page.getByRole("button", { name: "SKILL.md", exact: true }).click();
   await page.getByLabel("File content").fill(markdown + "\nUPDATED");
   await page.getByRole("button", { name: "Save file" }).click();
-  await expect(page.getByRole("status")).toContainText("Skills updated");
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Skills updated",
+  );
   await page.getByLabel("Relative file path").fill("references/data.bin");
   await page.getByLabel("File to upload").setInputFiles({
     name: "data.bin",

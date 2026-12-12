@@ -36,6 +36,16 @@ test("keeps offline replies across reloads and clears them after reading", async
   await expect(counter(page)).toHaveCount(0);
   await reply(page);
   await expect(counter(page)).toHaveText("1", { timeout: 10000 });
+  const dockAgent = page
+    .getByRole("navigation", { name: "Main navigation" })
+    .locator('a[href^="/agents/notifications-test/"]');
+  await expect(dockAgent).toHaveAccessibleName("Researcher, Running, 1 unread");
+  await expect(dockAgent.locator('[data-ui="dock-unread"]')).toHaveText("1");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .locator('a[href^="/agents/chat-test/"] [data-ui="dock-unread"]'),
+  ).toHaveCount(0);
   await page.reload();
   await expect(counter(page)).toHaveText("1");
   await page.getByRole("button", { name: /Chat with agents/ }).click();
@@ -46,6 +56,8 @@ test("keeps offline replies across reloads and clears them after reading", async
     page.getByText("Reply: Notification test", { exact: true }),
   ).toBeVisible();
   await expect(counter(page)).toHaveCount(0);
+  await expect(dockAgent).toHaveAccessibleName("Researcher, Running");
+  await expect(dockAgent.locator('[data-ui="dock-unread"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Close chat", exact: true }).click();
   await page.reload();
   await expect(counter(page)).toHaveCount(0);

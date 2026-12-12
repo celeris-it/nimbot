@@ -25,7 +25,9 @@ test("manages shared Git credentials with masked tokens, translations and keyboa
     "password",
   );
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Git credentials saved.");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "Git credentials saved.",
+  );
   const entry = page.getByRole("region", {
     name: "git.panel-test.example:8443",
   });
@@ -108,7 +110,7 @@ test("manages shared Git credentials with masked tokens, translations and keyboa
   await expect(
     page.getByRole("region", { name: "git.panel-test.example:8443" }),
   ).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
     "Credenciales Git eliminadas.",
   );
   await expect(

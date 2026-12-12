@@ -73,9 +73,7 @@ describe("panel messages", () => {
     for (const english of Object.values(panelErrorMessages))
       expect(spanish).toHaveProperty([english]);
 
-    expect(translator("es")("Switch agent, {0}", "Mistral")).toBe(
-      "Cambiar de agente, Mistral",
-    );
+    expect(translator("es")("{0} unread", "99+")).toBe("99+ sin leer");
   });
 
   it("translates known API errors and has a fallback for unknown codes", () => {

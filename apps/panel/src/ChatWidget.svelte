@@ -28,10 +28,12 @@
     agents,
     currentAgentId,
     onExpired,
+    unreadByAgent = $bindable({}),
   }: {
     agents: AgentSummary[];
     currentAgentId?: string;
     onExpired: () => void;
+    unreadByAgent?: Record<string, number>;
   } = $props();
   let panel: HTMLDialogElement;
   let trigger: HTMLButtonElement;
@@ -84,6 +86,9 @@
       return counts;
     }, {}),
   );
+  $effect(() => {
+    unreadByAgent = unreadCounts;
+  });
   let updatesController: AbortController | undefined;
   let pollingUpdates = false;
 
@@ -226,6 +231,11 @@
         transcript.getBoundingClientRect().top -
         offset;
     else transcript.scrollTop = top;
+  }
+  export async function openFor(agentId: string) {
+    selected = agentId;
+    if (open) await load(true);
+    else await show();
   }
   async function show() {
     if (!selected || !agents.some((agent) => agent.id === selected)) {

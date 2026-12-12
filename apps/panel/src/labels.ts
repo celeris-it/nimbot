@@ -236,3 +236,10 @@ export const processLabels = {
   stopped: "Stopped",
   failed: "Failed",
 } as const;
+export function processTone(state: keyof typeof processLabels) {
+  return state === "running"
+    ? "good"
+    : state === "stopped"
+      ? "idle"
+      : "warning";
+}

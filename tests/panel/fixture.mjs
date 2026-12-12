@@ -5,7 +5,7 @@ import { openMcpAttemptStore } from "../../apps/server/dist/mcp/mcp-attempt-stor
 import { openGitCredentials } from "../../apps/server/dist/git/git-credentials.js";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { URL } from "node:url";
@@ -43,7 +43,9 @@ const keys = new Map();
 let providerLogin;
 let providerBusy;
 let providersOffline;
-const stateDir = mkdtempSync(join(tmpdir(), "nimbot-panel-fixture-"));
+const stateDir = mkdtempSync(
+  join(realpathSync(tmpdir()), "nimbot-panel-fixture-"),
+);
 const statePath = join(stateDir, "server.sqlite");
 const registry = openAgentRegistry(statePath);
 const tasks = openTaskStore(statePath);
