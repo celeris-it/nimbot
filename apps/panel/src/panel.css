@@ -123,6 +123,7 @@
   --page-max-width: 1200px;
   --app-bar-height: 72px;
   --dock-width: 76px;
+  --top-bar-height: 60px;
   --agent-column-width: 240px;
   --frame-start: 0px;
   --dock-background: #11141a;
@@ -320,7 +321,7 @@ svg {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding-block: 14px;
+  padding-block: 0 14px;
   background: var(--dock-background);
   border-inline-end: 1px solid var(--color-base-300);
 }
@@ -333,16 +334,17 @@ svg {
   padding: 0;
   list-style: none;
 }
-[data-ui="dock-agents"]::before {
+[data-ui="agent-dock"] > [data-ui="dock-links"] {
+  margin-block-start: auto;
+  gap: 4px;
+  padding-block-start: 10px;
+}
+[data-ui="dock-links"]::before {
   content: "";
   inline-size: 32px;
   block-size: 1px;
-  margin-block-end: 4px;
+  margin-block-end: 6px;
   background: var(--color-base-300);
-}
-[data-ui="dock-links"] {
-  margin-block-start: auto;
-  gap: 4px !important;
 }
 [data-ui="agent-dock"] :is(a, button) {
   position: relative;
@@ -352,9 +354,18 @@ svg {
   text-decoration: none;
 }
 [data-ui="dock-logo"] {
-  inline-size: 44px;
-  block-size: 44px;
-  border-radius: 12px;
+  inline-size: 100%;
+  block-size: var(--top-bar-height);
+  flex-shrink: 0;
+  margin-block-end: 4px;
+}
+[data-ui="dock-logo"]::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 22px;
+  block-size: 1px;
+  background: var(--color-base-300);
 }
 [data-ui="dock-links"] :is(a, button) {
   inline-size: 44px;
@@ -2101,4 +2112,22 @@ main:focus {
 }
 [data-tone="danger"] .section-title > [data-ui="icon"] {
   color: var(--color-error);
+}
+@media (width >= 600px) {
+  [data-ui="top-bar"][data-shell] {
+    box-sizing: border-box;
+    block-size: var(--top-bar-height);
+    min-block-size: 0;
+    flex-wrap: nowrap;
+    padding-block: 0;
+  }
+  [data-ui="top-bar"][data-shell] > .navbar-end {
+    display: flex;
+  }
+  [data-ui="top-bar"][data-shell] [data-ui="option-search"] {
+    order: 0;
+    flex: 0 1 24rem;
+    width: auto;
+    min-width: 0;
+  }
 }
