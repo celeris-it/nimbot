@@ -4,6 +4,7 @@
     AgentSummary,
     ChatExchange,
     ChatPage,
+    ChatUpdates,
   } from "../../server/src/panel/panel-contracts.js";
   import { ApiError, post, request } from "./api.js";
   import {
@@ -15,6 +16,13 @@
   import AgentAvatar from "./components/AgentAvatar.svelte";
   import Markdown from "./chat/Markdown.svelte";
   import { prepareMarkdown } from "./chat/markdown.js";
+  import {
+    badgeCount,
+    mergeReadState,
+    parseReadState,
+    unreadStorageKey,
+    type ChatReadState,
+  } from "./chat/unread.js";
 
   let {
     agents,
@@ -60,6 +68,95 @@
   let sendError = $state<unknown>();
   let atBottom = $state(true);
   let announcement = $state("");
+  let readState = $state<ChatReadState>();
+  let replies = $state<ChatUpdates["replies"]>([]);
+  const readIds = $derived(new Set(readState?.read ?? []));
+  const unread = $derived(
+    replies.filter(
+      (reply) =>
+        agents.some((agent) => agent.id === reply.agentId) &&
+        !readIds.has(reply.id),
+    ),
+  );
+  const unreadCounts = $derived(
+    unread.reduce<Record<string, number>>((counts, reply) => {
+      counts[reply.agentId] = (counts[reply.agentId] ?? 0) + 1;
+      return counts;
+    }, {}),
+  );
+  let updatesController: AbortController | undefined;
+  let pollingUpdates = false;
+
+  function saveReadState(next: ChatReadState) {
+    try {
+      const stored = parseReadState(localStorage.getItem(unreadStorageKey));
+      if (stored) next = mergeReadState(next, stored);
+      const encoded = JSON.stringify(next);
+      if (localStorage.getItem(unreadStorageKey) !== encoded)
+        localStorage.setItem(unreadStorageKey, encoded);
+    } catch {
+      /* Keep notifications working in memory when storage is unavailable. */
+    }
+    readState = next;
+  }
+  function markVisibleRead() {
+    if (
+      !readState ||
+      !open ||
+      loading ||
+      document.hidden ||
+      !document.hasFocus() ||
+      !transcript ||
+      transcript.scrollHeight -
+        transcript.scrollTop -
+        transcript.clientHeight >=
+        80
+    )
+      return;
+    const ids = exchanges
+      .filter(
+        (item) =>
+          item.finishedAt !== null &&
+          item.finishedAt >= readState!.since &&
+          (!!item.response ||
+            item.files?.some((file) => file.direction === "output")),
+      )
+      .map((item) => item.id);
+    if (ids.some((id) => !readIds.has(id)))
+      saveReadState(
+        mergeReadState(readState, { since: readState.since, read: ids }),
+      );
+  }
+  async function loadUpdates() {
+    if (pollingUpdates || document.hidden) return;
+    pollingUpdates = true;
+    const current = new AbortController();
+    updatesController = current;
+    try {
+      const data = await request<ChatUpdates>(
+        `/api/chat/updates${readState ? `?since=${readState.since}` : ""}`,
+        {
+          signal: AbortSignal.any([
+            current.signal,
+            AbortSignal.timeout(15_000),
+          ]),
+        },
+      );
+      if (current.signal.aborted) return;
+      if (!readState) saveReadState({ since: data.since, read: [] });
+      replies = data.replies;
+      markVisibleRead();
+    } catch (cause) {
+      if (
+        !current.signal.aborted &&
+        cause instanceof ApiError &&
+        cause.status === 401
+      )
+        onExpired();
+    } finally {
+      pollingUpdates = false;
+    }
+  }
   let controller: AbortController | undefined;
   let version = 0;
   let loadedOlder = false;
@@ -225,6 +322,7 @@
       if (attempt === version) {
         refreshing = false;
         loading = false;
+        markVisibleRead();
       }
     }
   }
@@ -365,11 +463,32 @@
     }).format(at);
   }
   onMount(() => {
+    try {
+      readState = parseReadState(localStorage.getItem(unreadStorageKey));
+    } catch {
+      /* Storage is optional. */
+    }
+    void loadUpdates();
+    const updatesTimer = setInterval(() => void loadUpdates(), 5000);
+    const storage = (event: StorageEvent) => {
+      if (event.key !== unreadStorageKey) return;
+      const next = parseReadState(event.newValue);
+      if (!next) return;
+      saveReadState(readState ? mergeReadState(readState, next) : next);
+      void loadUpdates();
+    };
+    const focused = () => {
+      markVisibleRead();
+      void loadUpdates();
+    };
+    window.addEventListener("storage", storage);
+    window.addEventListener("focus", focused);
     richPicker = CSS.supports("appearance", "base-select");
     const timer = setInterval(() => {
       if (open && !document.hidden) void load();
     }, 2000);
     const visible = () => {
+      if (!document.hidden) void loadUpdates();
       if (!document.hidden && open) void load();
       else controller?.abort();
     };
@@ -406,6 +525,10 @@
     document.addEventListener("focusin", focus);
     return () => {
       clearInterval(timer);
+      clearInterval(updatesTimer);
+      updatesController?.abort();
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("focus", focused);
       controller?.abort();
       document.removeEventListener("visibilitychange", visible);
       document.removeEventListener("keydown", escape);
@@ -415,18 +538,34 @@
 </script>
 
 <div class="fab">
-  <button
-    bind:this={trigger}
-    type="button"
-    class="btn btn-accent btn-circle btn-lg"
-    aria-label={$messages("Chat with agents")}
-    aria-expanded={open}
-    aria-controls="agent-chat"
-    onclick={() => (open ? close() : void show())}
-  >
-    <Icon name="chat" />
-  </button>
+  <div class="indicator">
+    {#if unread.length}
+      <span
+        class="indicator-item badge badge-error badge-sm"
+        aria-hidden="true"
+        data-ui="chat-unread-count">{badgeCount(unread.length)}</span
+      >
+    {/if}
+    <button
+      bind:this={trigger}
+      type="button"
+      class="btn btn-accent btn-circle btn-lg"
+      aria-label={unread.length
+        ? `${$messages("Chat with agents")} · ${$messages("Unread messages")}: ${unread.length}`
+        : $messages("Chat with agents")}
+      aria-expanded={open}
+      aria-controls="agent-chat"
+      onclick={() => (open ? close() : void show())}
+    >
+      <Icon name="chat" />
+    </button>
+  </div>
 </div>
+<span class="sr-only" role="status"
+  >{unread.length
+    ? `${$messages("Unread messages")}: ${unread.length}`
+    : ""}</span
+>
 <dialog
   bind:this={panel}
   id="agent-chat"
@@ -485,6 +624,11 @@
                     small
                   />{/key}
                 <span class="truncate">{selectedAgent.name}</span>
+                {#if unreadCounts[selectedAgent.id]}<span
+                    class="badge badge-error badge-sm"
+                    aria-label={`${$messages("Unread messages")}: ${unreadCounts[selectedAgent.id]}`}
+                    >{badgeCount(unreadCounts[selectedAgent.id] ?? 0)}</span
+                  >{/if}
               {/if}
             </button>
           {/if}
@@ -496,7 +640,14 @@
                   small
                 />
                 <span class="min-w-0 truncate">{agent.name}</span>
-              {:else}{agent.name}{/if}
+                {#if unreadCounts[agent.id]}<span
+                    class="badge badge-error badge-sm"
+                    aria-label={`${$messages("Unread messages")}: ${unreadCounts[agent.id]}`}
+                    >{badgeCount(unreadCounts[agent.id] ?? 0)}</span
+                  >{/if}
+              {:else}{agent.name}{unreadCounts[agent.id]
+                  ? ` (${$messages("Unread messages")}: ${badgeCount(unreadCounts[agent.id] ?? 0)})`
+                  : ""}{/if}
             </option>
           {/each}
         </select>
@@ -537,6 +688,7 @@
             transcript.scrollTop -
             transcript.clientHeight <
           80;
+        markVisibleRead();
       }}
     >
       {#if !agents.length}<p>

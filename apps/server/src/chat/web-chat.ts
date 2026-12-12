@@ -19,6 +19,10 @@ export interface ChatPage {
   approvals: WebApproval[];
   available: boolean;
 }
+export interface ChatUpdates {
+  since: number;
+  replies: { id: string; agentId: string; finishedAt: number }[];
+}
 export function createWebChat(
   store: TaskStore,
   stateDir: string,
@@ -33,6 +37,20 @@ export function createWebChat(
   return {
     available,
     files,
+    updates(since?: number): ChatUpdates {
+      // The first visit establishes a server-clock baseline, not an unread backlog.
+      if (since === undefined) return { since: Date.now(), replies: [] };
+      return {
+        since,
+        replies: store
+          .chatReplyCandidates(since)
+          .flatMap(({ saved, ...reply }) =>
+            saved || history.detail(reply.agentId, reply.id)?.response
+              ? [reply]
+              : [],
+          ),
+      };
+    },
     list(agentId: string, before?: number): ChatPage {
       const pendingExports = new Set(store.pendingWebExports(agentId));
       if (available(agentId) && pendingExports.size)

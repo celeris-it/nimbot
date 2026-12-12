@@ -1247,6 +1247,27 @@ export function openTaskStore(path: string) {
         throw error;
       }
     },
+    chatReplyCandidates(since: number) {
+      return db
+        .prepare(
+          `SELECT t.id, t.agent_id AS agentId, t.updated_at AS finishedAt,
+        CASE WHEN d.response_text IS NOT NULL OR EXISTS
+          (SELECT 1 FROM web_chat_files f WHERE f.task_id = t.id AND f.direction = 'output')
+          THEN 1 ELSE 0 END AS saved
+        FROM ${executionTables}
+        WHERE t.updated_at >= ? AND t.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+          AND ((t.schedule_id IS NULL AND t.platform IN ('telegram', 'discord', 'whatsapp', 'web')) OR t.platform = 'web')
+          AND (d.response_text IS NOT NULL OR t.host_task_id IS NOT NULL OR EXISTS
+            (SELECT 1 FROM web_chat_files f WHERE f.task_id = t.id AND f.direction = 'output'))
+        ORDER BY t.updated_at, t.id`,
+        )
+        .all(since) as unknown as {
+        id: string;
+        agentId: string;
+        finishedAt: number;
+        saved: number;
+      }[];
+    },
     listChatTasks(agentId: string, before?: number) {
       const rows = db
         .prepare(

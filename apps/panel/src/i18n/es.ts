@@ -1,4 +1,5 @@
 export const spanish = {
+  "Unread messages": "Mensajes sin leer",
   "Plan mode enabled. New chat tasks will use Plan.":
     "Modo Plan activado. Las nuevas tareas del chat usarán Plan.",
   "Build mode enabled. New chat tasks will use Build.":

@@ -225,4 +225,4 @@ export interface BackupStatus {
   maxBytes: number;
 }
 
-export type { ChatExchange, ChatPage } from "../chat/web-chat.js";
+export type { ChatExchange, ChatPage, ChatUpdates } from "../chat/web-chat.js";

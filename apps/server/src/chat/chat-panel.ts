@@ -24,6 +24,15 @@ export function createChatPanel(
   exists: (id: string) => boolean,
 ) {
   const app = new Hono();
+  app.get("/chat/updates", (c) => {
+    const parsed = cursor.safeParse(c.req.query("since"));
+    if (!parsed.success) return c.json(panelError("invalid_chat_cursor"), 400);
+    const updates = chat.updates(parsed.data);
+    return c.json({
+      ...updates,
+      replies: updates.replies.filter((reply) => exists(reply.agentId)),
+    });
+  });
   app.post("/agents/:id/chat/files", async (c) => {
     const id = c.req.param("id");
     if (!exists(id)) return c.json(panelError("agent_not_found"), 404);

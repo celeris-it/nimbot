@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { prepareStateSchema } from "../../../../scripts/state-schema.mjs";
 import { afterEach, expect, it, vi } from "vitest";
 import { createBotTasks } from "../tasks/bot-tasks.js";
 import { createAgentTaskServices } from "../tasks/agent-task-services.js";
@@ -307,6 +309,7 @@ it("authenticates chat endpoints, validates inputs, scopes approvals and denies 
   });
   const base = "/api/agents/a/chat";
   expect((await app.request(base)).status).toBe(401);
+  expect((await app.request("/api/chat/updates")).status).toBe(401);
   const login = await app.request("/api/login", {
     method: "POST",
     headers: {
@@ -320,6 +323,12 @@ it("authenticates chat endpoints, validates inputs, scopes approvals and denies 
     Origin: config.origin,
     "Content-Type": "application/json",
   };
+  expect(
+    (await app.request("/api/chat/updates?since=bad", { headers })).status,
+  ).toBe(400);
+  expect(
+    await (await app.request("/api/chat/updates", { headers })).json(),
+  ).toMatchObject({ replies: [] });
   const send = (url: string, data: unknown, origin = config.origin) =>
     app.request(url, {
       method: "POST",
@@ -356,6 +365,12 @@ it("authenticates chat endpoints, validates inputs, scopes approvals and denies 
   );
   const service = await services.get("a");
   await service.idle();
+  const updates = await app.request("/api/chat/updates?since=1", { headers });
+  expect(updates.headers.get("Cache-Control")).toBe("no-store");
+  expect(await updates.json()).toMatchObject({
+    since: 1,
+    replies: [{ id: saved.id, agentId: "a" }],
+  });
   const response = await app.request(base, { headers });
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toMatchObject({
@@ -624,4 +639,100 @@ it("authenticates file uploads and downloads, scopes files to agents and accepts
       })
     ).status,
   ).toBe(201);
+});
+
+it("reports all offline replies beyond the chat page and includes late completions and files", () => {
+  const { store, dir } = fixture();
+  const chat = createWebChat(
+    store,
+    dir,
+    {
+      get: vi.fn(),
+      webApprovalList: () => [],
+      answerWebApproval: vi.fn(),
+    },
+    () => false,
+  );
+  const baseline = chat.updates().since;
+  expect(chat.updates().replies).toEqual([]);
+  const early = store.enqueueWeb("a", "Slow task", randomUUID()).id;
+  store.claimNextTask("a");
+  for (let i = 0; i < 55; i++) {
+    const id = store.enqueueWeb("b", "Offline task", randomUUID()).id;
+    store.claimNextTask("b");
+    store.finishWithDelegations(
+      id,
+      "completed",
+      () => false,
+      false,
+      { ok: true, output: "reply" },
+      true,
+    );
+  }
+  expect(chat.updates(baseline).replies).toHaveLength(55);
+  store.finishWithDelegations(
+    early,
+    "completed",
+    () => false,
+    false,
+    { ok: true, output: "late reply" },
+    true,
+  );
+  const filesOnly = store.enqueueWeb("a", "Files", randomUUID()).id;
+  store.claimNextTask("a");
+  store.finish(filesOnly, "completed");
+  store.addChatFile({
+    id: randomUUID(),
+    agentId: "a",
+    taskId: filesOnly,
+    direction: "output",
+    name: "result.txt",
+    size: 1,
+  });
+  const failed = store.enqueueWeb("a", "No response", randomUUID()).id;
+  store.claimNextTask("a");
+  store.finish(failed, "failed");
+  store.enqueueWeb("a", "Pending", randomUUID());
+  const replies = chat.updates(baseline).replies;
+  expect(replies).toHaveLength(57);
+  expect(replies.some((reply) => reply.id === early)).toBe(true);
+  expect(replies.some((reply) => reply.id === filesOnly)).toBe(true);
+  expect(replies.some((reply) => reply.id === failed)).toBe(false);
+  expect(chat.updates(baseline).replies).toEqual(replies);
+  expect(JSON.stringify(replies)).not.toContain("late reply");
+});
+
+it("includes persisted Host partial replies but excludes missing and empty failed output", () => {
+  const { store, dir } = fixture();
+  const chat = createWebChat(
+    store,
+    dir,
+    {
+      get: vi.fn(),
+      webApprovalList: () => [],
+      answerWebApproval: vi.fn(),
+    },
+    () => false,
+  );
+  const hostDir = join(dir, "agents", "a", "tasks");
+  mkdirSync(hostDir, { recursive: true });
+  const path = join(hostDir, "tasks.sqlite");
+  prepareStateSchema(path, "tasks");
+  const host = new DatabaseSync(path);
+  cleanup.push(() => host.close());
+  const ids: string[] = [];
+  for (const output of ["partial reply", ""]) {
+    const id = store.enqueueWeb("a", "Reply", randomUUID()).id;
+    const hostId = randomUUID();
+    ids.push(id);
+    store.claimNextTask("a");
+    store.bindHostTask("a", id, hostId);
+    host
+      .prepare(
+        "INSERT INTO tasks (id, agent_id, server_task_id, prompt, status, output) VALUES (?, 'a', ?, 'Reply', 'failed', ?)",
+      )
+      .run(hostId, id, output);
+    store.finish(id, "failed");
+  }
+  expect(chat.updates(1).replies.map((reply) => reply.id)).toEqual([ids[0]]);
 });
