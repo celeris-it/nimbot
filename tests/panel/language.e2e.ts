@@ -75,7 +75,6 @@ test.describe("Spanish panel", () => {
       page.getByRole("heading", { name: "Tus agentes." }),
     ).toBeVisible();
     await page.goto("/settings");
-    const selector = page.getByRole("combobox", { name: "Idioma" });
     const zone = page.locator("#schedule-default-zone");
     await expect(zone).toHaveValue("UTC");
     await zone.fill("Not/A_Time_Zone");
@@ -84,12 +83,12 @@ test.describe("Spanish panel", () => {
       "La zona horaria debe ser un nombre IANA válido.",
     );
     await expect(zone).toBeFocused();
-    await selector.selectOption("en");
+    await page.getByRole("radio", { name: "English" }).check();
     await expect(zone).toHaveValue("Not/A_Time_Zone");
     await expect(page.locator("#schedule-default-zone-error")).toHaveText(
       "Time zone must be a valid IANA time zone name.",
     );
-    await page.locator("#panel-language").selectOption("es");
+    await page.getByRole("radio", { name: "Español" }).check();
     await page.goto("/agents/dev/schedules");
     await page.getByRole("button", { name: "Nueva programación" }).click();
     await page.getByLabel("Nombre de la programación").fill("Resumen");

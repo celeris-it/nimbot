@@ -8,6 +8,7 @@
     type MessageKey,
   } from "./i18n/language.js";
   import ActionButton from "./components/ActionButton.svelte";
+  import Icon from "./components/Icon.svelte";
   import type { BackupStatus } from "../../server/src/panel/panel-contracts.js";
 
   let { expireSession }: { expireSession: () => void } = $props();
@@ -149,204 +150,201 @@
   }
 </script>
 
-<section aria-labelledby="panel-backups-heading">
-  <div class="settings-section-description">
-    <h2 id="panel-backups-heading" class="section-title">
-      {$messages("Backups")}
-    </h2>
-    <p>
-      {$messages("Save your installation or restore a previous backup.")}
-    </p>
-  </div>
-  <div class="card settings-card">
-    {#if error}<p role="alert" data-tone="danger">{error()}</p>{/if}
-    {#if backupState?.operation}
-      <p role="status">
-        {#if backupState.operation.status === "failed"}
-          {$messages("Backup operation failed.")}
-        {:else if backupState.operation.status === "ready" && backupState.operation.kind === "validate"}
-          {$messages("Backup validated. Review its details before restoring.")}
-        {:else}
-          {$messages(
-            phases[backupState.operation.phase] ?? "Processing backup…",
-          )}
-        {/if}
+<section
+  class="card settings-tile backup-tile"
+  data-span="wide"
+  aria-labelledby="panel-backups-heading"
+>
+  <header class="settings-tile-head">
+    <span class="settings-tile-icon"><Icon name="archive" size={20} /></span>
+    <div>
+      <h2 id="panel-backups-heading" class="section-title">
+        {$messages("Backups")}
+      </h2>
+      <p>
+        {$messages("Save your installation or restore a previous backup.")}
       </p>
-      {#if backupState.operation.error}
-        <p role="alert" data-tone="danger">
-          {translateDescription($messages, backupState.operation.error)}
-        </p>
+    </div>
+  </header>
+  {#if error}<p role="alert" data-tone="danger">{error()}</p>{/if}
+  {#if backupState?.operation}
+    <p role="status">
+      {#if backupState.operation.status === "failed"}
+        {$messages("Backup operation failed.")}
+      {:else if backupState.operation.status === "ready" && backupState.operation.kind === "validate"}
+        {$messages("Backup validated. Review its details before restoring.")}
+      {:else}
+        {$messages(phases[backupState.operation.phase] ?? "Processing backup…")}
       {/if}
-    {:else if !backupState}
-      <p role="status">{$messages("Loading backup status…")}</p>
+    </p>
+    {#if backupState.operation.error}
+      <p role="alert" data-tone="danger">
+        {translateDescription($messages, backupState.operation.error)}
+      </p>
     {/if}
-    {#if backupState?.maintenance}
-      <p role="status" data-tone="warning">
+  {:else if !backupState}
+    <p role="status">{$messages("Loading backup status…")}</p>
+  {/if}
+  {#if backupState?.maintenance}
+    <p role="status" data-tone="warning">
+      {$messages(
+        "Agents and integrations are paused. This operation continues if you leave the page.",
+      )}
+    </p>
+  {/if}
+  <div class="backup-options" aria-busy={busy}>
+    <div class="backup-block" aria-labelledby="backup-create-heading">
+      <h3 id="backup-create-heading">{$messages("Save a copy")}</h3>
+      <p data-ui="muted">
+        {$messages("Download your agents’ files, conversations and settings.")}
+      </p>
+      <p class="backup-note" data-ui="muted">
         {$messages(
-          "Agents and integrations are paused. This operation continues if you leave the page.",
+          "Contains unencrypted secrets and browser sessions. Store it securely.",
         )}
       </p>
-    {/if}
-    <div class="backup-options" aria-busy={busy}>
-      <div class="backup-block" aria-labelledby="backup-create-heading">
-        <h3 id="backup-create-heading">{$messages("Save a copy")}</h3>
-        <p data-ui="muted">
-          {$messages(
-            "Download your agents’ files, conversations and settings.",
-          )}
-        </p>
+      <div class="button-row">
+        <ActionButton
+          variant="primary"
+          disabled={blocked}
+          onclick={createBackup}
+        >
+          {$messages("Create backup")}
+        </ActionButton>
+        {#if backupState?.download}
+          <ActionButton
+            href={`/api/backups/${encodeURIComponent(backupState.download.id)}/download`}
+            download="nimbot-backup.tar.gz"
+            disabled={busy}>{$messages("Download backup")}</ActionButton
+          >
+        {/if}
+      </div>
+      {#if backupState?.download}
         <p class="backup-note" data-ui="muted">
           {$messages(
-            "Contains unencrypted secrets and browser sessions. Store it securely.",
+            "Created {0}. Download before the next export, server restart or 24 hours.",
+            date(backupState.download.createdAt),
           )}
         </p>
-        <div class="button-row">
+      {/if}
+    </div>
+    <form
+      class="backup-block backup-restore"
+      aria-labelledby="backup-restore-heading"
+      onsubmit={(event) => {
+        event.preventDefault();
+        uploadBackup();
+      }}
+    >
+      <h3 id="backup-restore-heading">{$messages("Restore from a file")}</h3>
+      <p data-ui="muted">
+        {$messages(
+          "Choose a .tar.gz backup from the same Nimbot build. Your data is checked before restoration.",
+        )}
+      </p>
+      <div class="backup-file-field">
+        <label for="backup-file">{$messages("Backup file")}</label>
+        <input
+          bind:this={fileInput}
+          id="backup-file"
+          type="file"
+          hidden
+          accept=".tar.gz,application/gzip"
+          disabled={blocked}
+          aria-describedby={fileError
+            ? "backup-file-help backup-file-error"
+            : "backup-file-help"}
+          aria-invalid={!!fileError}
+          onchange={(event) => {
+            selectedFile = event.currentTarget.files?.[0];
+            error = undefined;
+            fileError = undefined;
+          }}
+        />
+        <div class="backup-file-picker">
           <ActionButton
-            variant="primary"
-            disabled={blocked}
-            onclick={createBackup}
-          >
-            {$messages("Create backup")}
-          </ActionButton>
-          {#if backupState?.download}
-            <ActionButton
-              href={`/api/backups/${encodeURIComponent(backupState.download.id)}/download`}
-              download="nimbot-backup.tar.gz"
-              disabled={busy}>{$messages("Download backup")}</ActionButton
-            >
-          {/if}
-        </div>
-        {#if backupState?.download}
-          <p class="backup-note" data-ui="muted">
-            {$messages(
-              "Created {0}. Download before the next export, server restart or 24 hours.",
-              date(backupState.download.createdAt),
-            )}
-          </p>
-        {/if}
-      </div>
-      <form
-        class="backup-block backup-restore"
-        aria-labelledby="backup-restore-heading"
-        onsubmit={(event) => {
-          event.preventDefault();
-          uploadBackup();
-        }}
-      >
-        <h3 id="backup-restore-heading">{$messages("Restore from a file")}</h3>
-        <p data-ui="muted">
-          {$messages(
-            "Choose a .tar.gz backup from the same Nimbot build. Your data is checked before restoration.",
-          )}
-        </p>
-        <div class="backup-file-field">
-          <label for="backup-file">{$messages("Backup file")}</label>
-          <input
-            bind:this={fileInput}
-            id="backup-file"
-            type="file"
-            hidden
-            accept=".tar.gz,application/gzip"
+            bind:element={fileButton}
+            class="backup-choose-file"
             disabled={blocked}
             aria-describedby={fileError
-              ? "backup-file-help backup-file-error"
-              : "backup-file-help"}
-            aria-invalid={!!fileError}
-            onchange={(event) => {
-              selectedFile = event.currentTarget.files?.[0];
-              error = undefined;
-              fileError = undefined;
-            }}
-          />
-          <div class="backup-file-picker">
-            <ActionButton
-              bind:element={fileButton}
-              class="backup-choose-file"
-              disabled={blocked}
-              aria-describedby={fileError
-                ? "backup-file-name backup-file-help backup-file-error"
-                : "backup-file-name backup-file-help"}
-              onclick={() => fileInput.click()}
-              >{$messages("Choose file")}</ActionButton
-            >
-            <span id="backup-file-name" role="status" data-ui="muted"
-              >{selectedFile?.name ?? $messages("No file selected")}</span
-            >
-          </div>
-          <p id="backup-file-help" class="backup-note" data-ui="muted">
-            {#if backupState}
-              {$messages(
-                "Maximum upload size {0} GiB.",
-                (backupState.maxBytes / 1024 ** 3).toLocaleString(
-                  $formattingLocale,
-                ),
-              )}
-            {/if}
-          </p>
-          {#if fileError}<p
-              id="backup-file-error"
-              role="alert"
-              data-tone="danger"
-            >
-              {fileError()}
-            </p>{/if}
+              ? "backup-file-name backup-file-help backup-file-error"
+              : "backup-file-name backup-file-help"}
+            onclick={() => fileInput.click()}
+            >{$messages("Choose file")}</ActionButton
+          >
+          <span id="backup-file-name" role="status" data-ui="muted"
+            >{selectedFile?.name ?? $messages("No file selected")}</span
+          >
         </div>
-        <ActionButton type="submit" disabled={blocked}>
-          {$messages("Validate backup")}
-        </ActionButton>
-      </form>
-    </div>
-    {#if backupState?.restore}
-      <div class="backup-preview">
-        <h3>{$messages("Validated backup")}</h3>
-        <dl>
-          <dt>{$messages("Backup date")}</dt>
-          <dd>{date(backupState.restore.manifest.createdAt)}</dd>
-          <dt>{$messages("Nimbot build")}</dt>
-          <dd>{backupState.restore.manifest.buildId}</dd>
-          {#if backupState.restore.manifest.totalBytes != null}
-            <dt>{$messages("Expanded size")}</dt>
-            <dd>
-              {(
-                backupState.restore.manifest.totalBytes /
-                1024 ** 2
-              ).toLocaleString($formattingLocale)} MiB
-            </dd>
+        <p id="backup-file-help" class="backup-note" data-ui="muted">
+          {#if backupState}
+            {$messages(
+              "Maximum upload size {0} GiB.",
+              (backupState.maxBytes / 1024 ** 3).toLocaleString(
+                $formattingLocale,
+              ),
+            )}
           {/if}
-        </dl>
-        <p>
-          {$messages(
-            "Restoration replaces all installation data. A recovery copy is saved before applying changes.",
-          )}
         </p>
-        <ActionButton
-          variant="danger"
-          disabled={blocked}
-          onclick={restoreBackup}
-        >
-          {$messages("Restore this backup")}
-        </ActionButton>
+        {#if fileError}<p
+            id="backup-file-error"
+            role="alert"
+            data-tone="danger"
+          >
+            {fileError()}
+          </p>{/if}
       </div>
-    {/if}
-    <details class="backup-details">
-      <summary>{$messages("Backup contents and requirements")}</summary>
-      <p data-ui="muted">
-        {$messages(
-          "Includes files, conversations, private memory, schedules and saved credentials. Keep the deployment’s .env and Docker image separately.",
-        )}
-      </p>
-      <p data-ui="muted">
-        {$messages(
-          "Runtime temporary files and engine caches are excluded. Tools may download dependencies again after restoration.",
-        )}
-      </p>
-      <p data-ui="muted">
-        {$messages(
-          "Creating or restoring a backup pauses agents and integrations and may interrupt active tasks.",
-        )}
-      </p>
-    </details>
+      <ActionButton type="submit" disabled={blocked}>
+        {$messages("Validate backup")}
+      </ActionButton>
+    </form>
   </div>
+  {#if backupState?.restore}
+    <div class="backup-preview">
+      <h3>{$messages("Validated backup")}</h3>
+      <dl>
+        <dt>{$messages("Backup date")}</dt>
+        <dd>{date(backupState.restore.manifest.createdAt)}</dd>
+        <dt>{$messages("Nimbot build")}</dt>
+        <dd>{backupState.restore.manifest.buildId}</dd>
+        {#if backupState.restore.manifest.totalBytes != null}
+          <dt>{$messages("Expanded size")}</dt>
+          <dd>
+            {(
+              backupState.restore.manifest.totalBytes /
+              1024 ** 2
+            ).toLocaleString($formattingLocale)} MiB
+          </dd>
+        {/if}
+      </dl>
+      <p>
+        {$messages(
+          "Restoration replaces all installation data. A recovery copy is saved before applying changes.",
+        )}
+      </p>
+      <ActionButton variant="danger" disabled={blocked} onclick={restoreBackup}>
+        {$messages("Restore this backup")}
+      </ActionButton>
+    </div>
+  {/if}
+  <details class="backup-details">
+    <summary>{$messages("Backup contents and requirements")}</summary>
+    <p data-ui="muted">
+      {$messages(
+        "Includes files, conversations, private memory, schedules and saved credentials. Keep the deployment’s .env and Docker image separately.",
+      )}
+    </p>
+    <p data-ui="muted">
+      {$messages(
+        "Runtime temporary files and engine caches are excluded. Tools may download dependencies again after restoration.",
+      )}
+    </p>
+    <p data-ui="muted">
+      {$messages(
+        "Creating or restoring a backup pauses agents and integrations and may interrupt active tasks.",
+      )}
+    </p>
+  </details>
 </section>
 
 <style>
@@ -406,7 +404,14 @@
     margin-block-start: 8px;
     max-inline-size: 72ch;
   }
-  @container (width >= 900px) {
+  .backup-tile {
+    background: radial-gradient(
+      120% 140% at 100% 0%,
+      color-mix(in srgb, var(--color-primary) 14%, transparent) 0%,
+      var(--color-base-100) 55%
+    );
+  }
+  @container (width >= 640px) {
     .backup-options {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 24px;

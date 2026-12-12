@@ -1807,7 +1807,8 @@ li[data-slice="4"] {
 .settings-card .btn {
   width: fit-content;
 }
-.settings-card :is(.input, .select):focus-visible {
+.settings-card :is(.input, .select):focus-visible,
+.settings-tile .input:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -1819,6 +1820,65 @@ li[data-slice="4"] {
 }
 .settings-save-status:empty {
   position: absolute;
+}
+.settings-bento {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+.settings-tile {
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-inline-size: 0;
+}
+.settings-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.settings-tile-head p {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.settings-tile-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--color-primary);
+}
+.settings-tile > p {
+  font-size: 0.875rem;
+}
+.settings-tile .btn {
+  width: fit-content;
+}
+.settings-tile [role="alert"] {
+  color: var(--color-error);
+}
+.settings-tile .settings-save-status {
+  color: var(--color-primary);
+}
+.settings-zone-form {
+  display: grid;
+  gap: 12px;
+}
+@container (width >= 900px) {
+  .settings-bento {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .settings-tile[data-span="wide"] {
+    grid-column: span 4;
+  }
+  .settings-tile[data-span="narrow"] {
+    grid-column: span 2;
+  }
 }
 
 form {

@@ -1400,10 +1400,6 @@ test("edits the global schedule time zone and prefills new schedules", async ({
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   const zone = page.getByRole("textbox", { name: "Schedule time zone" });
   await expect(zone).toHaveCSS("height", "44px");
-  await expect(page.getByRole("combobox", { name: "Appearance" })).toHaveCSS(
-    "height",
-    "44px",
-  );
   await expect(zone).toHaveValue("UTC");
   const save = page.getByRole("button", { name: "Save time zone" });
   const form = page.locator("form").filter({ has: zone });
@@ -1432,15 +1428,15 @@ test("edits the global schedule time zone and prefills new schedules", async ({
   );
 });
 
-test("aligns Settings controls without overflow across viewport sizes", async ({
+test("lays out Settings tiles without overflow across viewport sizes", async ({
   page,
 }, info) => {
   await login(page);
   await page.goto("/settings");
-  const appearance = page.getByRole("combobox", { name: "Appearance" });
+  const appearance = page.getByRole("radio", { name: "System" });
   const zone = page.getByRole("textbox", { name: "Schedule time zone" });
   const save = page.getByRole("button", { name: "Save time zone" });
-  await expect(appearance).toBeVisible();
+  await expect(appearance).toBeChecked();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator("html")).toHaveAttribute(
@@ -1452,44 +1448,20 @@ test("aligns Settings controls without overflow across viewport sizes", async ({
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width);
-      const alignment = await zone.evaluate((input, wide) => {
-        const appearanceBox = document
-          .getElementById("panel-appearance")
-          ?.getBoundingClientRect();
-        const zoneBox = input.getBoundingClientRect();
-        const saveBox = input
-          .closest("form")
-          ?.querySelector('button[type="submit"]')
-          ?.getBoundingClientRect();
-        const descriptionBox = input
-          .closest("section")
-          ?.querySelector(".settings-section-description")
-          ?.getBoundingClientRect();
-        return {
-          fieldsAlign:
-            appearanceBox?.x === zoneBox.x &&
-            appearanceBox.width === zoneBox.width,
-          buttonAligns:
-            saveBox?.x === zoneBox.x && saveBox.width < zoneBox.width,
-          descriptionFits:
-            descriptionBox !== undefined &&
-            (wide
-              ? descriptionBox.right < zoneBox.left
-              : descriptionBox.bottom < zoneBox.top),
-        };
-      }, width >= 1280);
-      expect(alignment).toEqual({
-        fieldsAlign: true,
-        buttonAligns: true,
-        descriptionFits: true,
-      });
+      const columns = await page
+        .locator(".settings-tile")
+        .evaluateAll(
+          (tiles) =>
+            new Set(tiles.map((tile) => tile.getBoundingClientRect().x)).size,
+        );
+      expect(columns).toBe(width >= 1280 ? 2 : 1);
       await page.screenshot({
         path: info.outputPath(`settings-${colorScheme}-${width}.png`),
       });
     }
     await appearance.focus();
     await appearance.press("Tab");
-    const language = page.getByRole("combobox", { name: "Language" });
+    const language = page.getByRole("radio", { name: "Browser default" });
     await expect(language).toBeFocused();
     await language.press("Tab");
     await expect(zone).toBeFocused();
@@ -2700,7 +2672,7 @@ test("searches configuration options and opens the exact section", async ({
   await expect(search).toBeFocused();
   await search.press("Enter");
   await expect(page).toHaveURL("/settings#panel-appearance");
-  const appearanceControl = page.getByRole("combobox", { name: "Appearance" });
+  const appearanceControl = page.getByRole("radio", { name: "System" });
   await expect(appearanceControl).toBeFocused();
   await expect(search).toHaveValue("");
 
@@ -2976,7 +2948,9 @@ test("keeps capability-gated links out of both navigation panes", async ({
   ).toHaveCount(0);
   expect(mcpRequests).toBe(0);
   await mainNav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
+  await expect(
+    page.getByRole("radiogroup", { name: "Language" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: "Schedule time zone" }),
   ).toHaveCount(0);
@@ -3344,9 +3318,9 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await expect(
     page.getByRole("banner").getByRole("searchbox", { name: "Search options" }),
   ).toBeVisible();
-  const appearance = card.getByRole("combobox", { name: "Appearance" });
+  const appearance = (name: string) => card.getByRole("radio", { name });
   const timeZone = card.getByRole("textbox", { name: "Schedule time zone" });
-  await expect(appearance).toHaveValue("system");
+  await expect(appearance("System")).toBeChecked();
   await expect(timeZone).not.toHaveValue("");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
@@ -3356,15 +3330,14 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveAttribute("data-theme", "dark");
   await timeZone.fill("Europe/Paris");
-  await appearance.focus();
-  await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(appearance).toHaveValue("light");
+  await appearance("System").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(appearance("Light")).toBeChecked();
+  await expect(appearance("Light")).toBeFocused();
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(timeZone).toHaveValue("Europe/Paris");
   await page.reload();
-  await expect(appearance).toHaveValue("light");
+  await expect(appearance("Light")).toBeChecked();
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(timeZone).not.toHaveValue("Europe/Paris");
   await page.goto("/login");
@@ -3372,17 +3345,17 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await expect(root).toHaveAttribute("data-theme", "light");
 
   await page.goto("/settings");
-  await appearance.selectOption("dark");
+  await appearance("Dark").check();
   await page.emulateMedia({ colorScheme: "light" });
   await expect(root).toHaveAttribute("data-theme", "dark");
   await page.reload();
-  await expect(appearance).toHaveValue("dark");
+  await expect(appearance("Dark")).toBeChecked();
   await expect(root).toHaveAttribute("data-theme", "dark");
   await page.evaluate(() =>
     localStorage.setItem("nimbot-panel-appearance", "invalid"),
   );
   await page.reload();
-  await expect(appearance).toHaveValue("system");
+  await expect(appearance("System")).toBeChecked();
   await expect(root).toHaveAttribute("data-theme", "light");
 });
 
@@ -3398,11 +3371,10 @@ test("can change appearance for the visit when browser storage is blocked", asyn
   });
   await login(page);
   await page.goto("/settings");
-  const appearance = page.getByRole("combobox", { name: "Appearance" });
   const root = page.locator("html");
-  await expect(appearance).toHaveValue("system");
+  await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
   await expect(root).toHaveAttribute("data-theme", "dark");
-  await appearance.selectOption("light");
+  await page.getByRole("radio", { name: "Light" }).check();
   await expect(root).toHaveAttribute("data-theme", "light");
   await page.getByRole("link", { name: "AI providers" }).click();
   await expect(root).toHaveAttribute("data-theme", "light");

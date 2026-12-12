@@ -186,7 +186,7 @@ test("localizes backup controls and rejects oversized uploads before sending", a
     return route.fulfill({ status: 500, json: {} });
   });
   await openBackups(page);
-  await page.locator("#panel-language").selectOption("es");
+  await page.getByRole("radio", { name: "Español" }).check();
   await expect(
     page.getByRole("heading", { name: "Copias de seguridad", exact: true }),
   ).toBeVisible();
@@ -266,8 +266,8 @@ test("supports keyboard file selection and explains missing files beside the con
   await expect(
     page.getByText(/Includes files, conversations, private memory/),
   ).toBeHidden();
-  for (const appearance of ["dark", "light"]) {
-    await page.locator("#panel-appearance").selectOption(appearance);
+  for (const appearance of ["Dark", "Light"]) {
+    await page.getByRole("radio", { name: appearance, exact: true }).check();
     for (const width of [320, 375, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await expect

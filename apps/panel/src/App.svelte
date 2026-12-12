@@ -35,7 +35,6 @@
   import logo from "./nimbot-logo.svg?inline";
   import {
     applyAppearance,
-    isAppearance,
     saveAppearance,
     systemAppearance,
     type Appearance,
@@ -48,7 +47,6 @@
     Checkbox,
     Icon,
     PasswordField,
-    Select,
     TextField,
   } from "./components/index.js";
   import AgentForm from "./AgentForm.svelte";
@@ -72,6 +70,9 @@
   import Memory from "./Memory.svelte";
   import GitCredentials from "./GitCredentials.svelte";
   import BackupSettings from "./BackupSettings.svelte";
+  import AppearanceOptions from "./settings/AppearanceOptions.svelte";
+  import LanguageOptions from "./settings/LanguageOptions.svelte";
+  import ZoneClock from "./settings/ZoneClock.svelte";
   import Approvals from "./Approvals.svelte";
   import Peers from "./Peers.svelte";
   import Executions from "./Executions.svelte";
@@ -1741,72 +1742,82 @@
         <Rules expireSession={expired} />
       {:else if path === "/settings"}
         <h1 tabindex="-1">{$messages("Settings")}</h1>
-        <div class="settings-section-list">
-          {#if session?.capabilities.backups}
-            <BackupSettings expireSession={expired} />
-          {/if}
-          <section aria-labelledby="panel-appearance-heading">
-            <div class="settings-section-description">
-              <h2 id="panel-appearance-heading" class="section-title">
-                <Icon name="settings" size={20} />
-                <label for="panel-appearance">{$messages("Appearance")}</label>
-              </h2>
-              <p id="panel-appearance-help">
-                {$messages("Changes apply immediately in this browser.")}
-              </p>
-            </div>
-            <div class="card settings-card">
-              <Select
-                id="panel-appearance"
-                aria-describedby="panel-appearance-help"
-                value={appearance}
-                onchange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (isAppearance(value)) {
-                    appearance = value;
-                    saveAppearance(value);
-                  }
-                }}
+        <div class="settings-bento">
+          <section
+            class="card settings-tile"
+            data-span="wide"
+            aria-labelledby="panel-appearance-heading"
+          >
+            <header class="settings-tile-head">
+              <span class="settings-tile-icon"
+                ><Icon name="sunMoon" size={20} /></span
               >
-                <option value="system">{$messages("System")}</option>
-                <option value="light">{$messages("Light")}</option>
-                <option value="dark">{$messages("Dark")}</option>
-              </Select>
-            </div>
+              <div>
+                <h2 id="panel-appearance-heading" class="section-title">
+                  {$messages("Appearance")}
+                </h2>
+                <p id="panel-appearance-help">
+                  {$messages("Changes apply immediately in this browser.")}
+                </p>
+              </div>
+            </header>
+            <AppearanceOptions
+              value={appearance}
+              labelledBy="panel-appearance-heading"
+              describedBy="panel-appearance-help"
+              onchange={(value) => {
+                appearance = value;
+                saveAppearance(value);
+              }}
+            />
           </section>
-          <section aria-labelledby="panel-language-heading">
-            <div class="settings-section-description">
-              <h2 id="panel-language-heading" class="section-title">
-                <label for="panel-language">{$messages("Language")}</label>
-              </h2>
-              <p id="panel-language-help">
-                {$messages("Changes apply immediately in this browser.")}
-              </p>
-            </div>
-            <div class="card settings-card">
-              <LanguageSelect
-                id="panel-language"
-                describedBy="panel-language-help"
-              />
-            </div>
+          <section
+            class="card settings-tile"
+            data-span="narrow"
+            aria-labelledby="panel-language-heading"
+          >
+            <header class="settings-tile-head">
+              <span class="settings-tile-icon"
+                ><Icon name="globe" size={20} /></span
+              >
+              <div>
+                <h2 id="panel-language-heading" class="section-title">
+                  {$messages("Language")}
+                </h2>
+                <p id="panel-language-help">
+                  {$messages("Changes apply immediately in this browser.")}
+                </p>
+              </div>
+            </header>
+            <LanguageOptions
+              labelledBy="panel-language-heading"
+              describedBy="panel-language-help"
+            />
           </section>
           {#if session?.capabilities.scheduleSettings}
-            <section aria-labelledby="schedule-default-zone-heading">
-              <div class="settings-section-description">
+            <section
+              class="card settings-tile"
+              data-span="narrow"
+              aria-labelledby="schedule-default-zone-heading"
+            >
+              <header class="settings-tile-head">
+                <span class="settings-tile-icon"
+                  ><Icon name="clock" size={20} /></span
+                >
                 <h2 id="schedule-default-zone-heading" class="section-title">
-                  <Icon name="clock" size={20} />
                   <label for="schedule-default-zone"
                     >{$messages("Schedule time zone")}</label
                   >
                 </h2>
-                <p id="schedule-default-zone-help">
-                  {$messages(
-                    "Enter an IANA time zone such as America/New_York or UTC. This applies to new schedules created in Telegram and prefills the schedule form in the panel.",
-                  )}
-                </p>
-              </div>
+              </header>
+              <ZoneClock timeZone={scheduleTimeZone} />
+              <p id="schedule-default-zone-help" data-ui="muted">
+                {$messages(
+                  "Enter an IANA time zone such as America/New_York or UTC. This applies to new schedules created in Telegram and prefills the schedule form in the panel.",
+                )}
+              </p>
               <form
-                class="card settings-card"
+                class="settings-zone-form"
                 aria-busy={busy}
                 aria-describedby="form-error"
                 onsubmit={(event) => {
@@ -1850,19 +1861,22 @@
                   disabled={busy}
                   spellcheck="false"
                 />
-                {#if scheduleTimeZoneError}
-                  <p id="schedule-default-zone-error" role="alert">
-                    {scheduleTimeZoneError}
-                  </p>
-                {/if}
                 <ActionButton type="submit" variant="primary" disabled={busy}
                   >{busy
                     ? $messages("Saving…")
                     : $messages("Save time zone")}</ActionButton
                 >
+                {#if scheduleTimeZoneError}
+                  <p id="schedule-default-zone-error" role="alert">
+                    {scheduleTimeZoneError}
+                  </p>
+                {/if}
                 <p class="settings-save-status" role="status">{notice}</p>
               </form>
             </section>
+          {/if}
+          {#if session?.capabilities.backups}
+            <BackupSettings expireSession={expired} />
           {/if}
         </div>
       {:else if path === "/git-credentials"}
