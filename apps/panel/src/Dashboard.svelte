@@ -281,7 +281,7 @@
         <li>
           <ActionButton
             variant="plain"
-            href={`/agents/${id}/${editable ? "settings" : "setup"}`}
+            href={`/agents/${id}/setup`}
             data-ui="agent-profile"
             aria-label={$messages(
               editable ? "Open {0} settings" : "Open {0} overview",
@@ -312,7 +312,7 @@
               {#if issue}<StatusBadge label={issue} tone="warning" />{/if}
             </span>
             <span data-ui="agent-profile-destination">
-              {editable ? $messages("Settings") : $messages("Overview")}
+              {$messages("General")}
               <Icon name="chevron" size={16} />
             </span>
           </ActionButton>

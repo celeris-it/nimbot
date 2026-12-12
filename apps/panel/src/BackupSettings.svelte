@@ -8,7 +8,7 @@
     type MessageKey,
   } from "./i18n/language.js";
   import ActionButton from "./components/ActionButton.svelte";
-  import Icon from "./components/Icon.svelte";
+  import SettingsTile from "./settings/SettingsTile.svelte";
   import type { BackupStatus } from "../../server/src/panel/panel-contracts.js";
 
   let { expireSession }: { expireSession: () => void } = $props();
@@ -150,22 +150,16 @@
   }
 </script>
 
-<section
-  class="card settings-tile backup-tile"
-  data-span="wide"
-  aria-labelledby="panel-backups-heading"
+<SettingsTile
+  icon="archive"
+  span="wide"
+  class="backup-tile"
+  headingId="panel-backups-heading"
 >
-  <header class="settings-tile-head">
-    <span class="settings-tile-icon"><Icon name="archive" size={20} /></span>
-    <div>
-      <h2 id="panel-backups-heading" class="section-title">
-        {$messages("Backups")}
-      </h2>
-      <p>
-        {$messages("Save your installation or restore a previous backup.")}
-      </p>
-    </div>
-  </header>
+  {#snippet title()}{$messages("Backups")}{/snippet}
+  {#snippet description()}{$messages(
+      "Save your installation or restore a previous backup.",
+    )}{/snippet}
   {#if error}<p role="alert" data-tone="danger">{error()}</p>{/if}
   {#if backupState?.operation}
     <p role="status">
@@ -345,7 +339,7 @@
       )}
     </p>
   </details>
-</section>
+</SettingsTile>
 
 <style>
   .backup-options,
@@ -404,7 +398,7 @@
     margin-block-start: 8px;
     max-inline-size: 72ch;
   }
-  .backup-tile {
+  :global(.backup-tile) {
     background: radial-gradient(
       120% 140% at 100% 0%,
       color-mix(in srgb, var(--color-primary) 14%, transparent) 0%,

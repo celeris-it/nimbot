@@ -192,7 +192,7 @@ test("separates the destructive action and explains unavailable memory", async (
   await page.goto("/agents/dev/memory");
   await expect(page.getByText("Memory is unavailable")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Open Overview", exact: true }),
+    page.getByRole("link", { name: "Open General", exact: true }),
   ).toHaveAttribute("href", "/agents/dev/setup");
   await expect(
     page.getByRole("navigation", { name: "Memory pages" }),
@@ -1277,7 +1277,7 @@ async function openSchedules(page: Page) {
   await page
     .getByRole("link", { name: "Open Developer settings", exact: true })
     .click();
-  await openAgentSection(page, "Overview");
+  await openAgentSection(page, "General");
   await page.getByRole("button", { name: "Start agent", exact: true }).click();
   await openAgentSection(page, "Schedules");
   await expect(
@@ -1908,9 +1908,9 @@ test("logs in, follows deep links and browser history, and signs out", async ({
   await page
     .getByRole("link", { name: "Open Developer settings", exact: true })
     .click();
-  await expect(page).toHaveURL("/agents/dev/settings");
+  await expect(page).toHaveURL("/agents/dev/setup");
   await expect(
-    page.getByRole("heading", { name: "Edit agent." }),
+    page.getByRole("heading", { name: "Developer", level: 1 }),
   ).toBeFocused();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Developer",
@@ -1924,9 +1924,9 @@ test("logs in, follows deep links and browser history, and signs out", async ({
     page.getByRole("heading", { name: "Your agents." }),
   ).toBeVisible();
   await page.goForward();
-  await expect(
-    page.getByRole("heading", { name: "Edit agent." }),
-  ).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Developer",
+  );
   await dock(page).getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(violations).toEqual([]);
@@ -2090,11 +2090,84 @@ test("connects Telegram after creation and clears rejected tokens", async ({
   ).toBeVisible();
 });
 
+test("lays out global agent settings as tiles and saves every field", async ({
+  page,
+}, info) => {
+  let saved: Record<string, unknown> | undefined;
+  await page.route("**/api/agents/dev", async (route) => {
+    const response = await route.fetch();
+    const agent = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...agent,
+        settings: {
+          ...agent.settings,
+          globalListening: true,
+          global: {
+            referenceText: "Open 9 to 5.",
+            contactTokenBudget: 1000,
+            contactsTokenBudget: null,
+            contactRetentionDays: 30,
+          },
+        },
+      },
+    });
+  });
+  await page.route("**/api/agents/dev/settings", async (route) => {
+    saved = route.request().postDataJSON();
+    await route.fulfill({ json: { ok: true } });
+  });
+  await login(page);
+  await page.goto("/agents/dev/setup");
+  const form = page.getByRole("form", { name: "Agent settings" });
+  for (const name of [
+    "Name",
+    "Instructions (optional)",
+    "Reference information (optional)",
+  ])
+    await expect(
+      form.locator(".settings-tile").filter({
+        has: page.getByRole("heading", { name, exact: true }),
+      }),
+    ).toBeVisible();
+  const limits = form.getByRole("region", { name: "Usage limits" });
+  await expect(limits).toBeVisible();
+  await expect(page.getByLabel("Reference information (optional)")).toHaveValue(
+    "Open 9 to 5.",
+  );
+  await expect(
+    limits.getByLabel("Daily token limit per user (optional)"),
+  ).toHaveValue("1000");
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: info.outputPath(`agent-settings-global-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await limits
+    .getByLabel("Daily token limit for all users (optional)")
+    .fill("5000");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect
+    .poll(() => saved)
+    .toMatchObject({
+      referenceText: "Open 9 to 5.",
+      contactTokenBudget: "1000",
+      contactsTokenBudget: "5000",
+      contactRetentionDays: "30",
+    });
+});
+
 test("saves edits without document navigation and does not overwrite a draft", async ({
   page,
 }) => {
   await login(page);
-  await page.goto("/agents/dev/settings");
+  await page.goto("/agents/dev/setup");
   await page.getByLabel("Name", { exact: true }).fill("Edited developer");
   await page.waitForTimeout(5200);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
@@ -2112,10 +2185,12 @@ test("saves edits without document navigation and does not overwrite a draft", a
     dock(page).getByRole("link", { name: /^Edited developer,/ }),
   ).toBeVisible();
   expect(documents).toBe(0);
-  await page.getByRole("link", { name: "Back to agent" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Edited developer",
+  );
   await expect(
     page.getByRole("heading", { name: "Edited developer", exact: true }),
-  ).toBeVisible();
+  ).toBeAttached();
 });
 
 test("replaces a token, starts and confirms stopping an agent process", async ({
@@ -2131,7 +2206,7 @@ test("replaces a token, starts and confirms stopping an agent process", async ({
   await expect(page.getByLabel("New Telegram token")).toHaveValue("");
   await page.getByRole("link", { name: "Back to channels" }).click();
   await expect(page).toHaveURL("/agents/dev/channels");
-  await openAgentSection(page, "Overview");
+  await openAgentSection(page, "General");
   await expect(
     page.getByRole("heading", { name: "Agent Host stopped." }),
   ).toBeVisible();
@@ -2203,14 +2278,14 @@ test("preserves last state on polling errors and handles expiry", async ({
     else await route.continue();
   });
   await expect(
-    page.getByText("Could not update this view (Overview).", { exact: false }),
+    page.getByText("Could not update this view (General).", { exact: false }),
   ).toBeVisible({ timeout: 8000 });
   await expect(
     page.getByRole("heading", { name: "Developer", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Retry loading Overview" }).click();
+  await page.getByRole("button", { name: "Retry loading General" }).click();
   await expect(
-    page.getByText("Could not update this view (Overview).", { exact: false }),
+    page.getByText("Could not update this view (General).", { exact: false }),
   ).toHaveCount(0);
   await context.clearCookies();
   await page.getByRole("button", { name: "Refresh status" }).click();
@@ -2508,9 +2583,10 @@ test("moves between agent pages with the dock and the agent column", async ({
   await expect(agents).not.toHaveAttribute("aria-current", "page");
   await expect(developer).toHaveAttribute("aria-current", "page");
   await expect(researcher).not.toHaveAttribute("aria-current", "page");
-  await expect(
-    agentNav.getByRole("link", { name: "Agent settings" }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(agentNav.getByRole("link", { name: "General" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   for (const heading of ["Agent", "Behavior", "Control"])
     await expect(agentNav.getByText(heading, { exact: true })).toBeVisible();
   const memory = agentNav.getByRole("link", { name: "Memory" });
@@ -2903,7 +2979,7 @@ test("keeps capability-gated links out of both navigation panes", async ({
       mainNav.getByRole("link", { name: hidden, exact: true }),
     ).toHaveCount(0);
   const agentNav = page.getByRole("navigation", { name: "Agent navigation" });
-  await expect(agentNav.getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(agentNav.getByRole("link", { name: "General" })).toBeVisible();
   await expect(
     agentNav.getByText("Agent settings", { exact: true }),
   ).toHaveCount(0);
@@ -3044,16 +3120,17 @@ test("shows the current agent section and supports keyboard navigation at narrow
   await login(page);
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/agents/dev/settings");
+  await expect(page).toHaveURL("/agents/dev/setup#agent-settings");
   const nav = page.getByRole("navigation", { name: "Agent navigation" });
   const summary = nav.locator("summary");
-  const edit = nav.getByRole("link", { name: "Agent settings" });
-  await expect(summary).toHaveText("Agent sections · Agent settings");
+  const edit = nav.getByRole("link", { name: "General" });
+  await expect(summary).toHaveText("Agent sections · General");
   await expect(edit).toBeHidden();
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(edit).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Tab");
-  await expect(nav.getByRole("link", { name: "Overview" })).toBeFocused();
+  await expect(edit).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(edit).toBeHidden();
   await expect(summary).toBeFocused();
@@ -3063,7 +3140,7 @@ test("shows the current agent section and supports keyboard navigation at narrow
   await expect(summary).toHaveText("Agent sections · Schedules");
   await expect(nav.getByRole("link", { name: "Schedules" })).toBeHidden();
   await page.goBack();
-  await expect(summary).toHaveText("Agent sections · Agent settings");
+  await expect(summary).toHaveText("Agent sections · General");
   await page.setViewportSize({ width: 839, height: 800 });
   await expect(summary).toBeVisible();
   await page.setViewportSize({ width: 840, height: 800 });
@@ -3071,7 +3148,7 @@ test("shows the current agent section and supports keyboard navigation at narrow
   await expect(edit).toHaveAttribute("aria-current", "page");
 });
 
-test("organizes agent overview sections in rows and stacks their contents on phones", async ({
+test("organizes the General page in tiles and stacks them on phones", async ({
   page,
 }, info) => {
   await login(page);
@@ -3087,22 +3164,22 @@ test("organizes agent overview sections in rows and stacks their contents on pho
   const main = panel.getByRole("main");
   const overview = main.locator('[data-ui="agent-overview"]');
   const host = overview.getByRole("region", { name: /Agent Host stopped/ });
-  const provider = overview.getByRole("region", { name: "AI provider status" });
+  const settings = overview.getByRole("form", { name: "Agent settings" });
   const danger = overview.getByRole("region", { name: "Danger zone" });
 
   await expect(main.getByRole("heading", { level: 1 })).toHaveCSS(
     "position",
     "absolute",
   );
-  await expect(overview.getByRole("region")).toHaveCount(3);
+  await expect(overview.getByRole("region")).toHaveCount(2);
+  await expect(overview.getByText("AI provider status")).toHaveCount(0);
   await expect(
     overview.getByRole("region", { name: /connection/i }),
   ).toHaveCount(0);
   await expect(panel).toHaveCSS("background-image", "none");
   await expect(panel).toHaveCSS("border-width", "0px");
-  await expect(host).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(host.locator(".card")).toHaveCSS("background-image", "none");
-  await expect(danger.locator(".card")).toHaveCSS("background-image", "none");
+  await expect(host).toHaveCSS("background-image", "none");
+  await expect(danger).toHaveCSS("background-image", "none");
 
   for (const width of [1280, 1920, 840, 320, 375]) {
     await page.setViewportSize({ width, height: 800 });
@@ -3120,26 +3197,30 @@ test("organizes agent overview sections in rows and stacks their contents on pho
     if (!agentBox || !mainBox)
       throw new Error("Expected the agent navigation and content");
 
-    let previousBottom = mainBox.y;
-    for (const region of [host, provider, danger]) {
-      const [row, description, content] = await Promise.all([
-        region.boundingBox(),
-        region.locator(".settings-section-description").boundingBox(),
-        region.locator(".card").boundingBox(),
+    const tiles = settings.locator(".settings-tile");
+    const [hostBox, settingsBox, nameBox, instructionsBox, dangerBox] =
+      await Promise.all([
+        host.boundingBox(),
+        settings.boundingBox(),
+        tiles.nth(0).boundingBox(),
+        tiles.nth(1).boundingBox(),
+        danger.boundingBox(),
       ]);
-      if (!row || !description || !content)
-        throw new Error("Expected a description and content in every row");
-      expect(row.y).toBeGreaterThanOrEqual(previousBottom);
-      previousBottom = row.y + row.height;
-      if (width >= 1280) {
-        expect(content.y).toBeCloseTo(description.y);
-        expect(content.x - (description.x + description.width)).toBeCloseTo(24);
-      } else {
-        expect(content.y - (description.y + description.height)).toBeCloseTo(
-          16,
-        );
-        expect(content.x).toBeCloseTo(description.x);
-      }
+    if (!hostBox || !settingsBox || !nameBox || !instructionsBox || !dangerBox)
+      throw new Error("Expected every General tile");
+    expect(hostBox.y).toBeGreaterThanOrEqual(mainBox.y);
+    for (const box of [settingsBox, dangerBox]) {
+      expect(box.x).toBeCloseTo(hostBox.x);
+      expect(box.width).toBeCloseTo(hostBox.width);
+    }
+    expect(settingsBox.y).toBeGreaterThan(hostBox.y + hostBox.height);
+    expect(dangerBox.y).toBeGreaterThan(settingsBox.y + settingsBox.height);
+    if (width >= 1280) {
+      expect(instructionsBox.y).toBeCloseTo(nameBox.y);
+      expect(instructionsBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
+    } else {
+      expect(instructionsBox.x).toBeCloseTo(nameBox.x);
+      expect(instructionsBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
     }
 
     if (width >= 840) {
@@ -3153,11 +3234,11 @@ test("organizes agent overview sections in rows and stacks their contents on pho
         24,
       );
       await expect(main).toHaveCSS("border-inline-end-width", "0px");
-      await expect(agentNav.getByRole("link")).toHaveCount(12);
+      await expect(agentNav.getByRole("link")).toHaveCount(11);
       await expect(
         agentNav.getByRole("link", { name: "Rules", exact: true }),
       ).toBeVisible();
-      const selected = agentNav.getByRole("link", { name: "Overview" });
+      const selected = agentNav.getByRole("link", { name: "General" });
       await expect(selected).toHaveAttribute("aria-current", "page");
       await expect(selected.locator('[data-ui="icon"]')).toHaveCSS(
         "mask-image",
@@ -3268,7 +3349,7 @@ test("does not overlap polls, pauses while hidden and cancels obsolete requests"
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => calls).toBe(2);
-  await openAgentSection(page, "Agent settings");
+  await openAgentSection(page, "General");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Developer",
   );
@@ -3388,7 +3469,7 @@ for (const theme of ["dark", "light"] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     await login(page);
-    await page.goto("/agents/dev/settings");
+    await page.goto("/agents/dev/setup");
     await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
     for (const width of [320, 375]) {
       await page.setViewportSize({ width, height: 800 });
@@ -3421,8 +3502,8 @@ for (const theme of ["dark", "light"] as const) {
       }
       const fields = [
         "body",
-        'section[aria-label="Agent settings"]',
-        'section[aria-label="Agent settings"] button[type="submit"]',
+        'form[aria-label="Agent settings"] .settings-tile',
+        'form[aria-label="Agent settings"] button[type="submit"]',
         "input#name",
       ].map((selector) => {
         const element = document.querySelector(selector)!;
@@ -3661,7 +3742,7 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
     filters.getByRole("radio", { name: /All agents/ }),
   ).not.toBeChecked();
   await expect(research).toHaveAttribute("href", "/agents/research/setup");
-  await expect(research.getByText("Overview", { exact: true })).toBeVisible();
+  await expect(research.getByText("General", { exact: true })).toBeVisible();
   await expect(research.getByText("Running", { exact: true })).toHaveAttribute(
     "data-tone",
     "good",
@@ -3678,13 +3759,13 @@ test("filters and searches agent cards, opens settings with Enter, and reconcile
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(search).toHaveValue("");
   await expect(writer).toBeVisible();
-  await expect(developer.getByText("Settings", { exact: true })).toBeVisible();
+  await expect(developer.getByText("General", { exact: true })).toBeVisible();
   await filters.getByRole("radio", { name: /Needs attention/ }).focus();
   await page.keyboard.press("Tab");
   await expect(developer).toBeFocused();
   await expect(developer).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/agents/dev/settings");
+  await expect(page).toHaveURL("/agents/dev/setup");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Developer",
   );
@@ -3891,7 +3972,7 @@ test("renders the reference-inspired dashboard across screen sizes without exter
   await expect(developer).toHaveAccessibleDescription(
     "Running @nimbot_developer_bot",
   );
-  await expect(developer).toHaveAttribute("href", "/agents/dev/settings");
+  await expect(developer).toHaveAttribute("href", "/agents/dev/setup");
   const plainSurfaces = [
     ...["Usage", "Models", "Quota left", "Last 24 hours"].map((name) =>
       dashboard.getByRole("region", { name, exact: true }),
@@ -4048,6 +4129,37 @@ test("starts a failed Host from the saved agent page", async ({
   await expect(page.getByRole("button", { name: "Retry setup" })).toHaveCount(
     0,
   );
+});
+
+test("keeps agent action labels on one line in narrow navigation", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/agents/dev/setup");
+  await page.getByRole("button", { name: "Start agent" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Agent Host running." }),
+  ).toBeVisible();
+  const actions = page.locator('[data-ui="agent-nav-actions"] > .btn');
+  await expect(actions).toHaveText(["Chat", "Restart"]);
+  for (const width of [840, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const lines = await actions.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const range = document.createRange();
+        const label = [...button.childNodes].findLast(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        );
+        if (!label) return 0;
+        range.selectNodeContents(label);
+        return new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+        ).size;
+      }),
+    );
+    expect(lines).toEqual([1, 1]);
+  }
 });
 
 test("configures, replaces, and removes Discord without changing Telegram", async ({
@@ -4379,6 +4491,8 @@ for (const deploymentMode of ["native", "docker"] as const)
     const stop = page.getByRole("link", { name: "Stop agent…" });
     const restart = page.getByRole("link", { name: "Restart agent…" });
     const refresh = page.getByRole("button", { name: "Refresh status" });
+    // The pointer stays where Start agent was, which a later control may now occupy.
+    await page.mouse.move(0, 0);
     for (const [control, color] of [
       [stop, "rgb(255, 168, 177)"],
       [restart, "rgb(255, 207, 136)"],

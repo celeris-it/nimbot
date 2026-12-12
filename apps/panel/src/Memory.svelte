@@ -65,7 +65,7 @@
         </p>
         <div class="button-row">
           <ActionButton href={`/agents/${encodeURIComponent(agent.id)}/setup`}
-            >{$messages("Open Overview")}</ActionButton
+            >{$messages("Open General")}</ActionButton
           >
           <ActionButton disabled={busy} onclick={() => go(page)}
             >{$messages("Refresh memory")}</ActionButton

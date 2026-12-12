@@ -127,7 +127,7 @@ export function configurationOptions(
     if (agent.optionCapabilities?.edit) {
       addAgentOption(
         t("Agent settings"),
-        "settings#agent-settings",
+        "setup#agent-settings",
         t("name instructions edit"),
       );
     }

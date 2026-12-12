@@ -420,7 +420,6 @@ export const spanish = {
   "Create agent.": "Crea un agente.",
   "Connect Telegram, Discord or WhatsApp from Channels after creating the agent.":
     "Después de crear el agente, conecta Telegram, Discord o WhatsApp desde Canales.",
-  "Edit agent.": "Edita el agente.",
   "Changes apply to upcoming tasks. The name is local to Nimbot; it does not change the bot's profile on Telegram.":
     "Los cambios se aplican a las próximas tareas. El nombre se usa en Nimbot y no cambia el perfil del bot en Telegram.",
   "Bot token.": "Token del bot.",
@@ -431,6 +430,7 @@ export const spanish = {
   "Agent settings": "Configuración del agente",
   Name: "Nombre",
   "Instructions (optional)": "Instrucciones (opcional)",
+  "Usage limits": "Límites de uso",
   "Allow replies to all users": "Permitir respuestas a todos los usuarios",
   Actions: "Acciones",
   Active: "Activo",
@@ -549,19 +549,12 @@ export const spanish = {
   "Stop agent…": "Detener agente…",
   "Restart agent…": "Reiniciar agente…",
   "Refresh status": "Actualizar estado",
-  "AI provider status": "Estado de los proveedores de IA",
-  "Agent Host is offline.": "El host del agente está sin conexión.",
-  "No provider check results yet.":
-    "Todavía no hay resultados de verificación de proveedores.",
   "Danger zone": "Zona de peligro",
   "Deleting an agent stops its Host. Its data is kept unless you choose to delete it on the next page.":
     "Al eliminar un agente, su host se detiene. Sus datos se conservan a menos que elijas eliminarlos en la página siguiente.",
   "Delete agent…": "Eliminar agente…",
   "Reconnect required": "Se requiere volver a conectar",
-  "Access restricted": "Acceso restringido",
-  "Rate limited": "Límite de solicitudes alcanzado",
   Unavailable: "No disponible",
-  Unverified: "Sin verificar",
   "Not configured": "Sin configurar",
   "The Agent Host is starting. Wait for the operation to finish.":
     "El host del agente se está iniciando. Espera a que termine la operación.",
@@ -734,7 +727,7 @@ export const spanish = {
   "Delete agent, keep its data": "Eliminar el agente y conservar sus datos",
   Agents: "Agentes",
   "New agent": "Nuevo agente",
-  Overview: "Resumen",
+  General: "General",
   Channels: "Canales",
   "Model and usage": "Modelo y uso",
   Memory: "Memoria",
@@ -742,7 +735,6 @@ export const spanish = {
   Access: "Acceso",
   Executions: "Ejecuciones",
   Delegations: "Delegaciones",
-  "Edit agent": "Editar agente",
   "Bot token": "Token del bot",
   "Delete agent": "Eliminar agente",
   "Restart agent": "Reiniciar agente",
@@ -1192,7 +1184,7 @@ export const spanish = {
     "Las notas permanecen en el volumen privado del agente y se leen como contexto no confiable. Después de eliminarlas, podrían quedar copias en el historial del chat y en las copias de seguridad.",
   "Memory is unavailable. Check whether the Agent Host is running, then refresh.":
     "La memoria no está disponible. Comprueba que el host del agente esté en ejecución y actualiza la página.",
-  "Open Overview": "Abrir Resumen",
+  "Open General": "Abrir General",
   "Refresh memory": "Actualizar memoria",
   "No saved notes": "No hay notas guardadas",
   "Tags:": "Etiquetas:",

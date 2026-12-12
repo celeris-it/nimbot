@@ -73,6 +73,7 @@
   import AppearanceOptions from "./settings/AppearanceOptions.svelte";
   import LanguageOptions from "./settings/LanguageOptions.svelte";
   import ZoneClock from "./settings/ZoneClock.svelte";
+  import SettingsTile from "./settings/SettingsTile.svelte";
   import Approvals from "./Approvals.svelte";
   import Peers from "./Peers.svelte";
   import Executions from "./Executions.svelte";
@@ -98,6 +99,19 @@
 
   const { initialAppearance }: { initialAppearance: Appearance } = $props();
   let appearance = $state(untrack(() => initialAppearance));
+  // Agent settings moved into the General page; keep old links working.
+  function withoutLegacySettings(next: string) {
+    const url = new URL(next, location.origin);
+    const agentId = url.pathname.match(/^\/agents\/([^/]+)\/settings$/)?.[1];
+    return agentId
+      ? `/agents/${agentId}/setup${url.search}#agent-settings`
+      : next;
+  }
+  {
+    const current = location.pathname + location.search + location.hash;
+    const canonical = withoutLegacySettings(current);
+    if (canonical !== current) history.replaceState(null, "", canonical);
+  }
   let path = $state(location.pathname);
   let setupToken = $state("");
   if (location.pathname === "/setup") {
@@ -176,7 +190,7 @@
   let inFlight = false;
   let route = $derived(
     path.match(
-      /^\/agents\/([^/]+)\/(setup|channels|settings|rules|skills|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
+      /^\/agents\/([^/]+)\/(setup|channels|rules|skills|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
     ),
   );
   let mcpRoute = $derived(path.match(/^\/mcp(?:\/([^/]+))?$/));
@@ -245,7 +259,7 @@
       [
         {
           view: "setup",
-          label: $messages("Overview"),
+          label: $messages("General"),
           icon: "home",
           group: "Agent",
         },
@@ -319,13 +333,6 @@
           icon: "delegate",
           group: "Control",
         },
-        {
-          view: "settings",
-          label: $messages("Agent settings"),
-          icon: "settings",
-          group: "Control",
-          hidden: !agent?.capabilities.edit,
-        },
       ] satisfies (AgentSectionLink & { hidden?: boolean })[]
     ).filter((link) => !link.hidden),
   );
@@ -334,9 +341,7 @@
       status.agents.find((item) => encodeURIComponent(item.id) === route?.[1]),
   );
   let switchSection = $derived(
-    agentLinks.some(
-      (link) => link.view === route?.[2] && link.view !== "settings",
-    )
+    agentLinks.some((link) => link.view === route?.[2])
       ? (route?.[2] ?? "setup")
       : "setup",
   );
@@ -397,29 +402,27 @@
                                 ? $messages("Memory")
                                 : path === "/agents/new"
                                   ? $messages("Create agent")
-                                  : route?.[2] === "settings"
-                                    ? $messages("Edit agent")
-                                    : route?.[2] === "token"
-                                      ? $messages("Bot token")
-                                      : route?.[2] === "delete"
-                                        ? $messages("Delete agent")
-                                        : route?.[2] === "process/restart"
-                                          ? $messages("Restart agent")
-                                          : route?.[2] === "process/stop"
-                                            ? $messages("Stop agent")
-                                            : path === "/skills" ||
-                                                route?.[2] === "skills"
-                                              ? $messages("Skills")
-                                              : path === "/rules" ||
-                                                  route?.[2] === "rules"
-                                                ? $messages("Rules")
-                                                : $messages("Agent setup"),
+                                  : route?.[2] === "token"
+                                    ? $messages("Bot token")
+                                    : route?.[2] === "delete"
+                                      ? $messages("Delete agent")
+                                      : route?.[2] === "process/restart"
+                                        ? $messages("Restart agent")
+                                        : route?.[2] === "process/stop"
+                                          ? $messages("Stop agent")
+                                          : path === "/skills" ||
+                                              route?.[2] === "skills"
+                                            ? $messages("Skills")
+                                            : path === "/rules" ||
+                                                route?.[2] === "rules"
+                                              ? $messages("Rules")
+                                              : $messages("Agent setup"),
   );
   let viewLabel = $derived(
     path === "/settings"
       ? $messages("Settings")
       : route?.[2] === "setup"
-        ? $messages("Overview")
+        ? $messages("General")
         : title,
   );
 
@@ -457,6 +460,7 @@
     controller?.abort();
     controller = undefined;
     inFlight = false;
+    next = withoutLegacySettings(next);
     const destination = new URL(next, location.origin);
     if (destination.pathname === "/setup" && destination.hash) {
       setupToken =
@@ -755,7 +759,6 @@
         missing =
           (view === "rules" && !session.capabilities.rules) ||
           (view === "skills" && !session.capabilities.skills) ||
-          (view === "settings" && !agent.capabilities.edit) ||
           (view === "token" && !agent.capabilities.replaceToken) ||
           (view === "delete" && !agent.capabilities.delete) ||
           (view === "process/stop" && !agent.capabilities.process?.stop) ||
@@ -865,7 +868,7 @@
         navigate(`/agents/${encodeURIComponent(result.agentId)}/setup`),
       );
     } else if (agent && route) {
-      const mode = route[2];
+      const mode = route[2] === "token" ? "token" : "settings";
       await mutate(
         `/api/agents/${encodeURIComponent(agent.id)}/${mode}`,
         fields,
@@ -1743,24 +1746,16 @@
       {:else if path === "/settings"}
         <h1 tabindex="-1">{$messages("Settings")}</h1>
         <div class="settings-bento">
-          <section
-            class="card settings-tile"
-            data-span="wide"
-            aria-labelledby="panel-appearance-heading"
+          <SettingsTile
+            icon="sunMoon"
+            span="wide"
+            headingId="panel-appearance-heading"
+            descriptionId="panel-appearance-help"
           >
-            <header class="settings-tile-head">
-              <span class="settings-tile-icon"
-                ><Icon name="sunMoon" size={20} /></span
-              >
-              <div>
-                <h2 id="panel-appearance-heading" class="section-title">
-                  {$messages("Appearance")}
-                </h2>
-                <p id="panel-appearance-help">
-                  {$messages("Changes apply immediately in this browser.")}
-                </p>
-              </div>
-            </header>
+            {#snippet title()}{$messages("Appearance")}{/snippet}
+            {#snippet description()}{$messages(
+                "Changes apply immediately in this browser.",
+              )}{/snippet}
             <AppearanceOptions
               value={appearance}
               labelledBy="panel-appearance-heading"
@@ -1770,46 +1765,31 @@
                 saveAppearance(value);
               }}
             />
-          </section>
-          <section
-            class="card settings-tile"
-            data-span="narrow"
-            aria-labelledby="panel-language-heading"
+          </SettingsTile>
+          <SettingsTile
+            icon="globe"
+            span="narrow"
+            headingId="panel-language-heading"
+            descriptionId="panel-language-help"
           >
-            <header class="settings-tile-head">
-              <span class="settings-tile-icon"
-                ><Icon name="globe" size={20} /></span
-              >
-              <div>
-                <h2 id="panel-language-heading" class="section-title">
-                  {$messages("Language")}
-                </h2>
-                <p id="panel-language-help">
-                  {$messages("Changes apply immediately in this browser.")}
-                </p>
-              </div>
-            </header>
+            {#snippet title()}{$messages("Language")}{/snippet}
+            {#snippet description()}{$messages(
+                "Changes apply immediately in this browser.",
+              )}{/snippet}
             <LanguageOptions
               labelledBy="panel-language-heading"
               describedBy="panel-language-help"
             />
-          </section>
+          </SettingsTile>
           {#if session?.capabilities.scheduleSettings}
-            <section
-              class="card settings-tile"
-              data-span="narrow"
-              aria-labelledby="schedule-default-zone-heading"
+            <SettingsTile
+              icon="clock"
+              span="narrow"
+              headingId="schedule-default-zone-heading"
             >
-              <header class="settings-tile-head">
-                <span class="settings-tile-icon"
-                  ><Icon name="clock" size={20} /></span
-                >
-                <h2 id="schedule-default-zone-heading" class="section-title">
-                  <label for="schedule-default-zone"
-                    >{$messages("Schedule time zone")}</label
-                  >
-                </h2>
-              </header>
+              {#snippet title()}<label for="schedule-default-zone"
+                  >{$messages("Schedule time zone")}</label
+                >{/snippet}
               <ZoneClock timeZone={scheduleTimeZone} />
               <p id="schedule-default-zone-help" data-ui="muted">
                 {$messages(
@@ -1873,7 +1853,7 @@
                 {/if}
                 <p class="settings-save-status" role="status">{notice}</p>
               </form>
-            </section>
+            </SettingsTile>
           {/if}
           {#if session?.capabilities.backups}
             <BackupSettings expireSession={expired} />
@@ -2039,7 +2019,13 @@
               {busy}
               {action}
               refresh={() => load()}
-            />{/key}
+              >{#if agent.capabilities.edit && agent.settings}<AgentForm
+                  mode="settings"
+                  {agent}
+                  {busy}
+                  {submit}
+                />{/if}</AgentStatus
+            >{/key}
         {:else if route[2] === "channels"}
           {#key agent.id}<AgentChannels
               {agent}
@@ -2059,7 +2045,7 @@
           {#key agent.id}
             <Rules agentId={agent.id} expireSession={expired} />
           {/key}
-        {:else if route[2] === "settings" || route[2] === "token"}
+        {:else if route[2] === "token"}
           {#key path}<AgentForm mode={route[2]} {agent} {busy} {submit} />{/key}
         {:else if route[2] === "process/stop" || route[2] === "process/restart"}
           <h1 tabindex="-1">
