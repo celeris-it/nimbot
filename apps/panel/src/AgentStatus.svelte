@@ -46,9 +46,6 @@
 </script>
 
 <h1 class="sr-only" tabindex="-1">{agent.name}</h1>
-<ActionButton href={`${base}/channels`}>
-  <Icon name="link" size={16} />{$messages("Manage channels")}
-</ActionButton>
 <div class="settings-bento" data-ui="agent-overview">
   <SettingsTile icon="server" span="full" headingId="agent-host-heading">
     {#snippet title()}{agent.process

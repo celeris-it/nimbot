@@ -1729,6 +1729,9 @@ export function createPanel(
   for (const suffix of [
     "setup",
     "channels",
+    "telegram",
+    "discord",
+    "whatsapp",
     "usage",
     "memory",
     "approvals",

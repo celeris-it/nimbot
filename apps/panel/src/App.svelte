@@ -50,7 +50,9 @@
     TextField,
   } from "./components/index.js";
   import AgentForm from "./AgentForm.svelte";
-  import AgentChannels from "./AgentChannels.svelte";
+  import TelegramSettings from "./channels/TelegramSettings.svelte";
+  import DiscordSettings from "./channels/DiscordSettings.svelte";
+  import WhatsAppSettings from "./channels/WhatsAppSettings.svelte";
   import AgentStatus from "./AgentStatus.svelte";
   import OptionSearch from "./top-bar/OptionSearch.svelte";
   import { configurationOptions } from "./option-search.js";
@@ -99,13 +101,21 @@
 
   const { initialAppearance }: { initialAppearance: Appearance } = $props();
   let appearance = $state(untrack(() => initialAppearance));
-  // Agent settings moved into the General page; keep old links working.
+  // Agent settings moved into General and channels split by type; keep old links working.
   function withoutLegacySettings(next: string) {
     const url = new URL(next, location.origin);
-    const agentId = url.pathname.match(/^\/agents\/([^/]+)\/settings$/)?.[1];
-    return agentId
-      ? `/agents/${agentId}/setup${url.search}#agent-settings`
-      : next;
+    const [, agentId, view] =
+      url.pathname.match(/^\/agents\/([^/]+)\/(settings|channels)$/) ?? [];
+    if (!agentId) return next;
+    if (view === "settings")
+      return `/agents/${agentId}/setup${url.search}#agent-settings`;
+    const channel =
+      url.hash === "#discord-connection"
+        ? "discord"
+        : url.hash === "#whatsapp-connection"
+          ? "whatsapp"
+          : "telegram";
+    return `/agents/${agentId}/${channel}${url.search}${url.hash}`;
   }
   {
     const current = location.pathname + location.search + location.hash;
@@ -190,7 +200,7 @@
   let inFlight = false;
   let route = $derived(
     path.match(
-      /^\/agents\/([^/]+)\/(setup|channels|rules|skills|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
+      /^\/agents\/([^/]+)\/(setup|telegram|discord|whatsapp|rules|skills|usage|memory|approvals|access|delegations|executions|schedules|token|delete|process\/(?:stop|restart))$/,
     ),
   );
   let mcpRoute = $derived(path.match(/^\/mcp(?:\/([^/]+))?$/));
@@ -264,10 +274,24 @@
           group: "Agent",
         },
         {
-          view: "channels",
-          label: $messages("Channels"),
-          icon: "link",
+          view: "telegram",
+          label: "Telegram",
+          icon: "telegram",
           group: "Agent",
+        },
+        {
+          view: "discord",
+          label: "Discord",
+          icon: "discord",
+          group: "Agent",
+          hidden: !agent?.discord,
+        },
+        {
+          view: "whatsapp",
+          label: "WhatsApp",
+          icon: "whatsapp",
+          group: "Agent",
+          hidden: !agent?.whatsapp,
         },
         {
           view: "usage",
@@ -386,37 +410,41 @@
                 ? $messages("MCP catalog")
                 : route?.[2] === "executions"
                   ? $messages("Executions")
-                  : route?.[2] === "channels"
-                    ? $messages("Channels")
-                    : route?.[2] === "access"
-                      ? $messages("Access")
-                      : route?.[2] === "usage"
-                        ? $messages("Model and usage")
-                        : route?.[2] === "schedules"
-                          ? scheduleText.pageTitle
-                          : route?.[2] === "delegations"
-                            ? $messages("Delegations")
-                            : route?.[2] === "approvals"
-                              ? $messages("Approvals")
-                              : route?.[2] === "memory"
-                                ? $messages("Memory")
-                                : path === "/agents/new"
-                                  ? $messages("Create agent")
-                                  : route?.[2] === "token"
-                                    ? $messages("Bot token")
-                                    : route?.[2] === "delete"
-                                      ? $messages("Delete agent")
-                                      : route?.[2] === "process/restart"
-                                        ? $messages("Restart agent")
-                                        : route?.[2] === "process/stop"
-                                          ? $messages("Stop agent")
-                                          : path === "/skills" ||
-                                              route?.[2] === "skills"
-                                            ? $messages("Skills")
-                                            : path === "/rules" ||
-                                                route?.[2] === "rules"
-                                              ? $messages("Rules")
-                                              : $messages("Agent setup"),
+                  : route?.[2] === "telegram"
+                    ? "Telegram"
+                    : route?.[2] === "discord"
+                      ? "Discord"
+                      : route?.[2] === "whatsapp"
+                        ? "WhatsApp"
+                        : route?.[2] === "access"
+                          ? $messages("Access")
+                          : route?.[2] === "usage"
+                            ? $messages("Model and usage")
+                            : route?.[2] === "schedules"
+                              ? scheduleText.pageTitle
+                              : route?.[2] === "delegations"
+                                ? $messages("Delegations")
+                                : route?.[2] === "approvals"
+                                  ? $messages("Approvals")
+                                  : route?.[2] === "memory"
+                                    ? $messages("Memory")
+                                    : path === "/agents/new"
+                                      ? $messages("Create agent")
+                                      : route?.[2] === "token"
+                                        ? $messages("Bot token")
+                                        : route?.[2] === "delete"
+                                          ? $messages("Delete agent")
+                                          : route?.[2] === "process/restart"
+                                            ? $messages("Restart agent")
+                                            : route?.[2] === "process/stop"
+                                              ? $messages("Stop agent")
+                                              : path === "/skills" ||
+                                                  route?.[2] === "skills"
+                                                ? $messages("Skills")
+                                                : path === "/rules" ||
+                                                    route?.[2] === "rules"
+                                                  ? $messages("Rules")
+                                                  : $messages("Agent setup"),
   );
   let viewLabel = $derived(
     path === "/settings"
@@ -759,6 +787,8 @@
         missing =
           (view === "rules" && !session.capabilities.rules) ||
           (view === "skills" && !session.capabilities.skills) ||
+          (view === "discord" && !agent.discord) ||
+          (view === "whatsapp" && !agent.whatsapp) ||
           (view === "token" && !agent.capabilities.replaceToken) ||
           (view === "delete" && !agent.capabilities.delete) ||
           (view === "process/stop" && !agent.capabilities.process?.stop) ||
@@ -1560,7 +1590,9 @@
         !busy &&
         (path === "/" ||
           route?.[2] === "setup" ||
-          route?.[2] === "channels" ||
+          route?.[2] === "telegram" ||
+          route?.[2] === "discord" ||
+          route?.[2] === "whatsapp" ||
           route?.[2] === "schedules" ||
           route?.[2] === "executions" ||
           route?.[2] === "usage")
@@ -1651,7 +1683,7 @@
       {#key path}<AgentNavigation
           links={agentLinks}
           {agent}
-          currentView={route[2] === "token" ? "channels" : route[2]}
+          currentView={route[2] === "token" ? "telegram" : route[2]}
           openChat={session?.capabilities.chat && chatWidget
             ? () => void chatWidget?.openFor(agent!.id)
             : undefined}
@@ -2026,14 +2058,27 @@
                   {submit}
                 />{/if}</AgentStatus
             >{/key}
-        {:else if route[2] === "channels"}
-          {#key agent.id}<AgentChannels
+        {:else if route[2] === "telegram"}
+          {#key agent.id}<TelegramSettings
               {agent}
               {busy}
-              {discordAction}
-              {whatsappAction}
               {syncAvatar}
               {connectTelegram}
+              refresh={() => load()}
+            />{/key}
+        {:else if route[2] === "discord" && agent.discord}
+          {#key agent.id}<DiscordSettings
+              {agent}
+              {busy}
+              {syncAvatar}
+              action={discordAction}
+              refresh={() => load()}
+            />{/key}
+        {:else if route[2] === "whatsapp" && agent.whatsapp}
+          {#key agent.id}<WhatsAppSettings
+              {agent}
+              {busy}
+              action={whatsappAction}
               refresh={() => load()}
             />{/key}
         {:else if route[2] === "skills"}

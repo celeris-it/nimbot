@@ -133,20 +133,20 @@ export function configurationOptions(
     }
     addAgentOption(
       t("Telegram connection"),
-      "channels#telegram-connection",
+      "telegram#telegram-connection",
       t("channels bot token owner"),
     );
     if (agent.optionCapabilities?.discord) {
       addAgentOption(
         t("Discord connection"),
-        "channels#discord-connection",
+        "discord#discord-connection",
         t("channels bot token owner"),
       );
     }
     if (agent.whatsapp) {
       addAgentOption(
         t("WhatsApp connection"),
-        "channels#whatsapp-connection",
+        "whatsapp#whatsapp-connection",
         t("channels phone number webhook owner"),
       );
     }

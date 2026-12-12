@@ -57,7 +57,7 @@
   <h1 tabindex="-1">{$messages("Create agent.")}</h1>
   <p>
     {$messages(
-      "Connect Telegram, Discord or WhatsApp from Channels after creating the agent.",
+      "Connect Telegram, Discord or WhatsApp from the agent's pages after creating it.",
     )}
   </p>
 {:else if mode === "token"}
@@ -282,10 +282,10 @@
       >
       <ActionButton
         variant="ghost"
-        href={agent ? `/agents/${encodeURIComponent(agent.id)}/channels` : "/"}
+        href={agent ? `/agents/${encodeURIComponent(agent.id)}/telegram` : "/"}
         >{mode === "new"
           ? $messages("Cancel")
-          : $messages("Back to channels")}</ActionButton
+          : $messages("Back to Telegram")}</ActionButton
       >
     </form>
   </section>

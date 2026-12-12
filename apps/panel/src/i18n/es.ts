@@ -388,7 +388,6 @@ export const spanish = {
 
   Language: "Idioma",
   "Browser default": "Predeterminado del navegador",
-  "Channels for": "Canales de",
   "Refresh channel status": "Actualizar estado de los canales",
   "Telegram connection": "Conexión de Telegram",
   "Set up a Telegram bot": "Configurar un bot de Telegram",
@@ -418,8 +417,8 @@ export const spanish = {
   "Replace bot token": "Reemplazar token del bot",
   "Telegram is unavailable.": "Telegram no está disponible.",
   "Create agent.": "Crea un agente.",
-  "Connect Telegram, Discord or WhatsApp from Channels after creating the agent.":
-    "Después de crear el agente, conecta Telegram, Discord o WhatsApp desde Canales.",
+  "Connect Telegram, Discord or WhatsApp from the agent's pages after creating it.":
+    "Después de crear el agente, conecta Telegram, Discord o WhatsApp desde sus páginas.",
   "Changes apply to upcoming tasks. The name is local to Nimbot; it does not change the bot's profile on Telegram.":
     "Los cambios se aplican a las próximas tareas. El nombre se usa en Nimbot y no cambia el perfil del bot en Telegram.",
   "Bot token.": "Token del bot.",
@@ -514,7 +513,7 @@ export const spanish = {
   "Save token": "Guardar token",
   "Save changes": "Guardar cambios",
   Cancel: "Cancelar",
-  "Back to channels": "Volver a Canales",
+  "Back to Telegram": "Volver a Telegram",
   "Back to agent": "Volver al agente",
   "Loading agents…": "Cargando agentes…",
   "Retry loading agents": "Reintentar la carga de agentes",
@@ -532,7 +531,6 @@ export const spanish = {
   "Personal agent": "Agente personal",
   "Global listening agent": "Agente de escucha global",
   "{0} unread": "{0} sin leer",
-  "Manage channels": "Administrar canales",
   "Agent Host {0}.": "Host del agente {0}.",
   "Agent Host unavailable.": "El host del agente no está disponible.",
   Process: "Proceso",
@@ -728,7 +726,6 @@ export const spanish = {
   Agents: "Agentes",
   "New agent": "Nuevo agente",
   General: "General",
-  Channels: "Canales",
   "Model and usage": "Modelo y uso",
   Memory: "Memoria",
   Approvals: "Aprobaciones",
@@ -953,7 +950,6 @@ export const spanish = {
     ". Esto permite abrir un mensaje directo sin compartir un servidor. Consulta",
   "Discord's account installation guide":
     "la guía de instalación en cuentas de Discord",
-  "Discord bot": "Bot de Discord",
   "Discord owner": "Propietario de Discord",
   "Discord conversation": "Conversación de Discord",
   "Owner DM": "Mensaje directo del propietario",
@@ -1025,7 +1021,6 @@ export const spanish = {
   "WhatsApp delivery is uncertain. Check your chat before sending a new test.":
     "No se pudo confirmar la entrega en WhatsApp. Revisa tu chat antes de enviar otra prueba.",
   "WhatsApp is not configured.": "WhatsApp no está configurado.",
-  "WhatsApp number": "Número de WhatsApp",
   "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.":
     "WhatsApp solo permite respuestas dentro de las 24 horas posteriores a tu último mensaje al agente. Fuera de esa ventana, Nimbot no responde por WhatsApp; los resultados quedan en el panel.",
   "WhatsApp owner": "Propietario de WhatsApp",

@@ -120,7 +120,7 @@ The server verifies BotFather tokens with Telegram and rejects bots already link
 
 Agent names and instructions persist across restarts. Instructions are snapshotted as context for each new task; edits do not modify running work or the Telegram bot's profile. Names allow up to 128 characters and instructions up to 4000 characters.
 
-Nimbot uses the agent ID to download a Bottts Neutral avatar from DiceBear and stores the image with the agent's data. The Dashboard uses initials while the avatar is unavailable. When Telegram or Discord starts, Nimbot applies the generated avatar if the bot has no profile photo. Existing profile photos are preserved, and an unsuccessful avatar sync does not interrupt the connection. The Channels page has an "Update bot avatars" action that re-applies the stored avatar to the connected bots and replaces their current photos.
+Nimbot uses the agent ID to download a Bottts Neutral avatar from DiceBear and stores the image with the agent's data. The Dashboard uses initials while the avatar is unavailable. When Telegram or Discord starts, Nimbot applies the generated avatar if the bot has no profile photo. Existing profile photos are preserved, and an unsuccessful avatar sync does not interrupt the connection. The Telegram and Discord pages have an "Update bot avatars" action that re-applies the stored avatar to the connected bots and replaces their current photos.
 
 The Server saves the agent and its desired process state before starting its Agent
 Host. Each agent gets distinct workspace, engine, task and browser directories
@@ -130,7 +130,7 @@ process lifecycle operations; neither requires access to the Docker daemon.
 
 Deletion requires explicit confirmation and keeps agent data unless purge is
 separately selected. If Telegram is connected, deletion stops polling and removes
-the local Telegram chat binding and credentials. Remove Discord and WhatsApp connections from **Channels** before
+the local Telegram chat binding and credentials. Remove Discord and WhatsApp connections from their **Discord** and **WhatsApp** pages before
 deleting their agent. Deleting the Telegram bot identity is a separate action in BotFather.
 
 Explicitly deleting agent data removes its workspace, OpenCode session history, and Host task state, including private memory and the tool outbox. Shared provider connections belong to the installation. Approval history, delegation records, peer notes, and the MCP catalog live in the separate Server database. Deleting an agent removes its MCP access settings. Shared MCP credentials belong to the installation. Backups can still contain copies of deleted data.

@@ -1964,7 +1964,8 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole("link", { name: "Manage channels" }).click();
+  await openAgentSection(page, "Discord");
+  await expect(page).toHaveURL(/\/agents\/created\/discord$/);
   const discord = page.getByRole("region", { name: "Discord connection" });
   const setupGuide = discord.getByRole("heading", {
     name: "Set up a Discord bot",
@@ -2014,14 +2015,10 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    for (const platform of ["Telegram", "Discord"]) {
-      const section = page.getByRole("region", {
-        name: `${platform} connection`,
-      });
-      const steps = await section.getByRole("list").boundingBox();
-      const form = await section.locator("form").boundingBox();
-      expect(form!.y).toBeGreaterThanOrEqual(steps!.y + steps!.height);
-    }
+    const steps = await discord.getByRole("list").boundingBox();
+    const form = await discord.locator("form").boundingBox();
+    if (width >= 1280) expect(form!.x).toBeGreaterThan(steps!.x + steps!.width);
+    else expect(form!.y).toBeGreaterThanOrEqual(steps!.y + steps!.height);
   }
   await page.setViewportSize({ width: 375, height: 900 });
   await discord
@@ -2037,6 +2034,7 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
   await expect(
     discord.getByRole("paragraph").filter({ hasText: "link the DM" }),
   ).toBeVisible();
+  await openAgentSection(page, "Telegram");
   await expect(
     page.getByRole("button", { name: "Connect Telegram" }),
   ).toBeVisible();
@@ -2057,7 +2055,7 @@ test("connects Telegram after creation and clears rejected tokens", async ({
   await page.getByLabel("Name", { exact: true }).fill("Researcher");
   await page.getByRole("button", { name: "Create agent" }).click();
   await expect(page).toHaveURL(/\/agents\/created\/setup$/);
-  await openAgentSection(page, "Channels");
+  await openAgentSection(page, "Telegram");
   const telegram = page.getByRole("region", { name: "Telegram connection" });
   const setupGuide = telegram.getByRole("heading", {
     name: "Set up a Telegram bot",
@@ -2204,8 +2202,8 @@ test("replaces a token, starts and confirms stopping an agent process", async ({
     "Restart this agent",
   );
   await expect(page.getByLabel("New Telegram token")).toHaveValue("");
-  await page.getByRole("link", { name: "Back to channels" }).click();
-  await expect(page).toHaveURL("/agents/dev/channels");
+  await page.getByRole("link", { name: "Back to Telegram" }).click();
+  await expect(page).toHaveURL("/agents/dev/telegram");
   await openAgentSection(page, "General");
   await expect(
     page.getByRole("heading", { name: "Agent Host stopped." }),
@@ -2429,9 +2427,9 @@ test("keeps the dock fixed at the edge with Sign out last", async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await login(page);
-  await page.goto("/agents/dev/channels");
+  await page.goto("/agents/dev/setup");
   await expect(
-    page.getByRole("region", { name: "Discord connection" }),
+    page.getByRole("form", { name: "Agent settings" }),
   ).toBeVisible();
   const sidebar = dock(page);
   const banner = page.getByRole("banner");
@@ -2474,7 +2472,7 @@ test("keeps the dock fixed at the edge with Sign out last", async ({
   await expect(signOut).toBeFocused();
   await expect(signOut.locator('[data-ui="dock-tip"]')).toBeVisible();
 
-  await page.goto("/agents/dev/channels");
+  await page.goto("/agents/dev/setup");
   await page.setViewportSize({ width: 839, height: 640 });
   await expect(sidebar).toBeVisible();
   await expect(
@@ -2779,14 +2777,14 @@ test("searches configuration options and opens the exact section", async ({
     .getByRole("link", { name: "Telegram connection", exact: true });
   await expect(telegram).toHaveAttribute(
     "href",
-    "/agents/dev/channels#telegram-connection",
+    "/agents/dev/telegram#telegram-connection",
   );
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
   await page.screenshot({ path: info.outputPath("option-search-320.png") });
   await telegram.click();
-  await expect(page).toHaveURL("/agents/dev/channels#telegram-connection");
+  await expect(page).toHaveURL("/agents/dev/telegram#telegram-connection");
   const heading = page.getByRole("heading", { name: "Telegram connection" });
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
@@ -2828,7 +2826,7 @@ test("groups global option search by agent and opens either Telegram section", a
   ] as const) {
     await expect(telegram(name)).toHaveAttribute(
       "href",
-      `/agents/${id}/channels#telegram-connection`,
+      `/agents/${id}/telegram#telegram-connection`,
     );
   }
   expect(
@@ -2843,7 +2841,7 @@ test("groups global option search by agent and opens either Telegram section", a
   await expect(telegram("Researcher")).toBeFocused();
   expect(detailRequests).toEqual([]);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/agents/research/channels#telegram-connection");
+  await expect(page).toHaveURL("/agents/research/telegram#telegram-connection");
   const heading = page.getByRole("heading", {
     name: "Telegram connection",
     exact: true,
@@ -2853,7 +2851,7 @@ test("groups global option search by agent and opens either Telegram section", a
   await search.fill("developer telegram");
   await expect(groups).toHaveCount(1);
   await telegram("Developer").click();
-  await expect(page).toHaveURL("/agents/dev/channels#telegram-connection");
+  await expect(page).toHaveURL("/agents/dev/telegram#telegram-connection");
   await expect(heading).toBeFocused();
   expect(detailRequests).toContain("/api/agents/research");
   expect(detailRequests).toContain("/api/agents/dev");
@@ -3234,7 +3232,7 @@ test("organizes the General page in tiles and stacks them on phones", async ({
         24,
       );
       await expect(main).toHaveCSS("border-inline-end-width", "0px");
-      await expect(agentNav.getByRole("link")).toHaveCount(11);
+      await expect(agentNav.getByRole("link")).toHaveCount(12);
       await expect(
         agentNav.getByRole("link", { name: "Rules", exact: true }),
       ).toBeVisible();
@@ -3259,51 +3257,134 @@ test("organizes the General page in tiles and stacks them on phones", async ({
   }
 });
 
-test("opens Channels from agent navigation and loads it directly", async ({
+test("opens each channel page from agent navigation and lays out its tiles", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page);
   await page.goto("/agents/dev/setup");
-  await openAgentSection(page, "Channels");
-  await expect(page).toHaveURL("/agents/dev/channels");
-  const heading = page.getByRole("heading", { name: "Channels for Developer" });
+  const agentNav = page.getByRole("navigation", { name: "Agent navigation" });
+  await expect(agentNav.getByRole("link", { name: "Channels" })).toHaveCount(0);
+  await openAgentSection(page, "Discord");
+  await expect(page).toHaveURL("/agents/dev/discord");
+  const heading = page.getByRole("heading", {
+    name: "Discord connection",
+    level: 1,
+  });
   await expect(heading).toBeFocused();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Agent navigation" })
-      .getByRole("link", { name: "Channels" }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(agentNav.getByRole("link", { name: "Discord" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.reload();
   await expect(heading).toBeVisible();
   const discord = page.getByRole("region", { name: "Discord connection" });
+  await expect(
+    page.getByRole("region", { name: "Telegram connection" }),
+  ).toHaveCount(0);
+  const [setup, connect] = await Promise.all([
+    discord.getByRole("region", { name: "Set up a Discord bot" }).boundingBox(),
+    discord.getByRole("region", { name: "Connect Discord" }).boundingBox(),
+  ]);
+  if (!setup || !connect) throw new Error("Expected the Discord setup tiles");
+  expect(connect.y).toBeCloseTo(setup.y);
+  expect(connect.x).toBeGreaterThan(setup.x + setup.width);
   await discord
     .getByLabel("Owner's Discord user ID")
     .fill("987654321098765432");
   await discord.getByLabel("Discord bot token").fill("valid-discord-token");
   await discord.getByRole("button", { name: "Connect Discord" }).click();
+  await expect(heading).toBeFocused();
   await expect(
-    discord.getByRole("heading", { name: "Discord connection" }),
-  ).toBeFocused();
+    discord.getByRole("region", { name: "Disconnect Discord" }),
+  ).toBeVisible();
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const name of ["Telegram connection", "Discord connection"]) {
-      const region = page.getByRole("region", { name });
-      await expect(region).toBeVisible();
-      const [description, card] = await Promise.all([
-        region.locator(".settings-section-description").boundingBox(),
-        region.locator(".card").boundingBox(),
-      ]);
-      if (!description || !card) throw new Error(`Expected ${name} controls`);
-      if (width === 1280)
-        expect(card.x - description.x - description.width).toBeCloseTo(24);
-      else expect(card.y - description.y - description.height).toBeCloseTo(16);
-    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    await page.locator('[data-ui="agent-channels"]').screenshot({
-      path: info.outputPath(`configured-channels-${width}.png`),
+    await page.screenshot({
+      path: info.outputPath(`discord-page-${width}.png`),
+      fullPage: true,
+    });
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/agents/dev/channels#discord-connection");
+  await expect(page).toHaveURL("/agents/dev/discord#discord-connection");
+  await page.goto("/agents/dev/channels");
+  await expect(page).toHaveURL("/agents/dev/telegram");
+  await expect(
+    page.getByRole("heading", { name: "Telegram connection", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    agentNav.getByRole("link", { name: "Telegram" }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.screenshot({
+    path: info.outputPath("telegram-page-1280.png"),
+    fullPage: true,
+  });
+});
+
+test("shows WhatsApp setup and connection tiles on its own page", async ({
+  page,
+}, info) => {
+  let connection: object | null = null;
+  await page.route("**/api/agents/dev", async (route) => {
+    const response = await route.fetch();
+    const agent = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...agent,
+        whatsapp: {
+          connection,
+          status: connection
+            ? { state: "connected", windowOpen: false }
+            : undefined,
+          webhookUrl: "https://nimbot.example/api/whatsapp/webhook",
+          publicHttps: true,
+        },
+      },
+    });
+  });
+  await login(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/agents/dev/whatsapp");
+  const whatsapp = page.getByRole("region", { name: "WhatsApp connection" });
+  await expect(
+    page.getByRole("heading", { name: "WhatsApp connection", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    whatsapp.getByRole("region", { name: "Set up the WhatsApp Cloud API" }),
+  ).toBeVisible();
+  await expect(
+    whatsapp.getByRole("region", { name: "Connect WhatsApp" }),
+  ).toBeVisible();
+  await expect(whatsapp.getByText("WhatsApp is not configured.")).toBeVisible();
+
+  connection = {
+    phoneNumberId: "123456789012345",
+    displayNumber: "15550001111",
+    ownerId: "15550002222",
+    verifyToken: "verify-token",
+  };
+  await page.getByRole("button", { name: "Refresh channel status" }).click();
+  await expect(
+    whatsapp.getByRole("region", { name: "+15550001111" }),
+  ).toBeVisible();
+  await expect(
+    whatsapp.getByRole("region", { name: "Disconnect WhatsApp" }),
+  ).toBeVisible();
+  await expect(whatsapp.getByText("verify-token")).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: info.outputPath(`whatsapp-page-${width}.png`),
+      fullPage: true,
     });
   }
 });
@@ -4169,7 +4250,7 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
   await page
     .getByRole("link", { name: "Open Developer settings", exact: true })
     .click();
-  await openAgentSection(page, "Channels");
+  await openAgentSection(page, "Discord");
   const discord = page.getByRole("region", { name: "Discord connection" });
   await expect(discord.getByText("Discord is not configured.")).toBeVisible();
   const owner = discord.getByLabel("Owner's Discord user ID");
@@ -4217,13 +4298,11 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
   ).toBeVisible();
   await expect(
     discord.getByLabel("Discord bot token", { exact: true }),
-  ).toBeHidden();
+  ).toHaveValue("");
   await page.reload();
-  const credentials = discord.getByText("Change Discord credentials", {
-    exact: true,
-  });
-  await credentials.focus();
-  await page.keyboard.press("Enter");
+  await expect(
+    discord.getByRole("region", { name: "Change Discord credentials" }),
+  ).toBeVisible();
   await expect(
     discord.getByLabel("Discord bot token", { exact: true }),
   ).toHaveValue("");
@@ -4248,10 +4327,9 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
   await expect(
     discord.getByText("876543210987654321", { exact: true }),
   ).toBeVisible();
-  const disconnect = discord.getByText("Disconnect Discord", { exact: true });
-  await expect(discord.getByLabel("Type dev to confirm removal")).toBeHidden();
-  await disconnect.focus();
-  await page.keyboard.press("Enter");
+  await expect(
+    discord.getByRole("region", { name: "Disconnect Discord" }),
+  ).toBeVisible();
   await expect(
     discord.getByRole("button", { name: "Remove Discord connection" }),
   ).toBeDisabled();
@@ -4261,12 +4339,13 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
     .click();
   await expect(discord.getByText("Discord is not configured.")).toBeVisible();
   await expect(
+    page.getByRole("heading", { name: "Discord connection", level: 1 }),
+  ).toBeVisible();
+  await openAgentSection(page, "Telegram");
+  await expect(
     page
       .getByRole("region", { name: "Telegram connection" })
       .getByText("@developer_bot", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Channels for Developer", exact: true }),
   ).toBeVisible();
 });
 
@@ -4274,7 +4353,7 @@ test("sends Discord tests and reuses the request when checking uncertain deliver
   page,
 }) => {
   await login(page);
-  await page.goto("/agents/dev/channels");
+  await page.goto("/agents/dev/discord");
   await page.getByLabel("Owner's Discord user ID").fill("987654321098765432");
   await page
     .getByLabel("Discord bot token", { exact: true })
@@ -4319,13 +4398,14 @@ test("shows independent Discord conversation and owner-link status while Telegra
   await page
     .getByRole("link", { name: "Open Developer settings", exact: true })
     .click();
-  await openAgentSection(page, "Channels");
+  await openAgentSection(page, "Telegram");
   const discord = page.getByRole("region", { name: "Discord connection" });
   const telegram = page.getByRole("region", { name: "Telegram connection" });
-  await expect(discord.getByText("Discord is not configured.")).toBeVisible();
   await expect(
     telegram.getByRole("link", { name: "Open chat in Telegram" }),
   ).toHaveAttribute("href", "https://t.me/developer_bot");
+  await openAgentSection(page, "Discord");
+  await expect(discord.getByText("Discord is not configured.")).toBeVisible();
   await page.getByLabel("Owner's Discord user ID").fill("987654321098765432");
   await page
     .getByLabel("Discord bot token", { exact: true })
@@ -4354,12 +4434,6 @@ test("shows independent Discord conversation and owner-link status while Telegra
       .getByRole("region", { name: "Discord connection" })
       .getByText("Linked", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Connection", { exact: true })).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Telegram connection" })
-      .getByText("@developer_bot", { exact: true }),
-  ).toBeVisible();
   await page.unroute("**/api/agents/dev");
   await page.getByRole("button", { name: "Refresh channel status" }).click();
   await expect(
@@ -4381,11 +4455,15 @@ test("shows independent Discord conversation and owner-link status while Telegra
       path: info.outputPath(`discord-channels-${width}.png`),
     });
   }
+  await openAgentSection(page, "Telegram");
+  await expect(
+    telegram.getByText("@developer_bot", { exact: true }).first(),
+  ).toBeVisible();
   await page.goto("/");
   await page
     .getByRole("link", { name: "Open Researcher settings", exact: true })
     .click();
-  await openAgentSection(page, "Channels");
+  await openAgentSection(page, "Discord");
   await expect(discord.getByText("Discord is not configured.")).toBeVisible();
   await expect(discord.getByText("Owner DM", { exact: true })).toHaveCount(0);
 });
@@ -4565,7 +4643,9 @@ for (const deploymentMode of ["native", "docker"] as const)
     ).toBe(true);
     await page.goto("/agents/new");
     await expect(
-      page.getByText(/Connect Telegram, Discord or WhatsApp from Channels/),
+      page.getByText(
+        /Connect Telegram, Discord or WhatsApp from the agent.s pages/,
+      ),
     ).toBeVisible();
     await expect(page.getByText(/its container is prepared/)).toHaveCount(0);
     await page.screenshot({
