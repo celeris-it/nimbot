@@ -1161,7 +1161,6 @@ async function openRuntime(
               : undefined;
           },
           hostStatus: inspectHost,
-          providerChecks: operationalAlerts?.checks,
           saveToken: async (id, token) => {
             requireAgent(id);
             await createBotTokenUpdate(id, registry, botSecrets)(token);

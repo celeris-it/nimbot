@@ -3150,11 +3150,6 @@ test("organizes the General page in tiles and stacks them on phones", async ({
   page,
 }, info) => {
   await login(page);
-  await page.route("**/api/agents/dev", async (route) => {
-    const response = await route.fetch();
-    const agent = await response.json();
-    await route.fulfill({ response, json: { ...agent, providerChecks: [] } });
-  });
   await page.goto("/agents/dev/setup");
   const globalNav = dock(page);
   const panel = page.locator('[data-ui="page-layout"]');

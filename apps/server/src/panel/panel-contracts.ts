@@ -181,7 +181,6 @@ export interface AgentDetail extends AgentSummary {
     globalListening?: boolean;
     global?: GlobalAgentSettings;
   };
-  providerChecks?: import("../providers/provider-contracts.js").ProviderCheck[];
   hostState?: "ready" | "busy" | "unavailable";
   capabilities: {
     edit: boolean;

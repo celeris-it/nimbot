@@ -5,7 +5,6 @@ import { createSkillsPanel } from "../skills/skills-panel.js";
 import { createGitPanel } from "../git/git-panel.js";
 import type { GitCredentials } from "../git/git-credentials.js";
 import { describePanelError, panelError } from "./panel-errors.js";
-import type { ProviderCheck } from "../providers/provider-contracts.js";
 import { HostProviderError } from "../providers/host-providers.js";
 import type { createAgentUsage } from "../providers/agent-usage.js";
 import { modelSelection } from "../providers/usage-contracts.js";
@@ -98,7 +97,6 @@ export interface RegisteredAgentSettings {
     global?: GlobalAgentSettings,
   ): void;
   saveToken?(id: string, token: string): Promise<void>;
-  providerChecks?(id: string): ProviderCheck[];
   hostStatus?(id: string): Promise<HostStatus>;
 }
 export interface PanelDeps {
@@ -1334,7 +1332,6 @@ export function createPanel(
           }
         : undefined,
       hostState,
-      providerChecks: agentSettings?.providerChecks?.(id),
       capabilities: {
         edit: !!settings,
         connectTelegram:
