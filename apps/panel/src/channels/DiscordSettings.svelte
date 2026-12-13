@@ -5,13 +5,16 @@
     ActionButton,
     Icon,
     PasswordField,
+    StatusBadge,
     TextField,
+    type TabItem,
   } from "../components/index.js";
   import type { AgentDetail } from "../../../server/src/panel/panel-contracts.js";
   import type { ApiError } from "../api.js";
   import { discordConversationLabels } from "../labels.js";
-  import SettingsTile from "../settings/SettingsTile.svelte";
   import ChannelHeading from "./ChannelHeading.svelte";
+  import ChannelSheet from "./ChannelSheet.svelte";
+  import SetupSteps from "./SetupSteps.svelte";
   let {
     agent,
     busy,
@@ -35,11 +38,34 @@
   let fieldError = $state<{ field: "owner" | "token"; error: ApiError }>();
   let requestId = $state("");
   let section: HTMLElement;
+  type Tab = "overview" | "credentials" | "guide" | "danger";
+  let tab = $state<Tab>("overview");
+  const conversationTones = {
+    connecting: "warning",
+    ready: "good",
+    reconnecting: "warning",
+    failed: "danger",
+    stopped: "neutral",
+  } as const;
+  const tabs: TabItem<Tab>[] = $derived([
+    {
+      id: "overview",
+      label: $messages("Overview"),
+      alert:
+        !!agent.discord?.conversation &&
+        (!agent.discord.conversation.ownerLinked ||
+          agent.discord.conversation.state === "failed"),
+    },
+    { id: "credentials", label: $messages("Credentials") },
+    { id: "guide", label: $messages("Setup guide") },
+    { id: "danger", label: $messages("Danger zone"), danger: true },
+  ]);
   let wasConnected = untrack(() => !!agent.discord?.connection);
   $effect.pre(() => {
     const connected = !!agent.discord?.connection;
     if (connected === wasConnected) return;
     wasConnected = connected;
+    tab = "overview";
     if (
       document.activeElement === document.body ||
       section.contains(document.activeElement)
@@ -77,7 +103,10 @@
       }
     });
     tokenVisible = false;
-    if (saved) token = "";
+    if (saved) {
+      token = "";
+      tab = "overview";
+    }
     if (fieldError) {
       const { field } = fieldError;
       await tick();
@@ -196,6 +225,69 @@
   </form>
 {/snippet}
 
+{#snippet guide(complete: boolean)}
+  {#snippet createBot()}
+    <p>
+      {$messages("Open the")}
+      <a
+        class="underline"
+        href="https://discord.com/developers/applications"
+        target="_blank"
+        rel="noopener noreferrer">{$messages("Discord Developer Portal")}</a
+      >{$messages(", choose")} <strong>New Application</strong>{$messages(
+        ", then open",
+      )}
+      <strong>{$messages("Bot")}</strong>
+      {$messages("and select")} <strong>Reset Token</strong>{$messages(
+        ". Copy the bot token and leave privileged intents off.",
+      )}
+    </p>
+  {/snippet}
+  {#snippet copyUserId()}
+    <p>
+      {$messages("Enable Developer Mode in Discord and choose")}
+      <strong>Copy User ID</strong>
+      {$messages("from your personal profile.")}
+    </p>
+  {/snippet}
+  {#snippet installApp()}
+    <p>
+      {$messages("In your app's")} <strong>Installation</strong>
+      {$messages("settings, enable")}
+      <strong>User Install</strong>
+      {$messages("and select")}
+      <strong>Discord Provided Link</strong>{$messages(". Under")}
+      <strong>Default Install Settings</strong>{$messages(", add the")}
+      <code class="wrap-anywhere">applications.commands</code>
+      {$messages("scope to")} <strong>User Install</strong>{$messages(
+        ". Open the install link as the owner and choose",
+      )} <strong>Add to my apps</strong>{$messages(
+        ". This lets you open a DM without a shared server. See",
+      )}
+      <a
+        class="underline"
+        href="https://docs.discord.com/developers/quick-start/getting-started#install-to-user-account"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{$messages("Discord's account installation guide")}</a
+      >.
+    </p>
+  {/snippet}
+  <SetupSteps
+    id={complete ? "discord-guide" : "discord-setup"}
+    {complete}
+    label={$messages("Set up a Discord bot")}
+    steps={[
+      { title: $messages("Create a bot and copy its token"), body: createBot },
+      { title: $messages("Copy your Discord user ID"), body: copyUserId },
+      {
+        title: $messages("Install the app on your Discord account"),
+        body: installApp,
+      },
+    ]}
+  />
+{/snippet}
+
 <ChannelHeading
   id="discord-connection"
   brand="discord"
@@ -206,171 +298,149 @@
 />
 <section
   bind:this={section}
-  class="settings-bento"
   data-ui="agent-channels"
   aria-label={$messages("Discord connection")}
 >
   {#if agent.discord?.connection}
-    <SettingsTile icon="discord" span="wide" headingId="discord-bot-heading">
-      {#snippet title()}{agent.discord!.connection!.botUsername}{/snippet}
-      <dl>
-        <dt>{$messages("Discord owner")}</dt>
-        <dd
-          data-ui="channel-identifier"
-          title={agent.discord.connection.ownerId}
-        >
-          {agent.discord.connection.ownerId}
-        </dd>
-        {#if agent.discord.conversation}
-          <dt>{$messages("Discord conversation")}</dt>
-          <dd>
+    {@const connection = agent.discord.connection}
+    {@const conversation = agent.discord.conversation}
+    <ChannelSheet
+      brand="discord"
+      title={connection.botUsername}
+      headingId="discord-bot"
+      {tabs}
+      bind:selected={tab}
+    >
+      {#snippet meta()}
+        {#if conversation}
+          <StatusBadge
+            tone={conversationTones[conversation.state]}
+            label={$messages(discordConversationLabels[conversation.state])}
+          />
+        {/if}
+      {/snippet}
+      {#snippet panel(id)}
+        {#if id === "overview"}
+          <dl data-ui="channel-ledger">
+            <div>
+              <dt>{$messages("Discord owner")}</dt>
+              <dd data-ui="channel-identifier" title={connection.ownerId}>
+                {connection.ownerId}
+              </dd>
+            </div>
+            {#if conversation}
+              <div>
+                <dt>{$messages("Owner DM")}</dt>
+                <dd>
+                  <StatusBadge
+                    tone={conversation.ownerLinked ? "good" : "warning"}
+                    label={conversation.ownerLinked
+                      ? $messages("Linked")
+                      : $messages("Waiting for a reply")}
+                  />
+                </dd>
+              </div>
+            {/if}
+          </dl>
+          {#if conversation && !conversation.ownerLinked}
+            <p data-ui="channel-callout">
+              <Icon name="alert" size={18} /><span
+                >{$messages("Select")}
+                <strong>{$messages("Send Discord test")}</strong>{$messages(
+                  ", then reply to the bot in Discord from the owner's account to link the DM.",
+                )}</span
+              >
+            </p>
+          {/if}
+          <div class="button-row">
+            <ActionButton
+              variant="primary"
+              disabled={busy}
+              onclick={() => testDelivery(true)}
+              ><Icon name="send" size={16} />{$messages(
+                "Send Discord test",
+              )}</ActionButton
+            >
+            {#if requestId}
+              <ActionButton disabled={busy} onclick={() => testDelivery(false)}
+                ><Icon name="refresh" size={16} />{$messages(
+                  "Check last test status",
+                )}</ActionButton
+              >
+            {/if}
+          </div>
+          {#if requestId}
+            <p class="text-muted">
+              {$messages(
+                "Check the last status before sending another test if delivery is uncertain.",
+              )}
+            </p>
+          {/if}
+          {@render troubleshooting()}
+        {:else if id === "credentials"}
+          <h3>{$messages("Change Discord credentials")}</h3>
+          {@render credentials()}
+        {:else if id === "guide"}
+          {@render guide(true)}
+        {:else}
+          <h3>{$messages("Disconnect Discord")}</h3>
+          <p class="text-muted">
             {$messages(
-              discordConversationLabels[agent.discord.conversation.state],
+              "Disconnecting Discord keeps the agent and its files. The bot remains in Discord.",
             )}
-          </dd>
-          <dt>{$messages("Owner DM")}</dt>
-          <dd>
-            {agent.discord.conversation.ownerLinked
-              ? $messages("Linked")
-              : $messages("Waiting for a reply")}
-          </dd>
-        {/if}
-      </dl>
-      {#if agent.discord.conversation && !agent.discord.conversation.ownerLinked}
-        <p>
-          {$messages("Select")}
-          <strong>{$messages("Send Discord test")}</strong>{$messages(
-            ", then reply to the bot in Discord from the owner's account to link the DM.",
-          )}
-        </p>
-      {/if}
-      <div class="button-row">
-        <ActionButton disabled={busy} onclick={() => testDelivery(true)}
-          ><Icon name="send" size={16} />{$messages(
-            "Send Discord test",
-          )}</ActionButton
-        >
-        {#if requestId}
-          <ActionButton disabled={busy} onclick={() => testDelivery(false)}
-            ><Icon name="refresh" size={16} />{$messages(
-              "Check last test status",
-            )}</ActionButton
+          </p>
+          <form
+            onsubmit={remove}
+            aria-busy={busy}
+            aria-describedby="form-error"
           >
+            <label for="discord-confirm"
+              >{$messages("Type")}
+              {agent.id}
+              {$messages("to confirm removal")}</label
+            >
+            <TextField
+              id="discord-confirm"
+              name="confirm"
+              autocomplete="off"
+              required
+              bind:value={confirmation}
+            />
+            <ActionButton
+              variant="danger"
+              type="submit"
+              disabled={busy || confirmation !== agent.id}
+              ><Icon name="trash" size={16} />{$messages(
+                "Remove Discord connection",
+              )}</ActionButton
+            >
+          </form>
         {/if}
-      </div>
-      {#if requestId}
-        <p>
-          {$messages(
-            "Check the last status before sending another test if delivery is uncertain.",
-          )}
-        </p>
-      {/if}
-      {@render troubleshooting()}
-    </SettingsTile>
-    <SettingsTile
-      icon="key"
-      span="narrow"
-      headingId="discord-credentials-heading"
-    >
-      {#snippet title()}{$messages("Change Discord credentials")}{/snippet}
-      {@render credentials()}
-    </SettingsTile>
-    <SettingsTile
-      icon="trash"
-      span="full"
-      tone="danger"
-      headingId="discord-disconnect-heading"
-    >
-      {#snippet title()}{$messages("Disconnect Discord")}{/snippet}
-      {#snippet description()}{$messages(
-          "Disconnecting Discord keeps the agent and its files. The bot remains in Discord.",
-        )}{/snippet}
-      <form onsubmit={remove} aria-busy={busy} aria-describedby="form-error">
-        <label for="discord-confirm"
-          >{$messages("Type")}
-          {agent.id}
-          {$messages("to confirm removal")}</label
-        >
-        <TextField
-          id="discord-confirm"
-          name="confirm"
-          autocomplete="off"
-          required
-          bind:value={confirmation}
-        />
-        <ActionButton
-          variant="danger"
-          type="submit"
-          disabled={busy || confirmation !== agent.id}
-          ><Icon name="trash" size={16} />{$messages(
-            "Remove Discord connection",
-          )}</ActionButton
-        >
-      </form>
-    </SettingsTile>
+      {/snippet}
+    </ChannelSheet>
   {:else}
-    <SettingsTile icon="info" span="wide" headingId="discord-setup-heading">
-      {#snippet title()}{$messages("Set up a Discord bot")}{/snippet}
-      {#snippet description()}{$messages(
-          "You'll need a bot token and your personal Discord user ID.",
-        )}{/snippet}
-      <ol class="list-decimal space-y-2 ps-5">
-        <li>
-          <strong>{$messages("Create a bot and copy its token.")}</strong>
-          {$messages("Open the")}
-          <a
-            class="underline"
-            href="https://discord.com/developers/applications"
-            target="_blank"
-            rel="noopener noreferrer">{$messages("Discord Developer Portal")}</a
-          >{$messages(", choose")} <strong>New Application</strong>{$messages(
-            ", then open",
-          )}
-          <strong>{$messages("Bot")}</strong>
-          {$messages("and select")} <strong>Reset Token</strong>{$messages(
-            ". Copy the bot token and leave privileged intents off.",
-          )}
-        </li>
-        <li>
-          <strong>{$messages("Copy your Discord user ID.")}</strong>
-          {$messages("Enable Developer Mode in Discord and choose")}
-          <strong>Copy User ID</strong>
-          {$messages("from your personal profile.")}
-        </li>
-        <li>
-          <strong
-            >{$messages("Install the app on your Discord account.")}</strong
-          >
-          {$messages("In your app's")} <strong>Installation</strong>
-          {$messages("settings, enable")}
-          <strong>User Install</strong>
-          {$messages("and select")}
-          <strong>Discord Provided Link</strong>{$messages(". Under")}
-          <strong>Default Install Settings</strong>{$messages(", add the")}
-          <code class="wrap-anywhere">applications.commands</code>
-          {$messages("scope to")} <strong>User Install</strong>{$messages(
-            ". Open the install link as the owner and choose",
-          )} <strong>Add to my apps</strong>{$messages(
-            ". This lets you open a DM without a shared server. See",
-          )}
-          <a
-            class="underline"
-            href="https://docs.discord.com/developers/quick-start/getting-started#install-to-user-account"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{$messages("Discord's account installation guide")}</a
-          >.
-        </li>
-      </ol>
-    </SettingsTile>
-    <SettingsTile icon="link" span="narrow" headingId="discord-connect-heading">
-      {#snippet title()}{$messages("Connect Discord")}{/snippet}
-      {#snippet description()}{$messages(
-          "Discord is not configured.",
-        )}{/snippet}
-      {@render credentials()}
-      {@render troubleshooting()}
-    </SettingsTile>
+    <ChannelSheet
+      brand="discord"
+      title={$messages("Set up a Discord bot")}
+      headingId="discord-setup-heading"
+    >
+      {#snippet meta()}
+        <span>{$messages("Discord is not configured.")}</span>
+        <span
+          >{$messages(
+            "You'll need a bot token and your personal Discord user ID.",
+          )}</span
+        >
+      {/snippet}
+      <div data-ui="channel-setup">
+        {@render guide(false)}
+        <section aria-labelledby="discord-connect-heading">
+          <h3 id="discord-connect-heading">{$messages("Connect Discord")}</h3>
+          {@render credentials()}
+          {@render troubleshooting()}
+        </section>
+      </div>
+    </ChannelSheet>
   {/if}
 </section>
 

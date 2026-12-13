@@ -19,5 +19,6 @@ export { default as UsageRings } from "./UsageRings.svelte";
 export { default as UsageTrend } from "./UsageTrend.svelte";
 export { default as UsageDonut } from "./UsageDonut.svelte";
 export { default as Switch } from "./Switch.svelte";
+export { default as Tabs, type TabItem } from "./Tabs.svelte";
 export { default as TextField } from "./TextField.svelte";
 export type { IconName } from "./icons.js";

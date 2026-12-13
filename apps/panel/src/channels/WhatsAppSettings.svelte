@@ -5,12 +5,15 @@
     ActionButton,
     Icon,
     PasswordField,
+    StatusBadge,
     TextField,
+    type TabItem,
   } from "../components/index.js";
   import type { AgentDetail } from "../../../server/src/panel/panel-contracts.js";
   import type { ApiError } from "../api.js";
-  import SettingsTile from "../settings/SettingsTile.svelte";
   import ChannelHeading from "./ChannelHeading.svelte";
+  import ChannelSheet from "./ChannelSheet.svelte";
+  import SetupSteps from "./SetupSteps.svelte";
   let {
     agent,
     busy,
@@ -40,11 +43,29 @@
   let requestId = $state("");
   let confirmation = $state("");
   let section: HTMLElement;
+  type Tab = "overview" | "webhook" | "credentials" | "guide" | "danger";
+  let tab = $state<Tab>("overview");
+  const tabs: TabItem<Tab>[] = $derived([
+    {
+      id: "overview",
+      label: $messages("Overview"),
+      alert: !!whatsapp.status && !whatsapp.status.windowOpen,
+    },
+    {
+      id: "webhook",
+      label: $messages("Webhook"),
+      alert: !whatsapp.publicHttps,
+    },
+    { id: "credentials", label: $messages("Credentials") },
+    { id: "guide", label: $messages("Setup guide") },
+    { id: "danger", label: $messages("Danger zone"), danger: true },
+  ]);
   let wasConnected = untrack(() => !!agent.whatsapp?.connection);
   $effect.pre(() => {
     const connected = !!agent.whatsapp?.connection;
     if (connected === wasConnected) return;
     wasConnected = connected;
+    tab = "overview";
     if (
       document.activeElement === document.body ||
       section.contains(document.activeElement)
@@ -102,6 +123,7 @@
     if (saved) {
       accessToken = "";
       appSecret = "";
+      tab = "overview";
     }
     if (fieldError) {
       const { field } = fieldError;
@@ -126,38 +148,40 @@
 {/snippet}
 
 {#snippet webhook()}
-  <dl>
-    <dt>{$messages("Callback URL")}</dt>
-    <dd>
-      <code class="wrap-anywhere">{whatsapp.webhookUrl}</code>
-    </dd>
-    {#if whatsapp.connection}
-      <dt>{$messages("Verify token")}</dt>
+  <dl data-ui="channel-ledger">
+    <div>
+      <dt>{$messages("Callback URL")}</dt>
+      <dd><code class="wrap-anywhere">{whatsapp.webhookUrl}</code></dd>
       <dd>
-        <code class="wrap-anywhere">{whatsapp.connection.verifyToken}</code>
+        <ActionButton onclick={() => copy(whatsapp.webhookUrl)}
+          ><Icon name="copy" size={16} />{$messages(
+            "Copy callback URL",
+          )}</ActionButton
+        >
       </dd>
+    </div>
+    {#if whatsapp.connection}
+      {@const verifyToken = whatsapp.connection.verifyToken}
+      <div>
+        <dt>{$messages("Verify token")}</dt>
+        <dd><code class="wrap-anywhere">{verifyToken}</code></dd>
+        <dd>
+          <ActionButton onclick={() => copy(verifyToken)}
+            ><Icon name="copy" size={16} />{$messages(
+              "Copy verify token",
+            )}</ActionButton
+          >
+        </dd>
+      </div>
     {/if}
   </dl>
-  <div class="button-row">
-    <ActionButton onclick={() => copy(whatsapp.webhookUrl)}
-      ><Icon name="link" size={16} />{$messages(
-        "Copy callback URL",
-      )}</ActionButton
-    >
-    {#if whatsapp.connection}
-      <ActionButton onclick={() => copy(whatsapp.connection!.verifyToken)}
-        ><Icon name="key" size={16} />{$messages(
-          "Copy verify token",
-        )}</ActionButton
-      >
-    {/if}
-  </div>
   {#if !whatsapp.publicHttps}
-    <p role="note" class="whatsapp-warning">
-      <Icon name="alert" size={16} />
-      {$messages(
-        "Meta delivers webhooks only to a public HTTPS URL. Set PANEL_URL to this installation's public HTTPS address before subscribing.",
-      )}
+    <p role="note" data-ui="channel-callout">
+      <Icon name="alert" size={18} /><span
+        >{$messages(
+          "Meta delivers webhooks only to a public HTTPS URL. Set PANEL_URL to this installation's public HTTPS address before subscribing.",
+        )}</span
+      >
     </p>
   {/if}
 {/snippet}
@@ -252,6 +276,50 @@
   </form>
 {/snippet}
 
+{#snippet guide(complete: boolean)}
+  {#snippet createApp()}
+    <p>
+      {$messages("In")}
+      <a
+        class="underline"
+        href="https://developers.facebook.com/apps"
+        target="_blank"
+        rel="noopener noreferrer">{$messages("Meta for Developers")}</a
+      >{$messages(
+        ", create a Business app, add WhatsApp, and copy the Phone number ID from API Setup.",
+      )}
+    </p>
+  {/snippet}
+  {#snippet createToken()}
+    <p>
+      {$messages(
+        "Create a system user in Meta Business Settings and generate a permanent token with whatsapp_business_messaging permission.",
+      )}
+    </p>
+  {/snippet}
+  {#snippet copySecret()}
+    <p>{$messages("Copy the App Secret from App settings > Basic.")}</p>
+  {/snippet}
+  {#snippet subscribe()}
+    <p>
+      {$messages(
+        "Save the connection here, then enter the callback URL and verify token in WhatsApp > Configuration and subscribe to the messages field.",
+      )}
+    </p>
+  {/snippet}
+  <SetupSteps
+    id={complete ? "whatsapp-guide" : "whatsapp-setup"}
+    {complete}
+    label={$messages("Set up the WhatsApp Cloud API")}
+    steps={[
+      { title: $messages("Create the Meta app"), body: createApp },
+      { title: $messages("Generate a permanent token"), body: createToken },
+      { title: $messages("Copy the App Secret"), body: copySecret },
+      { title: $messages("Subscribe the webhook"), body: subscribe },
+    ]}
+  />
+{/snippet}
+
 <ChannelHeading
   id="whatsapp-connection"
   brand="whatsapp"
@@ -261,175 +329,169 @@
 />
 <section
   bind:this={section}
-  class="settings-bento"
   data-ui="agent-channels"
   aria-label={$messages("WhatsApp connection")}
 >
   {#if whatsapp.connection}
-    <SettingsTile
-      icon="whatsapp"
-      span="wide"
-      headingId="whatsapp-number-heading"
+    {@const connection = whatsapp.connection}
+    <ChannelSheet
+      brand="whatsapp"
+      title={`+${connection.displayNumber}`}
+      headingId="whatsapp-number"
+      {tabs}
+      bind:selected={tab}
     >
-      {#snippet title()}+{whatsapp.connection!.displayNumber}{/snippet}
-      {#snippet description()}{$messages(
-          "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.",
-        )}{/snippet}
-      <dl>
-        <dt>{$messages("WhatsApp owner")}</dt>
-        <dd data-ui="channel-identifier">+{whatsapp.connection.ownerId}</dd>
+      {#snippet meta()}
         {#if whatsapp.status}
-          <dt>{$messages("Connection")}</dt>
-          <dd>
-            {whatsapp.status.state === "connected"
+          <StatusBadge
+            tone={whatsapp.status.state === "connected" ? "good" : "neutral"}
+            label={whatsapp.status.state === "connected"
               ? $messages("Receiving messages")
               : $messages("Agent stopped")}
-          </dd>
-          <dt>{$messages("Last message from owner")}</dt>
-          <dd>{lastInbound ?? $messages("None yet")}</dd>
-          <dt>{$messages("24-hour window")}</dt>
-          <dd>
-            {whatsapp.status.windowOpen
-              ? $messages("Open")
-              : $messages("Closed")}
-          </dd>
+          />
         {/if}
-      </dl>
-      {#if whatsapp.status && !whatsapp.status.windowOpen}
-        <p>
-          {$messages(
-            "Send any message to the agent's WhatsApp number from the owner's phone to open the window.",
-          )}
-        </p>
-      {/if}
-      <div class="button-row">
-        <ActionButton disabled={busy} onclick={() => testDelivery(true)}
-          ><Icon name="send" size={16} />{$messages(
-            "Send WhatsApp test",
-          )}</ActionButton
-        >
-        {#if requestId}
-          <ActionButton disabled={busy} onclick={() => testDelivery(false)}
-            ><Icon name="refresh" size={16} />{$messages(
-              "Check last test status",
-            )}</ActionButton
+      {/snippet}
+      {#snippet panel(id)}
+        {#if id === "overview"}
+          <dl data-ui="channel-ledger">
+            <div>
+              <dt>{$messages("WhatsApp owner")}</dt>
+              <dd data-ui="channel-identifier">+{connection.ownerId}</dd>
+            </div>
+            {#if whatsapp.status}
+              <div>
+                <dt>{$messages("Last message from owner")}</dt>
+                <dd>{lastInbound ?? $messages("None yet")}</dd>
+              </div>
+              <div>
+                <dt>{$messages("24-hour window")}</dt>
+                <dd>
+                  <StatusBadge
+                    tone={whatsapp.status.windowOpen ? "good" : "warning"}
+                    label={whatsapp.status.windowOpen
+                      ? $messages("Open")
+                      : $messages("Closed")}
+                  />
+                </dd>
+              </div>
+            {/if}
+          </dl>
+          {#if whatsapp.status && !whatsapp.status.windowOpen}
+            <p data-ui="channel-callout">
+              <Icon name="alert" size={18} /><span
+                >{$messages(
+                  "Send any message to the agent's WhatsApp number from the owner's phone to open the window.",
+                )}</span
+              >
+            </p>
+          {/if}
+          <p data-ui="channel-callout" data-tone="info">
+            <Icon name="clock" size={18} /><span
+              >{$messages(
+                "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.",
+              )}</span
+            >
+          </p>
+          <div class="button-row">
+            <ActionButton
+              variant="primary"
+              disabled={busy}
+              onclick={() => testDelivery(true)}
+              ><Icon name="send" size={16} />{$messages(
+                "Send WhatsApp test",
+              )}</ActionButton
+            >
+            {#if requestId}
+              <ActionButton disabled={busy} onclick={() => testDelivery(false)}
+                ><Icon name="refresh" size={16} />{$messages(
+                  "Check last test status",
+                )}</ActionButton
+              >
+            {/if}
+          </div>
+        {:else if id === "webhook"}
+          {@render webhook()}
+        {:else if id === "credentials"}
+          <h3>{$messages("Change WhatsApp credentials")}</h3>
+          {@render credentials()}
+        {:else if id === "guide"}
+          {@render guide(true)}
+        {:else}
+          <h3>{$messages("Disconnect WhatsApp")}</h3>
+          <p class="text-muted">
+            {$messages(
+              "Disconnecting WhatsApp keeps the agent, its files and its history. Remove the webhook in Meta as well.",
+            )}
+          </p>
+          <form
+            onsubmit={remove}
+            aria-busy={busy}
+            aria-describedby="form-error"
           >
+            <label for="whatsapp-confirm"
+              >{$messages("Type")}
+              {agent.id}
+              {$messages("to confirm removal")}</label
+            >
+            <TextField
+              id="whatsapp-confirm"
+              name="confirm"
+              autocomplete="off"
+              required
+              bind:value={confirmation}
+            />
+            <ActionButton
+              variant="danger"
+              type="submit"
+              disabled={busy || confirmation !== agent.id}
+              ><Icon name="trash" size={16} />{$messages(
+                "Remove WhatsApp connection",
+              )}</ActionButton
+            >
+          </form>
         {/if}
-      </div>
-    </SettingsTile>
-    <SettingsTile
-      icon="link"
-      span="narrow"
-      headingId="whatsapp-webhook-heading"
-    >
-      {#snippet title()}{$messages("Callback URL")}{/snippet}
-      {@render webhook()}
-    </SettingsTile>
-    <SettingsTile
-      icon="key"
-      span="full"
-      headingId="whatsapp-credentials-heading"
-    >
-      {#snippet title()}{$messages("Change WhatsApp credentials")}{/snippet}
-      {@render credentials()}
-    </SettingsTile>
-    <SettingsTile
-      icon="trash"
-      span="full"
-      tone="danger"
-      headingId="whatsapp-disconnect-heading"
-    >
-      {#snippet title()}{$messages("Disconnect WhatsApp")}{/snippet}
-      {#snippet description()}{$messages(
-          "Disconnecting WhatsApp keeps the agent, its files and its history. Remove the webhook in Meta as well.",
-        )}{/snippet}
-      <form onsubmit={remove} aria-busy={busy} aria-describedby="form-error">
-        <label for="whatsapp-confirm"
-          >{$messages("Type")}
-          {agent.id}
-          {$messages("to confirm removal")}</label
-        >
-        <TextField
-          id="whatsapp-confirm"
-          name="confirm"
-          autocomplete="off"
-          required
-          bind:value={confirmation}
-        />
-        <ActionButton
-          variant="danger"
-          type="submit"
-          disabled={busy || confirmation !== agent.id}
-          ><Icon name="trash" size={16} />{$messages(
-            "Remove WhatsApp connection",
-          )}</ActionButton
-        >
-      </form>
-    </SettingsTile>
+      {/snippet}
+    </ChannelSheet>
   {:else}
-    <SettingsTile icon="info" span="wide" headingId="whatsapp-setup-heading">
-      {#snippet title()}{$messages("Set up the WhatsApp Cloud API")}{/snippet}
-      {#snippet description()}{$messages(
-          "You'll need a Meta business app with a WhatsApp phone number, a permanent access token, the App Secret, and a public HTTPS URL for this installation.",
-        )}{/snippet}
-      <ol class="list-decimal space-y-2 ps-5">
-        <li>
-          {$messages("In")}
-          <a
-            class="underline"
-            href="https://developers.facebook.com/apps"
-            target="_blank"
-            rel="noopener noreferrer">{$messages("Meta for Developers")}</a
-          >{$messages(
-            ", create a Business app, add WhatsApp, and copy the Phone number ID from API Setup.",
-          )}
-        </li>
-        <li>
-          {$messages(
-            "Create a system user in Meta Business Settings and generate a permanent token with whatsapp_business_messaging permission.",
-          )}
-        </li>
-        <li>
-          {$messages("Copy the App Secret from App settings > Basic.")}
-        </li>
-        <li>
-          {$messages(
-            "Save the connection here, then enter the callback URL and verify token in WhatsApp > Configuration and subscribe to the messages field.",
-          )}
-        </li>
-      </ol>
-      <p>
-        {$messages(
-          "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.",
-        )}
-      </p>
-    </SettingsTile>
-    <SettingsTile
-      icon="link"
-      span="narrow"
-      headingId="whatsapp-connect-heading"
+    <ChannelSheet
+      brand="whatsapp"
+      title={$messages("Set up the WhatsApp Cloud API")}
+      headingId="whatsapp-setup-heading"
     >
-      {#snippet title()}{$messages("Connect WhatsApp")}{/snippet}
-      {#snippet description()}{$messages(
-          "WhatsApp is not configured.",
-        )}{/snippet}
-      {@render credentials()}
-    </SettingsTile>
-    <SettingsTile icon="link" span="full" headingId="whatsapp-webhook-heading">
-      {#snippet title()}{$messages("Callback URL")}{/snippet}
-      {@render webhook()}
-    </SettingsTile>
+      {#snippet meta()}
+        <span>{$messages("WhatsApp is not configured.")}</span>
+        <span
+          >{$messages(
+            "You'll need a Meta business app with a WhatsApp phone number, a permanent access token, the App Secret, and a public HTTPS URL for this installation.",
+          )}</span
+        >
+      {/snippet}
+      <div data-ui="channel-setup">
+        <div data-ui="channel-setup-guide">
+          {@render guide(false)}
+          <p data-ui="channel-callout" data-tone="info">
+            <Icon name="clock" size={18} /><span
+              >{$messages(
+                "WhatsApp only allows replies within 24 hours of your last message to the agent. Outside that window Nimbot does not reply on WhatsApp; results stay in the panel.",
+              )}</span
+            >
+          </p>
+        </div>
+        <section aria-labelledby="whatsapp-connect-heading">
+          <h3 id="whatsapp-connect-heading">
+            {$messages("Connect WhatsApp")}
+          </h3>
+          {@render credentials()}
+          <h3>{$messages("Callback URL")}</h3>
+          {@render webhook()}
+        </section>
+      </div>
+    </ChannelSheet>
   {/if}
 </section>
 
 <style>
   .whatsapp-field-error {
     color: var(--color-error);
-  }
-  .whatsapp-warning {
-    display: flex;
-    gap: 0.5rem;
-    align-items: flex-start;
-    color: var(--color-warning);
   }
 </style>

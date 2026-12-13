@@ -277,20 +277,20 @@
           view: "telegram",
           label: "Telegram",
           icon: "telegram",
-          group: "Agent",
+          group: "Connections",
         },
         {
           view: "discord",
           label: "Discord",
           icon: "discord",
-          group: "Agent",
+          group: "Connections",
           hidden: !agent?.discord,
         },
         {
           view: "whatsapp",
           label: "WhatsApp",
           icon: "whatsapp",
-          group: "Agent",
+          group: "Connections",
           hidden: !agent?.whatsapp,
         },
         {

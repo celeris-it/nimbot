@@ -2142,9 +2142,27 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
     name: "Set up a Discord bot",
   });
   await expect(setupGuide).toBeVisible();
+  await expect(discord.getByText("0 of 3 steps done")).toBeVisible();
+  const portal = discord.getByRole("link", {
+    name: "Discord Developer Portal",
+  });
+  await expect(portal).toHaveAttribute(
+    "href",
+    "https://discord.com/developers/applications",
+  );
+  await discord.getByRole("button", { name: "Done, next step" }).click();
   await expect(
-    discord.getByRole("link", { name: "Discord Developer Portal" }),
-  ).toHaveAttribute("href", "https://discord.com/developers/applications");
+    discord.getByRole("button", { name: "Step 1 done" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    discord.getByRole("button", { name: "Copy your Discord user ID" }),
+  ).toBeFocused();
+  await expect(portal).toBeHidden();
+  await discord.getByRole("button", { name: "Step 1 done" }).click();
+  await expect(discord.getByText("0 of 3 steps done")).toBeVisible();
+  await discord.getByRole("button", { name: "Step 1 done" }).click();
+  await discord.getByRole("button", { name: "Done, next step" }).click();
+  await expect(discord.getByText("2 of 3 steps done")).toBeVisible();
   const userIdGuide = discord.getByRole("link", {
     name: "Discord's user ID instructions",
   });
@@ -2161,7 +2179,17 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
   );
   await accountInstallGuide.focus();
   await page.keyboard.press("Tab");
+  const markDone = discord.getByRole("button", { name: "Mark as done" });
+  await expect(markDone).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(userIdGuide).toBeFocused();
+  await markDone.click();
+  await expect(discord.getByText("3 of 3 steps done")).toBeVisible();
+  await expect(
+    discord.getByRole("button", {
+      name: "Install the app on your Discord account",
+    }),
+  ).toBeFocused();
   await discord.getByRole("button", { name: "Connect Discord" }).focus();
   await page.keyboard.press("Tab");
   const dmHelp = discord.getByText("Trouble opening a Discord DM?", {
@@ -2186,7 +2214,9 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    const steps = await discord.getByRole("list").boundingBox();
+    const steps = await discord
+      .getByRole("list", { name: "Set up a Discord bot" })
+      .boundingBox();
     const form = await discord.locator("form").boundingBox();
     if (width >= 1280) expect(form!.x).toBeGreaterThan(steps!.x + steps!.width);
     else expect(form!.y).toBeGreaterThanOrEqual(steps!.y + steps!.height);
@@ -2235,9 +2265,12 @@ test("connects Telegram after creation and clears rejected tokens", async ({
   const botFather = telegram.getByRole("link", { name: "@BotFather" });
   await expect(botFather).toHaveAttribute("href", "https://t.me/BotFather");
   await expect(botFather).toHaveAttribute("target", "_blank");
-  await expect(
-    telegram.getByRole("link", { name: "@userinfobot" }),
-  ).toHaveAttribute("href", "https://t.me/userinfobot");
+  const userInfoBot = telegram.getByRole("link", { name: "@userinfobot" });
+  await expect(userInfoBot).toBeHidden();
+  await telegram
+    .getByRole("button", { name: "Find your Telegram user ID" })
+    .click();
+  await expect(userInfoBot).toHaveAttribute("href", "https://t.me/userinfobot");
   await telegram.getByLabel("Owner's Telegram ID").fill("42");
   const token = telegram.getByLabel("Telegram bot token");
   await token.fill("wrong-token");
@@ -2254,6 +2287,7 @@ test("connects Telegram after creation and clears rejected tokens", async ({
     telegram.getByText("@developer_bot", { exact: true }),
   ).toBeVisible();
   await expect(setupGuide).toHaveCount(0);
+  await telegram.getByRole("tab", { name: "Credentials" }).click();
   await expect(
     telegram.getByRole("link", { name: "Replace bot token" }),
   ).toBeVisible();
@@ -2756,8 +2790,17 @@ test("moves between agent pages with the dock and the agent column", async ({
     "aria-current",
     "page",
   );
-  for (const heading of ["Agent", "Behavior", "Control"])
-    await expect(agentNav.getByText(heading, { exact: true })).toBeVisible();
+  await expect(agentNav.locator('[data-ui="agent-nav-group"]')).toHaveText([
+    "Agent",
+    "Connections",
+    "Behavior",
+    "Control",
+  ]);
+  await expect(
+    agentNav
+      .locator('[data-ui="agent-nav-group"]:text-is("Connections") + ul')
+      .getByRole("link"),
+  ).toHaveText(["Telegram", "Discord"]);
   const memory = agentNav.getByRole("link", { name: "Memory" });
   await openAgentSection(page, "Memory");
   await expect(memory).toHaveAttribute("aria-current", "page");
@@ -3449,11 +3492,11 @@ test("opens each channel page from agent navigation and lays out its tiles", asy
     page.getByRole("region", { name: "Telegram connection" }),
   ).toHaveCount(0);
   const [setup, connect] = await Promise.all([
-    discord.getByRole("region", { name: "Set up a Discord bot" }).boundingBox(),
+    discord.getByRole("list", { name: "Set up a Discord bot" }).boundingBox(),
     discord.getByRole("region", { name: "Connect Discord" }).boundingBox(),
   ]);
-  if (!setup || !connect) throw new Error("Expected the Discord setup tiles");
-  expect(connect.y).toBeCloseTo(setup.y);
+  if (!setup || !connect) throw new Error("Expected the Discord setup columns");
+  expect(connect.y).toBeLessThan(setup.y + setup.height);
   expect(connect.x).toBeGreaterThan(setup.x + setup.width);
   await discord
     .getByLabel("Owner's Discord user ID")
@@ -3461,9 +3504,30 @@ test("opens each channel page from agent navigation and lays out its tiles", asy
   await discord.getByLabel("Discord bot token").fill("valid-discord-token");
   await discord.getByRole("button", { name: "Connect Discord" }).click();
   await expect(heading).toBeFocused();
+  const tabs = discord.getByRole("tablist", { name: "Connection settings" });
+  await expect(tabs.getByRole("tab")).toHaveText([
+    /^Overview/,
+    "Credentials",
+    "Setup guide",
+    "Danger zone",
+  ]);
+  await expect(tabs.getByRole("tab", { name: /^Overview/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await tabs.getByRole("tab", { name: /^Overview/ }).focus();
+  await page.keyboard.press("End");
+  await expect(tabs.getByRole("tab", { name: "Danger zone" })).toBeFocused();
   await expect(
-    discord.getByRole("region", { name: "Disconnect Discord" }),
+    discord.getByRole("heading", { name: "Disconnect Discord" }),
   ).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  const guide = discord.getByRole("list", { name: "Set up a Discord bot" });
+  await expect(guide).toBeVisible();
+  await expect(
+    guide.getByRole("button", { name: /^Step \d done$/ }),
+  ).toHaveCount(0);
+  await expect(discord.getByText(/steps done/)).toHaveCount(0);
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
     expect(
@@ -3540,9 +3604,19 @@ test("shows WhatsApp setup and connection tiles on its own page", async ({
     whatsapp.getByRole("region", { name: "+15550001111" }),
   ).toBeVisible();
   await expect(
-    whatsapp.getByRole("region", { name: "Disconnect WhatsApp" }),
+    whatsapp.getByRole("tab", { name: "Overview Needs attention" }),
   ).toBeVisible();
+  await expect(
+    whatsapp.getByText("Send any message to the agent's WhatsApp number", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await whatsapp.getByRole("tab", { name: "Webhook" }).click();
   await expect(whatsapp.getByText("verify-token")).toBeVisible();
+  await whatsapp.getByRole("tab", { name: "Danger zone" }).click();
+  await expect(
+    whatsapp.getByRole("heading", { name: "Disconnect WhatsApp" }),
+  ).toBeVisible();
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     expect(
@@ -4466,8 +4540,9 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
     discord.getByLabel("Discord bot token", { exact: true }),
   ).toHaveValue("");
   await page.reload();
+  await discord.getByRole("tab", { name: "Credentials" }).click();
   await expect(
-    discord.getByRole("region", { name: "Change Discord credentials" }),
+    discord.getByRole("heading", { name: "Change Discord credentials" }),
   ).toBeVisible();
   await expect(
     discord.getByLabel("Discord bot token", { exact: true }),
@@ -4493,9 +4568,11 @@ test("configures, replaces, and removes Discord without changing Telegram", asyn
   await expect(
     discord.getByText("876543210987654321", { exact: true }),
   ).toBeVisible();
-  await expect(
-    discord.getByRole("region", { name: "Disconnect Discord" }),
-  ).toBeVisible();
+  await expect(discord.getByRole("tab", { name: /^Overview/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await discord.getByRole("tab", { name: "Danger zone" }).click();
   await expect(
     discord.getByRole("button", { name: "Remove Discord connection" }),
   ).toBeDisabled();

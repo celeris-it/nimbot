@@ -1,7 +1,8 @@
 <script lang="ts" module>
   import type { IconName } from "../components/icons.js";
 
-  export type AgentSectionGroup = "Agent" | "Behavior" | "Control";
+  export type AgentSectionGroup =
+    "Agent" | "Connections" | "Behavior" | "Control";
   export type AgentSectionLink = {
     view: string;
     label: string;
@@ -33,7 +34,7 @@
   let base = $derived(`/agents/${encodeURIComponent(agent.id)}`);
   let state = $derived(agent.process?.state ?? "stopped");
   let groups = $derived(
-    (["Agent", "Behavior", "Control"] as const)
+    (["Agent", "Connections", "Behavior", "Control"] as const)
       .map(
         (group) =>
           [group, links.filter((link) => link.group === group)] as const,

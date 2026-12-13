@@ -61,6 +61,7 @@ export const icons = {
   stop: "icon-[coolicons--stop-duotone-round]",
   restart: "icon-[coolicons--rotate-right-duotone-round]",
   link: "icon-[coolicons--link-duotone-round]",
+  copy: "icon-[coolicons--copy-duotone-round]",
   info: "icon-[coolicons--circle-info-duotone-round]",
 } as const;
 export type IconName = keyof typeof icons;

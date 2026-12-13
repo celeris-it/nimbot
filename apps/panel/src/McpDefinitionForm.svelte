@@ -15,7 +15,9 @@
     PasswordField,
     SearchField,
     Switch,
+    Tabs,
     TextField,
+    type TabItem,
   } from "./components/index.js";
   import { mcpDraft, parseMcpJsonc } from "./mcp-jsonc.js";
   import { mcpSchemaFields } from "./mcp-schema-fields.js";
@@ -208,12 +210,11 @@
   let parseErrorMessage = $state<() => string>();
   const parseError = $derived(parseErrorMessage?.() ?? "");
   let credential = $state("");
-  type TabItem = { id: Tab; label: string; count?: number; error?: boolean };
-  const tabs: TabItem[] = $derived([
+  const tabs: TabItem<Tab>[] = $derived([
     {
       id: "general",
       label: $messages("General"),
-      error: localError === "arguments",
+      alert: localError === "arguments",
     },
     ...(launcher === "https"
       ? []
@@ -222,41 +223,23 @@
             id: "environment" as const,
             label: $messages("Environment"),
             count: publicVariables.length + variables.length,
-            error: localError === "environment",
+            alert: localError === "environment",
           },
         ]),
     {
       id: "connection",
       label: $messages("Connection"),
-      error: definition?.credentialStatus === "required",
+      alert: definition?.credentialStatus === "required",
     },
     {
       id: "tools",
       label: $messages("Tools"),
       count: tools.length,
-      error: !!parseError || !!definition?.blockedTools?.length,
+      alert: !!parseError || !!definition?.blockedTools?.length,
     },
     { id: "history", label: $messages("History") },
-    { id: "danger", label: $messages("Danger zone") },
+    { id: "danger", label: $messages("Danger zone"), danger: true },
   ]);
-
-  function moveTab(event: KeyboardEvent) {
-    const ids = tabs.map(({ id }) => id);
-    const index = ids.indexOf(tab);
-    const target = (
-      {
-        ArrowRight: index + 1,
-        ArrowLeft: index - 1,
-        Home: 0,
-        End: ids.length - 1,
-      } as Record<string, number>
-    )[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    tab = ids[(target + ids.length) % ids.length]!;
-    flushSync();
-    document.getElementById(`mcp-tab-${tab}`)?.focus();
-  }
 
   // Native validation can only focus a visible control, so the tab, tool, and
   // disclosure holding it must be shown synchronously.
@@ -507,31 +490,12 @@
       <span class="badge badge-ghost">{launcherLabels[launcher]}</span>
       <Switch bind:checked={enabled}>{$messages("Enable integration")}</Switch>
     </div>
-    <div
-      role="tablist"
-      tabindex="-1"
-      aria-label={$messages("Integration settings")}
-      data-ui="mcp-tabs"
-      onkeydown={moveTab}
-    >
-      {#each tabs as item (item.id)}
-        <button
-          type="button"
-          role="tab"
-          id={`mcp-tab-${item.id}`}
-          aria-controls={`mcp-panel-${item.id}`}
-          aria-selected={tab === item.id}
-          tabindex={tab === item.id ? 0 : -1}
-          data-danger={item.id === "danger" ? "" : undefined}
-          onclick={() => (tab = item.id)}
-          >{item.label}{#if item.count !== undefined}<span
-              data-ui="mcp-tab-count">{item.count}</span
-            >{/if}{#if item.error}<span data-ui="mcp-tab-alert"
-              ><span class="sr-only">{$messages("Needs attention")}</span></span
-            >{/if}</button
-        >
-      {/each}
-    </div>
+    <Tabs
+      items={tabs}
+      bind:selected={tab}
+      idPrefix="mcp"
+      label={$messages("Integration settings")}
+    />
   {/if}
 
   <form
