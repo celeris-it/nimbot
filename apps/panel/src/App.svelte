@@ -95,7 +95,7 @@
   import type { ApprovalRequest } from "../../server/src/approvals/approval-store.js";
   import type { ApprovalRule } from "../../server/src/approvals/approval-rules.js";
   import type { MemoryEntry } from "../../server/src/memory/host-memories.js";
-  import Schedules from "./Schedules.svelte";
+  import Schedules from "./schedules/Schedules.svelte";
   import { scheduleText as getScheduleText } from "./labels.js";
   const scheduleText = $derived(getScheduleText($messages));
 

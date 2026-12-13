@@ -1,36 +1,33 @@
 <script lang="ts">
-  import { formattingLocale, messages } from "./i18n/language.js";
+  import { formattingLocale, messages } from "../i18n/language.js";
   import {
     ActionButton,
     Checkbox,
-    Icon,
     NumberStepper,
     Select,
     TextField,
-  } from "./components/index.js";
-  import { ApiError, request, post } from "./api.js";
-  import { translateScheduleError } from "./i18n/errors.js";
+  } from "../components/index.js";
+  import { ApiError, request, post } from "../api.js";
+  import { translateScheduleError } from "../i18n/errors.js";
   import { tick } from "svelte";
   import {
     nextRuns,
     validateTimeZone,
     parseCronExpression,
-  } from "../../server/src/schedules/schedule-time.js";
+  } from "../../../server/src/schedules/schedule-time.js";
   import type {
     AgentDetail,
     Schedule,
     ScheduleList,
     ScheduleSettings,
-  } from "../../server/src/panel/panel-contracts.js";
+  } from "../../../server/src/panel/panel-contracts.js";
   import {
     scheduleText,
     scheduleKinds,
     scheduleWeekdays,
-    scheduleCadenceLabel,
     scheduleTimeLabel,
-    scheduleStateLabel,
-    scheduleRunLabel,
-  } from "./labels.js";
+  } from "../labels.js";
+  import ScheduleBoard from "./ScheduleBoard.svelte";
 
   let {
     agent,
@@ -111,6 +108,12 @@
         : "",
   );
   let atLimit = $derived(data.schedules.length >= data.limits.maxPerAgent);
+  // Keeps countdowns and the dial hands current between polls.
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 30_000);
+    return () => clearInterval(timer);
+  });
 
   const cronPreview = $derived.by(() => {
     if (!formVisible || kind !== "cron") return {};
@@ -258,6 +261,42 @@
   }
 </script>
 
+{#snippet webhookPanel(schedule: Schedule)}
+  <div data-ui="schedule-webhook">
+    <ActionButton
+      disabled={busy || webhookBusy}
+      onclick={() => loadWebhook(schedule.id)}>{text.webhookShow}</ActionButton
+    >
+    {#if webhook?.id === schedule.id}
+      <label for={`webhook-url-${schedule.id}`}>{text.webhookUrl}</label>
+      <TextField
+        id={`webhook-url-${schedule.id}`}
+        readonly
+        value={webhook.url}
+      />
+      <label for={`webhook-token-${schedule.id}`}>{text.webhookToken}</label>
+      <TextField
+        id={`webhook-token-${schedule.id}`}
+        readonly
+        value={webhook.token}
+      />
+      <p>{text.webhookHelp}</p>
+      <div data-ui="schedule-actions">
+        <ActionButton
+          disabled={busy || webhookBusy}
+          onclick={() => loadWebhook(schedule.id, true)}
+          >{text.webhookRotate}</ActionButton
+        >
+        <ActionButton
+          onclick={() => {
+            webhook = undefined;
+          }}>{text.webhookHide}</ActionButton
+        >
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <div data-ui="schedules">
   <div data-ui="page-heading" class="flex-wrap">
     <h1 id="agent-schedules" tabindex="-1">{text.title(agent.name)}</h1>
@@ -270,13 +309,18 @@
         aria-describedby={atLimit ? "schedule-limit" : undefined}
         >{text.new}</ActionButton
       >
-      <ActionButton disabled={busy} onclick={refresh}
-        >{text.refresh}</ActionButton
-      >
+      <ActionButton
+        disabled={busy}
+        onclick={refresh}
+        icon="refresh"
+        iconOnly
+        aria-label={text.refresh}
+        title={text.refresh}
+      />
     </div>
   </div>
   {#if webhookError}<p role="alert">{webhookError}</p>{/if}
-  <p id="schedule-costs">{text.costs}</p>
+  <p id="schedule-costs" data-ui="muted">{text.costs}</p>
   <p data-ui="muted">
     {text.count(data.schedules.length, data.limits.maxPerAgent)}
   </p>
@@ -451,118 +495,22 @@
       </form>
     </section>
   {/if}
-  {#if data.schedules.length === 0 && !formVisible}
-    <div class="card"><p role="status">{text.none}</p></div>
-  {/if}
-  {#each data.schedules as schedule (schedule.id)}
-    <section class="card" aria-labelledby={`schedule-${schedule.id}`}>
-      <div data-ui="schedule-heading">
-        <h2 id={`schedule-${schedule.id}`}>{schedule.name}</h2>
-        <span class="badge">{scheduleStateLabel($messages, schedule)}</span>
-      </div>
-      <p>{scheduleCadenceLabel($messages, schedule.cadence)}</p>
-      <p>
-        {$messages("Delivery via")}
-        {channelLabel[schedule.deliveryChannel]}{linked(
-          schedule.deliveryChannel,
-        )
-          ? ""
-          : $messages(" (owner chat unlinked)")}
-      </p>
-      <dl>
-        <dt>{text.next}</dt>
-        <dd>
-          {#if schedule.nextRunAt !== null}<time
-              datetime={new Date(schedule.nextRunAt).toISOString()}
-              >{scheduleTimeLabel(
-                $formattingLocale,
-                schedule.nextRunAt,
-                schedule.timeZone,
-              )}</time
-            >{:else if schedule.cadence.kind === "webhook"}{text.webhookWaiting}{:else}{text.noNext}
-            ({schedule.timeZone}){/if}
-        </dd>
-        <dt>{text.last}</dt>
-        <dd>
-          {schedule.lastRun
-            ? scheduleRunLabel($messages, schedule.lastRun)
-            : text.noRuns}
-        </dd>
-      </dl>
-      <div data-ui="schedule-actions">
-        <ActionButton
-          disabled={busy}
-          onclick={() =>
-            action(schedule.id, schedule.enabled ? "pause" : "resume")}
-          ><Icon
-            name={schedule.enabled ? "pause" : "play"}
-            size={16}
-          />{schedule.enabled ? text.pause : text.resume}</ActionButton
-        >
-        <ActionButton disabled={busy} onclick={() => action(schedule.id, "run")}
-          ><Icon name="play" size={16} />{text.run}</ActionButton
-        >
-        <ActionButton disabled={busy} onclick={() => openForm(schedule)}
-          ><Icon name="edit" size={16} />{text.edit}</ActionButton
-        >
-        <ActionButton disabled={busy} onclick={() => remove(schedule)}
-          ><Icon name="trash" size={16} />{text.remove}</ActionButton
-        >
-      </div>
-      {#if schedule.cadence.kind === "webhook"}
-        <ActionButton
-          disabled={busy || webhookBusy}
-          onclick={() => loadWebhook(schedule.id)}
-          >{text.webhookShow}</ActionButton
-        >
-        {#if webhook?.id === schedule.id}
-          <label for={`webhook-url-${schedule.id}`}>{text.webhookUrl}</label>
-          <TextField
-            id={`webhook-url-${schedule.id}`}
-            readonly
-            value={webhook.url}
-          />
-          <label for={`webhook-token-${schedule.id}`}>{text.webhookToken}</label
-          >
-          <TextField
-            id={`webhook-token-${schedule.id}`}
-            readonly
-            value={webhook.token}
-          />
-          <p>{text.webhookHelp}</p>
-          <div data-ui="schedule-actions">
-            <ActionButton
-              disabled={busy || webhookBusy}
-              onclick={() => loadWebhook(schedule.id, true)}
-              >{text.webhookRotate}</ActionButton
-            >
-            <ActionButton
-              onclick={() => {
-                webhook = undefined;
-              }}>{text.webhookHide}</ActionButton
-            >
-          </div>
-        {/if}
-      {/if}
-      {#if !schedule.enabled}<p>{text.pausedHelp}</p>{/if}
-      {#if schedule.recentRuns.length > 0}
-        <details>
-          <summary>{text.history} ({schedule.recentRuns.length})</summary>
-          <ol>
-            {#each schedule.recentRuns as run (run.id)}<li>
-                <time datetime={new Date(run.scheduledFor).toISOString()}
-                  >{scheduleTimeLabel(
-                    $formattingLocale,
-                    run.scheduledFor,
-                    schedule.timeZone,
-                  )}</time
-                ><br />{scheduleRunLabel($messages, run)}
-              </li>{/each}
-          </ol>
-        </details>
-      {/if}
-    </section>
-  {/each}
+  <ScheduleBoard
+    schedules={data.schedules}
+    {now}
+    locale={$formattingLocale}
+    {busy}
+    {formVisible}
+    t={$messages}
+    {linked}
+    {channelLabel}
+    run={(schedule) => action(schedule.id, "run")}
+    toggle={(schedule) =>
+      action(schedule.id, schedule.enabled ? "pause" : "resume")}
+    edit={(schedule) => openForm(schedule)}
+    {remove}
+    {webhookPanel}
+  />
   <details>
     <summary class="w-fit cursor-pointer py-1"
       >{$messages("How schedules run")}</summary
@@ -581,22 +529,33 @@
     display: grid;
     gap: 16px;
   }
-  [data-ui="schedules"] :global(.btn) {
+  [data-ui="schedules"] :global(.btn:not(.btn-primary)) {
     border-color: var(--color-field-border);
   }
-  [data-ui="schedule-actions"],
-  [data-ui="schedule-heading"] {
+  [data-ui="schedule-actions"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  [data-ui="schedule-heading"] {
-    justify-content: space-between;
+  [data-ui="schedule-webhook"] {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-base-200);
   }
-  [data-ui="schedule-heading"] h2 {
-    overflow-wrap: anywhere;
-    min-width: 0;
+  [data-ui="schedule-webhook"] label {
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  [data-ui="schedule-webhook"] p {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+  }
+  [data-ui="schedule-webhook"] :global(.btn) {
+    width: fit-content;
+    justify-self: start;
   }
   [data-ui="schedule-warning"] {
     color: var(--color-warning);
@@ -619,10 +578,6 @@
     align-items: center;
     min-height: 44px;
   }
-  dl {
-    grid-template-columns: minmax(0, 6rem) minmax(0, 1fr);
-    gap: 8px;
-  }
   summary {
     cursor: pointer;
     min-height: 44px;
@@ -637,10 +592,5 @@
   }
   #schedule-form-error:empty {
     display: none;
-  }
-  @media (max-width: 480px) {
-    dl {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>
