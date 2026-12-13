@@ -254,21 +254,6 @@
     border-radius: var(--radius-box);
     background: var(--color-base-100);
   }
-  /* Thin stripe in the Nimbot agent hues, like the logo gradient. */
-  [data-ui="board"]::before {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: 0;
-    block-size: 3px;
-    background: linear-gradient(
-      90deg,
-      var(--agent-hue-0),
-      var(--agent-hue-3),
-      var(--agent-hue-1),
-      var(--agent-hue-2)
-    );
-  }
   [data-empty="true"] {
     justify-items: center;
     gap: 16px;
