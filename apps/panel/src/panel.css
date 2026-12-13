@@ -1902,6 +1902,9 @@ li[data-slice="4"] {
   .settings-tile[data-span="narrow"] {
     grid-column: span 2;
   }
+  .settings-tile[data-span="half"] {
+    grid-column: span 3;
+  }
 }
 
 form {

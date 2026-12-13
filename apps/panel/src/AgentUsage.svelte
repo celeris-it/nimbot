@@ -4,9 +4,11 @@
     ActionButton,
     Icon,
     DataTable,
+    Metric,
     StatusBadge,
   } from "./components/index.js";
   import ModelPicker from "./components/ModelPicker.svelte";
+  import SettingsTile from "./settings/SettingsTile.svelte";
   import Select from "./components/Select.svelte";
   import type {
     AgentModels,
@@ -158,172 +160,167 @@
   });
 </script>
 
-<h1 tabindex="-1">{$messages("Model and usage for")} {agent.name}</h1>
-<nav class="actions" aria-label={$messages("Agent actions")}>
-  <ActionButton href={`${base}/setup`}
-    >{$messages("Back to agent")}</ActionButton
-  >
-  <ActionButton href="/providers">{$messages("AI providers")}</ActionButton>
-  <ActionButton onclick={refresh} disabled={busy}
-    >{$messages("Refresh")}</ActionButton
-  >
-</nav>
-
-<div class="settings-section-list">
-  <section aria-labelledby="model-heading">
-    <div class="settings-section-description">
-      <h2 id="model-heading" tabindex="-1" class="section-title">
-        <Icon name="cpu" size={20} />{$messages("Model")}
-      </h2>
-    </div>
-    <div class="card">
-      {#if catalog}
-        <ModelPicker
-          models={catalog.models}
-          value={catalog.selected}
-          disabled={busy}
-          onchange={save}
-        />
-        {#if efforts.length || selectedEffort}
-          <div class="effort-field">
-            <label for="model-effort">{$messages("Reasoning effort")}</label>
-            <Select
-              id="model-effort"
-              bind:value={effortValue}
-              disabled={busy || !selectedModel || !catalog.catalogAvailable}
-              aria-describedby={missingEffort
-                ? "model-effort-status"
-                : undefined}
-              onchange={changeEffort}
-            >
-              <option value="">{$messages("Default")}</option>
-              {#if selectedEffort && !efforts.includes(selectedEffort)}
-                <option value={selectedEffort} disabled>
-                  {effortLabel(selectedEffort)}{missingEffort
-                    ? $messages(" (Unavailable)")
-                    : ""}
-                </option>
-              {/if}
-              {#each efforts as effort (effort)}
-                <option value={effort}>{effortLabel(effort)}</option>
-              {/each}
-            </Select>
-            {#if missingEffort}
-              <p id="model-effort-status" role="status">
-                {selectedModel
-                  ? $messages(
-                      "Choose another reasoning effort or Default to resume the queue.",
-                    )
-                  : $messages(
-                      "Choose an available model or Automatic to resume the queue.",
-                    )}
-              </p>
-            {/if}
-          </div>
-        {/if}
-        {#if busy}<p role="status">
-            {$messages("Saving model settings…")}
-          </p>{/if}
-        {#if !catalog.catalogAvailable}
-          <p role="status">{$messages("Model catalog unavailable.")}</p>
-        {/if}
-      {:else}
-        <p role="status">{$messages("Model settings unavailable.")}</p>
-      {/if}
-    </div>
-  </section>
-
-  <section aria-labelledby="quota-heading">
-    <div class="settings-section-description">
-      <h2 id="quota-heading" class="section-title">
-        <Icon name="activity" size={20} />{$messages("Provider quota")}
-      </h2>
-    </div>
-    <div class="card">
-      {#if data?.quota}
-        {@const quota = data.quota}
-        <p>
-          <strong
-            >{quota.failure
-              ? $messages("Model or quota check failed")
-              : quotaText[quota.state]}</strong
-          >
-          {#if quota.model}
-            · {quota.model.providerId}/{quota.model.modelId}{/if}
-        </p>
-        {#if quota.failure}
-          <p role="status">{failureText[quota.failure]}</p>
-        {/if}
-        {#if data.queued}<p>
-            {number.format(data.queued)}
-            {$messages("queued")}
-          </p>{/if}
-        <p>{$messages("Last checked")} {time(quota.checkedAt)}</p>
-        {#if quota.windows.length}
-          <ul class="windows">
-            {#each quota.windows as window (window)}
-              <li>
-                <strong>{window.name}</strong>
-                · {number.format(
-                  Math.round(window.usedPercent * 10) / 10,
-                )}{$messages("% used")}
-                {#if window.name.startsWith($messages("ChatGPT "))}
-                  · {number.format(
-                    Math.round((100 - window.usedPercent) * 10) / 10,
-                  )}{$messages("% left")}
-                {/if}
-                {#if window.spentUsd !== undefined && window.limitUsd !== undefined}
-                  · {money(window.spentUsd)}
-                  {$messages("of")}
-                  {money(window.limitUsd)}
-                {/if}
-                {#if window.exhausted}
-                  {$messages("· Limit reached")}{/if}
-                {$messages("· Resets")}
-                {time(window.resetsAt)}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      {:else}
-        <p role="status">{$messages("Waiting for the first quota check.")}</p>
-      {/if}
-    </div>
-  </section>
+<div data-ui="page-heading" class="flex-wrap">
+  <h1 tabindex="-1" class="section-title">
+    <Icon name="cpu" size={34} />{$messages("Model and usage for")}
+    {agent.name}
+  </h1>
+  <nav class="button-row" aria-label={$messages("Agent actions")}>
+    <ActionButton href="/providers">
+      <Icon name="shield" size={16} />{$messages("AI providers")}
+    </ActionButton>
+    <ActionButton onclick={refresh} disabled={busy}>
+      <Icon name="refresh" size={16} />{$messages("Refresh")}
+    </ActionButton>
+  </nav>
 </div>
 
-<section aria-labelledby="usage-heading">
-  <h2 id="usage-heading">{$messages("Usage")}</h2>
-  {#if data}
-    <div class="totals">
-      {#each [{ name: $messages("Today (UTC)"), value: data.today }, { name: $messages("This month (UTC)"), value: data.month }] as total (total.name)}
-        <div class="card">
-          <h3>{total.name}</h3>
-          <dl>
-            <div>
-              <dt>{$messages("Tokens")}</dt>
-              <dd>{number.format(total.value.tokens)}</dd>
-            </div>
-            <div>
-              <dt>{$messages("Reported cost (USD)")}</dt>
-              <dd>{total.value.tasks ? money(total.value.costUsd) : "—"}</dd>
-            </div>
-            <div>
-              <dt>{$messages("Tasks")}</dt>
-              <dd>{number.format(total.value.tasks)}</dd>
-            </div>
-          </dl>
-          {#if total.value.incomplete || total.value.missingCost}
-            <p>
-              {number.format(total.value.incomplete)}
-              {$messages("with incomplete usage ·")}
-              {number.format(total.value.missingCost)}
-              {$messages("without cost")}
+<div class="settings-bento" data-ui="agent-usage">
+  <SettingsTile icon="cpu" headingId="model-heading" span="wide">
+    {#snippet title()}{$messages("Model")}{/snippet}
+    {#if catalog}
+      <ModelPicker
+        models={catalog.models}
+        value={catalog.selected}
+        disabled={busy}
+        onchange={save}
+      />
+      {#if efforts.length || selectedEffort}
+        <div class="effort-field">
+          <label for="model-effort">{$messages("Reasoning effort")}</label>
+          <Select
+            id="model-effort"
+            bind:value={effortValue}
+            disabled={busy || !selectedModel || !catalog.catalogAvailable}
+            aria-describedby={missingEffort ? "model-effort-status" : undefined}
+            onchange={changeEffort}
+          >
+            <option value="">{$messages("Default")}</option>
+            {#if selectedEffort && !efforts.includes(selectedEffort)}
+              <option value={selectedEffort} disabled>
+                {effortLabel(selectedEffort)}{missingEffort
+                  ? $messages(" (Unavailable)")
+                  : ""}
+              </option>
+            {/if}
+            {#each efforts as effort (effort)}
+              <option value={effort}>{effortLabel(effort)}</option>
+            {/each}
+          </Select>
+          {#if missingEffort}
+            <p id="model-effort-status" role="status">
+              {selectedModel
+                ? $messages(
+                    "Choose another reasoning effort or Default to resume the queue.",
+                  )
+                : $messages(
+                    "Choose an available model or Automatic to resume the queue.",
+                  )}
             </p>
           {/if}
         </div>
-      {/each}
-    </div>
+      {/if}
+      {#if busy}<p role="status">
+          {$messages("Saving model settings…")}
+        </p>{/if}
+      {#if !catalog.catalogAvailable}
+        <p role="status">{$messages("Model catalog unavailable.")}</p>
+      {/if}
+    {:else}
+      <p role="status">{$messages("Model settings unavailable.")}</p>
+    {/if}
+  </SettingsTile>
+
+  <SettingsTile icon="activity" headingId="quota-heading" span="narrow">
+    {#snippet title()}{$messages("Provider quota")}{/snippet}
+    {#if data?.quota}
+      {@const quota = data.quota}
+      <p>
+        <strong
+          >{quota.failure
+            ? $messages("Model or quota check failed")
+            : quotaText[quota.state]}</strong
+        >
+        {#if quota.model}
+          · <span class="model-id"
+            >{quota.model.providerId}/{quota.model.modelId}</span
+          >{/if}
+      </p>
+      {#if quota.failure}
+        <p role="status">{failureText[quota.failure]}</p>
+      {/if}
+      {#if data.queued}<p>
+          {number.format(data.queued)}
+          {$messages("queued")}
+        </p>{/if}
+      {#if quota.windows.length}
+        <ul class="windows">
+          {#each quota.windows as window (window)}
+            <li>
+              <strong>{window.name}</strong>
+              · {number.format(
+                Math.round(window.usedPercent * 10) / 10,
+              )}{$messages("% used")}
+              {#if window.name.startsWith($messages("ChatGPT "))}
+                · {number.format(
+                  Math.round((100 - window.usedPercent) * 10) / 10,
+                )}{$messages("% left")}
+              {/if}
+              {#if window.spentUsd !== undefined && window.limitUsd !== undefined}
+                · {money(window.spentUsd)}
+                {$messages("of")}
+                {money(window.limitUsd)}
+              {/if}
+              {#if window.exhausted}
+                {$messages("· Limit reached")}{/if}
+              {$messages("· Resets")}
+              {time(window.resetsAt)}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <p class="text-muted">
+        {$messages("Last checked")}
+        {time(quota.checkedAt)}
+      </p>
+    {:else}
+      <p role="status">{$messages("Waiting for the first quota check.")}</p>
+    {/if}
+  </SettingsTile>
+
+  {#if data}
+    {#each [{ id: "usage-today", name: $messages("Today (UTC)"), value: data.today }, { id: "usage-month", name: $messages("This month (UTC)"), value: data.month }] as total (total.id)}
+      <SettingsTile icon="clock" headingId={total.id} span="half">
+        {#snippet title()}{total.name}{/snippet}
+        <div class="metrics usage-totals">
+          <Metric
+            label={$messages("Tokens")}
+            value={number.format(total.value.tokens)}
+          />
+          <Metric
+            label={$messages("Reported cost (USD)")}
+            value={total.value.tasks ? money(total.value.costUsd) : "—"}
+          />
+          <Metric
+            label={$messages("Tasks")}
+            value={number.format(total.value.tasks)}
+          />
+        </div>
+        {#if total.value.incomplete || total.value.missingCost}
+          <p class="text-muted">
+            {number.format(total.value.incomplete)}
+            {$messages("with incomplete usage ·")}
+            {number.format(total.value.missingCost)}
+            {$messages("without cost")}
+          </p>
+        {/if}
+      </SettingsTile>
+    {/each}
+  {/if}
+</div>
+
+<section class="usage-history" aria-label={$messages("Usage")}>
+  {#if data}
     {#snippet historyPages()}
       <nav class="actions" aria-label={$messages("Usage history pages")}>
         {#if before}<ActionButton href={`${base}/usage`}
@@ -421,7 +418,6 @@
   .effort-field {
     display: grid;
     gap: 0.5rem;
-    margin-top: 1rem;
     width: min(100%, 28rem);
     min-width: 0;
   }
@@ -432,15 +428,11 @@
     align-items: center;
     gap: 16px;
   }
-  section[aria-labelledby="usage-heading"] {
+  .usage-history {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-  }
-  .totals {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: 16px;
+    margin-top: 16px;
   }
   .history-detail {
     display: block;
@@ -454,7 +446,7 @@
     min-width: 16rem;
   }
   @container (44rem <= width <= 58rem) {
-    section[aria-labelledby="usage-heading"] :global(.table :is(th, td)) {
+    .usage-history :global(.table :is(th, td)) {
       padding-inline: 8px;
     }
     .usage-origin {
@@ -473,18 +465,8 @@
     padding-inline-start: 24px;
     list-style: disc;
   }
-  dl {
-    display: grid;
-    gap: 8px;
-  }
-  dl div {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  dd {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    margin: 0;
+  .usage-totals :global(.metric-value) {
+    font-size: 1.75rem;
+    overflow-wrap: anywhere;
   }
 </style>

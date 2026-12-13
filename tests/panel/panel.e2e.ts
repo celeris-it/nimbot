@@ -712,6 +712,65 @@ test("keeps usage history readable and keyboard-scrollable on narrow screens", a
   await expect(page.getByRole("link", { name: "Newest tasks" })).toBeVisible();
 });
 
+test("lays out model and usage as tiles above the history table", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  await page.goto("/agents/dev/usage");
+  const tiles = page.locator('[data-ui="agent-usage"]');
+  const model = tiles.getByRole("region", { name: "Model", exact: true });
+  const quota = tiles.getByRole("region", { name: "Provider quota" });
+  const today = tiles.getByRole("region", { name: "Today (UTC)" });
+  const month = tiles.getByRole("region", { name: "This month (UTC)" });
+  const history = page.getByRole("heading", { name: "Task usage history" });
+  await expect(today.getByText("Tokens")).toBeVisible();
+  await expect(
+    model.getByRole("button", { name: /Model for new turns/ }),
+  ).toBeVisible();
+  const box = async (locator: typeof model) => {
+    const result = await locator.boundingBox();
+    if (!result) throw new Error("Expected a visible tile");
+    return result;
+  };
+  const [modelBox, quotaBox, todayBox, monthBox] = await Promise.all(
+    [model, quota, today, month].map(box),
+  );
+  expect(quotaBox.y).toBeCloseTo(modelBox.y);
+  expect(modelBox.width).toBeGreaterThan(quotaBox.width * 1.5);
+  expect(monthBox.y).toBeCloseTo(todayBox.y);
+  expect(monthBox.width).toBeCloseTo(todayBox.width, 0);
+  expect(todayBox.y).toBeGreaterThan(modelBox.y + modelBox.height);
+  expect((await history.boundingBox())?.y ?? 0).toBeGreaterThan(
+    todayBox.y + todayBox.height,
+  );
+  await page.screenshot({
+    path: info.outputPath("agent-usage-1280.png"),
+    fullPage: true,
+  });
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [a, b, c, d] = await Promise.all(
+      [model, quota, today, month].map(box),
+    );
+    for (const [upper, lower] of [
+      [a, b],
+      [b, c],
+      [c, d],
+    ] as const) {
+      expect(lower.x).toBeCloseTo(upper.x);
+      expect(lower.y).toBeGreaterThan(upper.y + upper.height - 1);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({
+    path: info.outputPath("agent-usage-375.png"),
+    fullPage: true,
+  });
+});
+
 test("enables discovered MCP tools with one save", async ({ page }) => {
   await login(page);
   const saves: unknown[] = [];
@@ -3071,7 +3130,6 @@ test("shares the split layout across agent configuration sections", async ({
   await login(page);
   for (const [path, regions] of [
     ["access", ["Other agents", "MCP integrations"]],
-    ["usage", ["Model", "Provider quota"]],
     ["approvals", ["Rules", "Decision history"]],
     ["memory", ["Saved notes"]],
   ] as const) {

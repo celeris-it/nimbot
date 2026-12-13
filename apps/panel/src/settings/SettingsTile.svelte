@@ -16,7 +16,7 @@
   }: {
     icon: IconName;
     headingId: string;
-    span: "wide" | "narrow" | "full";
+    span: "wide" | "narrow" | "half" | "full";
     tone?: "danger" | "warning";
     class?: string;
     descriptionId?: string;
