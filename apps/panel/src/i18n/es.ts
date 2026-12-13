@@ -1331,6 +1331,7 @@ export const spanish = {
   "New schedule": "Nueva programación",
   "Create schedule": "Crear programación",
   Edit: "Editar",
+  Editing: "En edición",
   "Edit schedule": "Editar programación",
   "Save schedule": "Guardar programación",
   Pause: "Pausar",

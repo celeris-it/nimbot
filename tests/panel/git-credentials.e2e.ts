@@ -39,6 +39,7 @@ test("manages shared Git credentials with masked tokens, translations and keyboa
     "readonly",
   );
   await expect(page.locator("#git-token")).toHaveValue("");
+  await expect(entry.getByText("Editing", { exact: true })).toBeVisible();
   await page
     .getByLabel("Authentication username", { exact: true })
     .fill("updated-user");
@@ -56,7 +57,9 @@ test("manages shared Git credentials with masked tokens, translations and keyboa
     );
     for (const width of [320, 375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(entry).toHaveCSS("border-width", "1px");
+      await expect(
+        page.getByRole("region", { name: "Saved credentials" }),
+      ).toHaveCSS("border-width", "1px");
       await page.screenshot({
         path: test.info().outputPath(`git-credentials-${theme}-${width}.png`),
         fullPage: true,
