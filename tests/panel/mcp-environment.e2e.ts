@@ -26,6 +26,7 @@ test("moves public MCP configuration out of private variables and preserves cred
   expect(response.ok()).toBe(true);
   const definition = await response.json();
   await page.goto(`/mcp/${definition.id}`);
+  await page.getByRole("tab", { name: /^Environment/ }).click();
   const publicGroup = page.getByRole("group", {
     name: "Public environment variables (optional)",
     exact: true,
@@ -55,10 +56,9 @@ test("moves public MCP configuration out of private variables and preserves cred
     .getByRole("button", { name: "Remove variable 1", exact: true })
     .click();
   await page.getByRole("button", { name: "Save integration" }).click();
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
+  await page.getByRole("tab", { name: /^Environment/ }).click();
   await expect(publicGroup.getByLabel("Variable value")).toHaveValue("testnet");
   await expect(privateGroup.getByLabel("Variable name")).toHaveValue(
     "HYPERLIQUID_PRIVATE_KEY",
@@ -99,10 +99,9 @@ test("moves public MCP configuration out of private variables and preserves cred
     }),
   ).toBeFocused();
   await page.getByRole("button", { name: "Save integration" }).click();
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
+  await page.getByRole("tab", { name: /^Environment/ }).click();
   await expect(publicGroup.getByLabel("Variable name")).toHaveCount(0);
   await expect(privateGroup.getByLabel("Variable value")).toHaveValue(
     "private-fixture",

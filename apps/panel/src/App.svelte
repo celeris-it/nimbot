@@ -1921,14 +1921,6 @@
         <div class="button-row">
           <ActionButton href="/mcp">{$messages("Back to catalog")}</ActionButton
           >
-          {#if mcpDefinition}
-            <ActionButton
-              variant="danger"
-              disabled={busy}
-              onclick={() => mcpDefinition && deleteMcp(mcpDefinition)}
-              >{$messages("Delete integration")}</ActionButton
-            >
-          {/if}
         </div>
         {#key path + (mcpDefinition?.revision ?? mcpExample?.id ?? "")}
           <McpDefinitionForm
@@ -1941,6 +1933,9 @@
             saveCredential={saveMcpCredential}
             discover={discoverMcp}
             activate={activateMcpTools}
+            remove={mcpDefinition
+              ? () => mcpDefinition && deleteMcp(mcpDefinition)
+              : undefined}
           />
         {/key}
       {:else if agent && route}

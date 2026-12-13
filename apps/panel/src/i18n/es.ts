@@ -783,6 +783,28 @@ export const spanish = {
   "Device login started. Complete authorization using the link below.":
     "Se inició el acceso por dispositivo. Completa la autorización con el enlace de abajo.",
   "Delete integration": "Eliminar integración",
+  Environment: "Entorno",
+  History: "Historial",
+  Tools: "Herramientas",
+  Read: "Lectura",
+  Write: "Escritura",
+  Required: "Obligatorio",
+  Optional: "Opcional",
+  Arguments: "Argumentos",
+  "Integration settings": "Ajustes de la integración",
+  "Filter tools": "Filtrar herramientas",
+  "Filter {0} tools": "Filtrar {0} herramientas",
+  "Needs review": "Requiere revisión",
+  "No tools match this filter.":
+    "Ninguna herramienta coincide con este filtro.",
+  "Enter a valid JSON schema to list its arguments.":
+    "Introduce un esquema JSON válido para ver sus argumentos.",
+  "This tool takes no arguments.": "Esta herramienta no recibe argumentos.",
+  "Edit schema JSON": "Editar esquema JSON",
+  "Removes {0}, its tools, and its shared credential for all agents. You can’t undo this.":
+    "Elimina {0}, sus herramientas y su credencial compartida para todos los agentes. No se puede deshacer.",
+  "Unsaved changes": "Cambios sin guardar",
+  "All changes saved": "Todos los cambios guardados",
   "Delete integration {0}": "Eliminar integración {0}",
   "Delete {0}? This removes the integration, its tools, and its shared credential for all agents.":
     "¿Eliminar {0}? Se eliminarán la integración, sus herramientas y su credencial compartida para todos los agentes.",

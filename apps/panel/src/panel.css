@@ -2778,3 +2778,258 @@ main:focus {
     transform: none;
   }
 }
+
+/* MCP integration editor: status head, tabbed panels, tool index beside its detail. */
+[data-ui="mcp-editor"] {
+  display: grid;
+  gap: 16px;
+  inline-size: min(100%, 60rem);
+  min-inline-size: 0;
+}
+[data-ui="mcp-edit-head"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+[data-ui="mcp-edit-head"] > [data-ui="switch"] {
+  margin-inline-start: auto;
+}
+[data-ui="mcp-tabs"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  border-block-end: 1px solid var(--color-base-300);
+}
+[data-ui="mcp-form"] :is(input, textarea).font-mono {
+  font-family: var(--font-mono);
+}
+[data-ui="mcp-tabs"] [role="tab"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding-inline: 14px;
+  margin-block-end: -1px;
+  border-block-end: 2px solid transparent;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-ui="mcp-tabs"] [role="tab"]:hover,
+[data-ui="mcp-tabs"] [role="tab"][aria-selected="true"] {
+  color: var(--color-base-content);
+}
+[data-ui="mcp-tabs"] [role="tab"][aria-selected="true"] {
+  border-color: var(--color-primary);
+}
+[data-ui="mcp-tabs"] [role="tab"][data-danger][aria-selected="true"] {
+  border-color: var(--color-error);
+}
+[data-ui="mcp-tabs"] [role="tab"]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  border-radius: 8px 8px 0 0;
+}
+[data-ui="mcp-tab-count"] {
+  min-inline-size: 1.5rem;
+  padding: 1px 7px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-ui="mcp-tab-alert"] {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+[data-ui="mcp-panel"] {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+[data-ui="mcp-panel"] h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+[data-ui="mcp-arguments"] {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-ui="mcp-arguments"] li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+[data-ui="mcp-arguments"] li > span {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-align: end;
+}
+[data-ui="mcp-tools"] {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+}
+[data-ui="mcp-tools"] > p {
+  padding: 16px 20px;
+}
+[data-ui="mcp-tool-index"] {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-block-size: 22rem;
+  overflow-y: auto;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--color-base-300);
+}
+[data-ui="mcp-tool-index"] > [data-ui="search"] {
+  inline-size: auto;
+  margin-inline: 12px;
+}
+[data-ui="mcp-tool-index"] > p {
+  padding-inline: 16px;
+}
+[data-ui="mcp-tool-index"] ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-ui="mcp-tool-entry"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 6px 16px 6px 14px;
+  border-inline-start: 2px solid transparent;
+  text-align: start;
+  cursor: pointer;
+}
+[data-ui="mcp-tool-entry"]:hover {
+  background: color-mix(in srgb, var(--color-base-300) 45%, transparent);
+}
+[data-ui="mcp-tool-entry"][aria-current="true"] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+[data-ui="mcp-tool-entry"]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+[data-ui="mcp-tool-entry-name"] {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-ui="mcp-tool-detail"] {
+  min-inline-size: 0;
+  padding: 20px;
+}
+[data-ui="mcp-tool-head"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+[data-ui="mcp-tool-head"] h3 {
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+[data-ui="mcp-tool-detail"] h4 {
+  margin-block-start: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+[data-ui="mcp-tool-arguments"] {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+[data-ui="mcp-tool-arguments"] th {
+  padding-block-end: 6px;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: start;
+}
+[data-ui="mcp-tool-arguments"] td {
+  padding: 8px 12px 8px 0;
+  border-block-start: 1px solid var(--color-base-300);
+  overflow-wrap: anywhere;
+}
+[data-ui="mcp-tool-arguments"] :is(td, th):last-child {
+  padding-inline-end: 0;
+  color: var(--color-muted);
+  text-align: end;
+}
+[data-ui="mcp-tool-detail"] summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-ui="mcp-tool-detail"] details label {
+  display: block;
+  margin-block-end: 6px;
+}
+[data-ui="mcp-tool-detail"] textarea {
+  inline-size: 100%;
+}
+@media (min-width: 48rem) {
+  [data-ui="mcp-tools"] {
+    grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  }
+  [data-ui="mcp-tool-index"] {
+    max-block-size: 40rem;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--color-base-300);
+  }
+}
+[data-ui="mcp-save-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  padding: 10px 12px 10px 20px;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+}
+[data-ui="mcp-save-bar"] p {
+  margin-inline-end: auto;
+  font-size: 0.85rem;
+}
+[data-ui="mcp-save-bar"] p[data-changed] {
+  color: var(--color-warning);
+}
+[data-ui="mcp-save-bar"] p[role="alert"] {
+  flex-basis: 100%;
+  color: var(--color-error);
+}

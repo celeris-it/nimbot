@@ -23,6 +23,7 @@ test("queries MCP history, opens and copies diagnostics, and recovers from empty
   expect(created.ok()).toBe(true);
   const definition = await created.json();
   await page.goto(`/mcp/${definition.id}`);
+  await page.getByRole("tab", { name: /^History/ }).click();
   const history = page.getByRole("region", {
     name: "MCP history",
     exact: true,

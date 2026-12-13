@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
+async function openMcpTab(page: Page, name: string) {
+  await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+}
+
 async function login(page: Page) {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
@@ -872,6 +876,7 @@ test("enables discovered MCP tools with one save", async ({ page }, info) => {
   ).toBeVisible();
   await expect(page.getByText("Enabled 1 new MCP tools.")).toBeVisible();
   await expect(page.getByLabel("Tool name")).toHaveValue("lookup");
+  await openMcpTab(page, "Tools");
   await expect(
     page.getByRole("switch", { name: "Enable tool", exact: true }),
   ).toBeChecked();
@@ -903,6 +908,7 @@ test("enables GitHub tools with a shared credential and lets an agent opt out", 
   const editUrl = page.url();
   await expect(page.getByLabel("Tool name")).toHaveCount(0);
 
+  await openMcpTab(page, "Connection");
   await expect(page.getByText("Credential required.")).toBeVisible();
   const credential = page.getByLabel("Bearer credential");
   await expect(credential).toHaveAttribute("type", "password");
@@ -923,14 +929,18 @@ test("enables GitHub tools with a shared credential and lets an agent opt out", 
       ),
     ).toBe(true);
   }
-  await expect(page.getByText("github_tool_46", { exact: true })).toBeVisible();
+  await openMcpTab(page, "Tools");
+  const toolEntry = page.getByRole("button", { name: /^github_tool_46 / });
+  await expect(toolEntry).toBeVisible();
   const tool = page.getByRole("group", { name: "github_tool_46" });
-  await page.getByText("github_tool_46", { exact: true }).press("Enter");
+  await toolEntry.press("Enter");
+  await expect(toolEntry).toHaveAttribute("aria-current", "true");
   await tool
     .getByRole("switch", { name: "Enable tool", exact: true })
     .uncheck();
   await page.getByRole("button", { name: "Save integration" }).click();
   await expect(page.getByText("Integration saved.")).toBeVisible();
+  await openMcpTab(page, "Connection");
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
@@ -939,7 +949,9 @@ test("enables GitHub tools with a shared credential and lets an agent opt out", 
   await expect(
     page.getByText("No new compatible MCP tools were found."),
   ).toBeVisible();
-  await page.getByText(/github_tool_46 · Disabled/).click();
+  await openMcpTab(page, "Tools");
+  await expect(toolEntry).toContainText("Disabled");
+  await toolEntry.click();
   await expect(
     tool.getByRole("switch", { name: "Enable tool", exact: true }),
   ).not.toBeChecked();
@@ -955,6 +967,7 @@ test("enables GitHub tools with a shared credential and lets an agent opt out", 
   await expect(access).not.toBeChecked();
   await expect(integration.getByLabel("Bearer credential")).toHaveCount(0);
   await page.goto(editUrl);
+  await openMcpTab(page, "Connection");
   await expect(
     page.getByRole("button", { name: "Replace credential" }),
   ).toBeVisible();
@@ -990,6 +1003,7 @@ test("edits the MCP catalog and removes a write-only shared credential", async (
   ).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Integration name")).toHaveValue("Team docs");
+  await openMcpTab(page, "Connection");
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
@@ -1004,8 +1018,13 @@ test("edits the MCP catalog and removes a write-only shared credential", async (
     "write",
   );
   await expect(page.getByLabel("Argument schema (JSON)").last()).toBeFocused();
+  await expect(page.getByRole("tab", { name: /^Tools/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.reload();
   await expect(page.getByLabel("Tool name")).toHaveCount(2);
+  await openMcpTab(page, "Connection");
 
   const credential = page.getByLabel("Bearer credential");
   await expect(credential).toHaveAttribute("type", "password");
@@ -1017,6 +1036,7 @@ test("edits the MCP catalog and removes a write-only shared credential", async (
   await expect(credential).toHaveValue("");
   await page.reload();
   await expect(credential).toHaveValue("");
+  await openMcpTab(page, "Connection");
   await page.getByRole("button", { name: "Remove credential" }).click();
   await expect(
     page.getByRole("button", { name: "Save credential" }),
@@ -1067,6 +1087,7 @@ test("deletes only the confirmed MCP integration when two have the same name", a
   await expect(
     page.getByRole("heading", { name: "Edit Duplicate docs" }),
   ).toBeVisible();
+  await openMcpTab(page, "Danger zone");
   const dialogPromise = page.waitForEvent("dialog");
   await Promise.all([
     page
@@ -1116,6 +1137,12 @@ test("keeps changed MCP tools disabled until an explicit schema review is saved"
   await expect(page.getByRole("alert")).toContainText(
     "Some tools are disabled",
   );
+  await expect(page.getByRole("tab", { name: /^Tools/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(review).toBeVisible();
+  await openMcpTab(page, "General");
   await page.getByLabel("Integration name").fill("Renamed changed docs");
   await page.getByRole("button", { name: "Save integration" }).click();
   await expect(
@@ -1133,6 +1160,7 @@ test("keeps changed MCP tools disabled until an explicit schema review is saved"
     integration.getByText("1 tool disabled pending review.", { exact: false }),
   ).toBeVisible();
   await integration.getByRole("link", { name: "Review tools" }).click();
+  await openMcpTab(page, "Connection");
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
@@ -5085,11 +5113,10 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   await expect(page.getByLabel("Variable value")).toHaveValue(
     "panel-local-fixture",
   );
+  await openMcpTab(page, "Environment");
   await page.getByLabel("Variable name").fill("RENAMED_KEY");
   await page.getByLabel("Variable value").fill("edited-fixture");
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeDisabled();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Add variable", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Variable name").nth(1)).toBeFocused();
@@ -5100,9 +5127,7 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   ).toBeVisible();
   await page.getByLabel("Variable name").nth(1).fill("EMPTY");
   await page.getByRole("button", { name: "Save integration" }).click();
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Variable name").nth(0)).toHaveValue(
     "RENAMED_KEY",
@@ -5112,15 +5137,15 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   );
   await expect(page.getByLabel("Variable name").nth(1)).toHaveValue("EMPTY");
   await expect(page.getByLabel("Variable value").nth(1)).toHaveValue("");
+  await openMcpTab(page, "Environment");
   await page
     .getByRole("button", { name: "Remove variable 2", exact: true })
     .click();
   await page.getByRole("button", { name: "Save integration" }).click();
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Variable name")).toHaveCount(1);
+  await openMcpTab(page, "Environment");
   await page
     .getByRole("button", { name: "Remove variable 1", exact: true })
     .click();
@@ -5134,14 +5159,14 @@ test("imports a local MCP JSONC entry and edits its private environment", async 
   );
   await page.getByRole("button", { name: "Save integration" }).click();
   expect((await cleared).postDataJSON()).toHaveProperty("environment", null);
-  await expect(
-    page.getByRole("button", { name: "Test connection" }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Variable name")).toHaveCount(0);
+  await openMcpTab(page, "Environment");
   await expect(
     page.getByRole("button", { name: "Add variable", exact: true }),
   ).toBeVisible();
+  await openMcpTab(page, "Connection");
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
@@ -5334,6 +5359,7 @@ test("shows MCP diagnostics for setup, tests and retries, then clears them on su
     .getByRole("button", { name: "Test connection", exact: true })
     .click();
   await expect(region).toContainText("test-attempt");
+  await openMcpTab(page, "General");
   await page
     .getByLabel("Integration name")
     .fill("Renamed MCP diagnostic fixture");
@@ -5377,22 +5403,25 @@ test("connection tests persist pending MCP tools and keep manually disabled tool
     ).ok(),
   ).toBe(true);
   await page.goto(`/mcp/${created.id}`);
+  await openMcpTab(page, "Tools");
   await expect(
     page.getByText("No tools selected.", { exact: true }),
   ).toBeVisible();
+  await openMcpTab(page, "Connection");
   await page
     .getByRole("button", { name: "Test connection", exact: true })
     .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Connected." }),
+  ).toBeVisible();
   await expect(page.getByLabel("Tool name")).toHaveValue("lookup");
+  await openMcpTab(page, "Tools");
   await expect(
     page.getByRole("switch", { name: "Enable tool", exact: true }),
   ).toBeChecked();
   await expect(page.getByLabel("Variable value")).toHaveValue(
     "generic-panel-value",
   );
-  await expect(
-    page.getByRole("status").filter({ hasText: "Connected." }),
-  ).toBeVisible();
   const saved = await (await page.request.get(`/api/mcp/${created.id}`)).json();
   expect(saved).toMatchObject({
     toolSetup: "ready",
@@ -5400,26 +5429,26 @@ test("connection tests persist pending MCP tools and keep manually disabled tool
   });
   await page.reload();
   await expect(page.getByLabel("Tool name")).toHaveValue("lookup");
+  await openMcpTab(page, "Tools");
   await page
     .getByRole("switch", { name: "Enable tool", exact: true })
     .uncheck();
-  await expect(
-    page.getByRole("button", { name: "Test connection", exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Save integration" }).click();
-  await expect(
-    page.getByRole("button", { name: "Test connection", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await openMcpTab(page, "Connection");
   await page
     .getByRole("button", { name: "Test connection", exact: true })
     .click();
   await expect(
     page.getByRole("status").filter({ hasText: "Connected." }),
   ).toBeVisible();
+  await openMcpTab(page, "Tools");
   await expect(
     page.getByRole("switch", { name: "Enable tool", exact: true }),
   ).not.toBeChecked();
   await page.reload();
+  await openMcpTab(page, "Tools");
   await expect(
     page.getByRole("switch", { name: "Enable tool", exact: true }),
   ).not.toBeChecked();
