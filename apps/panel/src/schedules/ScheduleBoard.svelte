@@ -13,6 +13,7 @@
     scheduleText,
     scheduleTimeLabel,
   } from "../labels.js";
+  import FlapTime from "./FlapTime.svelte";
   import RunStrip from "./RunStrip.svelte";
   import { relativeUntil } from "./schedule-view.js";
 
@@ -95,19 +96,9 @@
   }
 </script>
 
-{#snippet flaps(time: string, row: number, next = false)}
-  <span data-ui="flaps" data-next={next} aria-hidden="true">
-    {#each time as char, index (`${time}-${index}`)}<span
-        data-flap
-        data-colon={char === ":"}
-        style:--flap-delay={`${row * 90 + index * 60}ms`}>{char}</span
-      >{/each}
-  </span>
-{/snippet}
-
 {#if schedules.length === 0 && !formVisible}
   <div data-ui="board" data-empty="true">
-    {@render flaps("--:--", 0)}
+    <FlapTime time="--:--" />
     <p role="status">{text.none}</p>
   </div>
 {:else if schedules.length > 0}
@@ -126,7 +117,11 @@
           <section data-ui="departure" aria-labelledby={headingId}>
             <div data-ui="departure-line">
               <span data-ui="flap-cell">
-                {@render flaps(flapTime(schedule), row, due && row === 0)}
+                <FlapTime
+                  time={flapTime(schedule)}
+                  delay={row * 90}
+                  highlight={due && row === 0}
+                />
                 <small data-ui="countdown">
                   {due ? relativeUntil(locale, schedule.nextRunAt!, now) : "—"}
                 </small>
@@ -248,17 +243,6 @@
 <style>
   /* Colours come from the Nimbot theme tokens, so the board follows dark and light. */
   [data-ui="board"] {
-    --flap-top: color-mix(
-      in srgb,
-      var(--color-base-300) 70%,
-      var(--color-base-100)
-    );
-    --flap-bottom: var(--color-base-200);
-    --flap-hinge: color-mix(
-      in srgb,
-      var(--color-base-content) 22%,
-      transparent
-    );
     --board-line: color-mix(in srgb, var(--color-base-300) 80%, transparent);
     position: relative;
     container-type: inline-size;
@@ -336,59 +320,9 @@
     background: color-mix(in srgb, var(--color-base-content) 4%, transparent);
   }
 
-  /* Split-flap time. */
   [data-ui="flap-cell"] {
     display: grid;
     gap: 4px;
-  }
-  [data-ui="flaps"] {
-    display: inline-flex;
-    gap: 3px;
-    perspective: 400px;
-  }
-  [data-flap] {
-    position: relative;
-    display: grid;
-    place-items: center;
-    inline-size: 1.5rem;
-    block-size: 2rem;
-    border-radius: 5px;
-    background: linear-gradient(
-      var(--flap-top) 0 49%,
-      var(--flap-bottom) 51% 100%
-    );
-    box-shadow:
-      inset 0 0 0 1px var(--board-line),
-      0 2px 0 color-mix(in srgb, var(--color-base-content) 10%, transparent);
-    color: var(--color-base-content);
-    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-    font-size: 1.2rem;
-    font-weight: 700;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    animation: flap 0.5s cubic-bezier(0.3, 1.4, 0.6, 1) both;
-    animation-delay: var(--flap-delay, 0ms);
-  }
-  [data-flap]::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: 50%;
-    block-size: 1px;
-    background: var(--flap-hinge);
-  }
-  [data-flap][data-colon="true"] {
-    inline-size: 0.5rem;
-    background: none;
-    box-shadow: none;
-    color: var(--color-muted);
-  }
-  [data-flap][data-colon="true"]::after {
-    display: none;
-  }
-  /* The next departure on the board lights up in the Nimbot blue. */
-  [data-next="true"] [data-flap]:not([data-colon="true"]) {
-    color: var(--color-primary);
   }
   [data-ui="countdown"] {
     color: var(--color-muted);
@@ -572,17 +506,6 @@
     font-size: 0.78rem;
   }
 
-  @keyframes flap {
-    0% {
-      transform: rotateX(-90deg);
-    }
-    60% {
-      transform: rotateX(12deg);
-    }
-    100% {
-      transform: rotateX(0);
-    }
-  }
   @keyframes blink {
     to {
       visibility: hidden;
@@ -638,14 +561,6 @@
     [data-ui="board"] {
       padding: 8px;
     }
-    [data-flap] {
-      inline-size: 1.2rem;
-      block-size: 1.7rem;
-      font-size: 1rem;
-    }
-    [data-flap][data-colon="true"] {
-      inline-size: 0.4rem;
-    }
     [data-ui="ticker"] {
       display: grid;
     }
@@ -655,7 +570,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-flap],
     [data-tone="paused"]::before {
       animation: none;
     }

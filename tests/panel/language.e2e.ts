@@ -95,14 +95,21 @@ test.describe("Spanish panel", () => {
     await page
       .getByLabel("Instrucciones", { exact: true })
       .fill("Review tasks.");
-    const activation = page.getByLabel("Activación", { exact: true });
-    await activation.selectOption("cron");
+    const activation = page.getByRole("group", {
+      name: "Activación",
+      exact: true,
+    });
+    await activation
+      .getByRole("radio", { name: "Expresión cron", exact: true })
+      .check();
     await page.locator("#schedule-cron").fill("0 24 * * *");
     await page.locator("#schedule-cron").press("Tab");
     await expect(page.locator("#schedule-cron-error")).toHaveText(
       "Campo hora de cron: 24 está fuera del rango 0-23.",
     );
-    await activation.selectOption("daily");
+    await activation
+      .getByRole("radio", { name: "Diaria", exact: true })
+      .check();
     await page
       .getByRole("button", { name: "Crear programación", exact: true })
       .click();

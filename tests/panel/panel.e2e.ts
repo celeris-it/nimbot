@@ -1344,6 +1344,27 @@ async function openSchedules(page: Page) {
   ).toBeVisible();
 }
 
+const activationLabels = {
+  once: "Once",
+  daily: "Daily",
+  weekly: "Weekly",
+  interval: "Interval",
+  cron: "Cron expression",
+  webhook: "Webhook",
+} as const;
+
+function activationOption(page: Page, kind: keyof typeof activationLabels) {
+  return page
+    .getByRole("group", { name: "Activation", exact: true })
+    .getByRole("radio", { name: activationLabels[kind], exact: true });
+}
+
+function deliveryOption(page: Page, name: string) {
+  return page
+    .getByRole("group", { name: "Delivery channel", exact: true })
+    .getByRole("radio", { name, exact: true });
+}
+
 async function scheduleDraft(page: Page, name = "Daily summary") {
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await expect(page.getByLabel("Schedule name", { exact: true })).toBeFocused();
@@ -1364,9 +1385,7 @@ test("creates, edits, pauses, resumes, runs and deletes schedules with confirmat
     }),
   ).toBeVisible();
   await scheduleDraft(page);
-  await page
-    .getByLabel("Delivery channel", { exact: true })
-    .selectOption("telegram");
+  await deliveryOption(page, "Telegram").check();
   await expect(
     page.getByText("Link the Telegram owner chat to run this schedule."),
   ).toBeVisible();
@@ -1404,13 +1423,12 @@ test("creates, edits, pauses, resumes, runs and deletes schedules with confirmat
   ).toBeVisible();
   await card.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Schedule name", { exact: true }).fill("Weekly review");
-  const channel = page.getByLabel("Delivery channel", { exact: true });
-  await expect(channel).toHaveValue("telegram");
-  await channel.selectOption("discord");
+  await expect(deliveryOption(page, "Telegram")).toBeChecked();
+  await deliveryOption(page, "Discord").check();
   await expect(
     page.getByText("Link the Discord owner chat to run this schedule."),
   ).toBeVisible();
-  await page.getByLabel("Activation", { exact: true }).selectOption("weekly");
+  await activationOption(page, "weekly").check();
   await page.getByLabel("Monday", { exact: true }).check();
   await page.getByLabel("Friday", { exact: true }).check();
   await page
@@ -1440,7 +1458,7 @@ test("creates, edits, pauses, resumes, runs and deletes schedules with confirmat
 test("steps the schedule interval within its minimum", async ({ page }) => {
   await openSchedules(page);
   await scheduleDraft(page, "Stepper schedule");
-  await page.getByLabel("Activation", { exact: true }).selectOption("interval");
+  await activationOption(page, "interval").check();
   const minutes = page.getByLabel("Interval in minutes");
   await minutes.fill("30");
   await page.getByRole("button", { name: "Increase" }).click();
@@ -1536,7 +1554,7 @@ for (const kind of ["once", "interval"] as const) {
   }) => {
     await openSchedules(page);
     await scheduleDraft(page, `${kind} schedule`);
-    await page.getByLabel("Activation", { exact: true }).selectOption(kind);
+    await activationOption(page, kind).check();
     await page.getByLabel("Time zone", { exact: true }).fill("UTC");
     const date = new Date(Date.now() + 2 * 86_400_000)
       .toISOString()
@@ -1557,9 +1575,7 @@ for (const kind of ["once", "interval"] as const) {
     );
     await page.reload();
     await card.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(page.getByLabel("Activation", { exact: true })).toHaveValue(
-      kind,
-    );
+    await expect(activationOption(page, kind)).toBeChecked();
     if (kind === "once")
       await expect(page.getByLabel("Date", { exact: true })).toHaveValue(date);
     else await expect(page.getByLabel("Interval in minutes")).toHaveValue("30");
@@ -1579,7 +1595,7 @@ test("preserves schedule drafts through refresh and errors with keyboard focus o
   await expect(page.getByLabel("Schedule name", { exact: true })).toBeFocused();
   await page.getByLabel("Schedule name", { exact: true }).fill("Draft to keep");
   await page.getByLabel("Prompt", { exact: true }).fill("Keep this prompt");
-  await page.getByLabel("Activation", { exact: true }).selectOption("weekly");
+  await activationOption(page, "weekly").check();
   await page
     .getByRole("button", { name: "Create schedule", exact: true })
     .click();
@@ -2103,7 +2119,7 @@ test("creates an agent using only Discord and defaults new schedules to Discord"
   await request.post("/__test/discord-owner/created");
   await openAgentSection(page, "Schedules");
   await page.getByRole("button", { name: "New schedule" }).click();
-  await expect(page.getByLabel("Delivery channel")).toHaveValue("discord");
+  await expect(deliveryOption(page, "Discord")).toBeChecked();
 });
 
 test("connects Telegram after creation and clears rejected tokens", async ({
@@ -4528,7 +4544,7 @@ test("creates a webhook schedule, shows credentials, triggers it, and revokes it
   await openSchedules(page);
   await request.post("/__test/owner/dev");
   await scheduleDraft(page, "Deployment webhook");
-  await page.getByLabel("Activation", { exact: true }).selectOption("webhook");
+  await activationOption(page, "webhook").check();
   await expect(page.getByLabel("Time of day")).not.toBeVisible();
   await expect(page.getByLabel("Time zone", { exact: true })).not.toBeVisible();
   await page
@@ -4585,9 +4601,7 @@ test("creates a webhook schedule, shows credentials, triggers it, and revokes it
   await card.getByRole("button", { name: "Hide webhook details" }).click();
   await expect(tokenField).not.toBeVisible();
   await card.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.getByLabel("Activation", { exact: true })).toHaveValue(
-    "webhook",
-  );
+  await expect(activationOption(page, "webhook")).toBeChecked();
   await expect(page.getByLabel("Time zone", { exact: true })).not.toBeVisible();
 });
 
@@ -4724,8 +4738,7 @@ test("creates and edits cron schedules with local previews and inline errors", a
 }) => {
   await openSchedules(page);
   await scheduleDraft(page, "Weekday cron");
-  const activation = page.getByLabel("Activation", { exact: true });
-  await activation.selectOption("cron");
+  await activationOption(page, "cron").check();
   await page.getByLabel("Time zone", { exact: true }).fill("UTC");
   const expression = page.getByRole("textbox", {
     name: "Cron expression",
@@ -4733,8 +4746,8 @@ test("creates and edits cron schedules with local previews and inline errors", a
   });
   await expect(expression).toHaveAttribute("maxlength", "100");
   await expression.fill("0 9 * * mon-fri");
-  await activation.selectOption("daily");
-  await activation.selectOption("cron");
+  await activationOption(page, "daily").check();
+  await activationOption(page, "cron").check();
   await expect(expression).toHaveValue("0 9 * * mon-fri");
   const preview = page.getByRole("region", { name: "Next runs" });
   await expect(preview.getByRole("listitem")).toHaveCount(5);
@@ -4756,7 +4769,7 @@ test("creates and edits cron schedules with local previews and inline errors", a
       exact: true,
     }),
   ).toBeVisible();
-  await expect(preview).toHaveCount(0);
+  await expect(preview.getByRole("listitem")).toHaveCount(0);
   await expression.fill("30 9 * * MON-FRI");
   await expect(expression).toHaveAttribute("aria-invalid", "false");
   await page
@@ -5351,8 +5364,8 @@ test("runs a web schedule without linked channels and shows its result in chat",
 }) => {
   await openSchedules(page);
   await scheduleDraft(page, "Web check");
-  const delivery = page.getByLabel("Delivery channel", { exact: true });
-  await expect(delivery).toHaveValue("web");
+  const delivery = deliveryOption(page, "Web");
+  await expect(delivery).toBeChecked();
   await expect(
     page.getByText(
       "Web results are saved in this agent’s panel chat, even when your browser is closed.",
@@ -5360,9 +5373,10 @@ test("runs a web schedule without linked channels and shows its result in chat",
   ).toBeVisible();
   await expect(page.locator("[data-ui=schedule-warning]")).toHaveCount(0);
   await delivery.focus();
-  await page.keyboard.press("Home");
-  await page.keyboard.press("End");
-  await expect(delivery).toHaveValue("web");
+  await page.keyboard.press("ArrowLeft");
+  await expect(deliveryOption(page, "WhatsApp")).toBeChecked();
+  await page.keyboard.press("ArrowRight");
+  await expect(delivery).toBeChecked();
   await page
     .getByRole("button", { name: "Create schedule", exact: true })
     .click();
@@ -5399,5 +5413,5 @@ test("runs a web schedule without linked channels and shows its result in chat",
   await page.screenshot({ path: "/tmp/nimbot-web-schedule.png" });
   await chat.getByRole("button", { name: "Close chat" }).click();
   await card.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(delivery).toHaveValue("web");
+  await expect(delivery).toBeChecked();
 });
