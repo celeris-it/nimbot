@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { messages } from "./i18n/language.js";
+  import { messages, numberFormat, pluralRules } from "./i18n/language.js";
   import { onMount, tick } from "svelte";
   import {
     ActionButton,
@@ -31,8 +31,40 @@
     google: "",
     openrouter: "",
   });
+  type Provider = ProviderSettings["providers"][number];
   let disconnectDialog: HTMLDialogElement;
-  let disconnecting = $state<ProviderSettings["providers"][number]>();
+  let disconnecting = $state<Provider>();
+  let expanded = $state<Record<string, boolean>>({});
+  const connectedCount = $derived(
+    settings?.providers.filter(
+      (provider) => provider.method && !provider.reconnectRequired,
+    ).length ?? 0,
+  );
+  const reconnectCount = $derived(
+    settings?.providers.filter((provider) => provider.reconnectRequired)
+      .length ?? 0,
+  );
+  function loginFor(id: string) {
+    return (settings?.login?.provider ?? "openai") === id
+      ? settings?.login
+      : undefined;
+  }
+  function needsAttention(provider: Provider) {
+    const login = loginFor(provider.id);
+    return (
+      provider.reconnectRequired ||
+      (login != null && login.state !== "completed")
+    );
+  }
+  function isOpen(provider: Provider) {
+    return expanded[provider.id] ?? needsAttention(provider);
+  }
+  $effect(() => {
+    // Keep rows that opened for attention open, so results stay in view.
+    for (const provider of settings?.providers ?? [])
+      if (expanded[provider.id] === undefined && needsAttention(provider))
+        expanded[provider.id] = true;
+  });
   let copiedMessage = $state<() => string>();
   const copied = $derived(copiedMessage?.() ?? "");
   let interrupted = $state(false);
@@ -67,9 +99,7 @@
     keys[id] = "";
     await action(id, "save", key);
   }
-  async function requestDisconnect(
-    provider: ProviderSettings["providers"][number],
-  ) {
+  async function requestDisconnect(provider: Provider) {
     disconnecting = provider;
     await tick();
     disconnectDialog.showModal();
@@ -122,14 +152,32 @@
         {$messages("The previous login was interrupted. Start a new login.")}
       </p>
     {/if}
-    <div class="settings-section-list">
+    <div class="card provider-ledger">
+      <p class="provider-summary">
+        <strong
+          >{$messages(
+            "{0} of {1} providers connected",
+            $numberFormat.format(connectedCount),
+            $numberFormat.format(settings.providers.length),
+          )}</strong
+        >
+        {#if reconnectCount}
+          <span
+            >{$messages(
+              $pluralRules.select(reconnectCount) === "one"
+                ? "{0} provider needs reconnecting."
+                : "{0} providers need reconnecting.",
+              $numberFormat.format(reconnectCount),
+            )}</span
+          >
+        {/if}
+      </p>
       {#each settings.providers as provider (provider.id)}
         {@const consoleProvider = provider.id === "opencode"}
         {@const deviceLogin = provider.id === "openai" || consoleProvider}
-        {@const login =
-          (settings.login?.provider ?? "openai") === provider.id
-            ? settings.login
-            : null}
+        {@const login = loginFor(provider.id) ?? null}
+        {@const open = isOpen(provider)}
+        {@const needsSetup = !provider.method || provider.reconnectRequired}
         {@const state =
           provider.method === "device"
             ? $messages(
@@ -141,170 +189,202 @@
               : provider.method === "api_key"
                 ? $messages("Configured — API key")
                 : $messages("Not configured")}
-        <section aria-labelledby={`provider-${provider.id}`}>
-          <div class="settings-section-description provider-identity">
-            <h2
-              id={`provider-${provider.id}`}
-              tabindex="-1"
-              class="section-title"
+        <section
+          class="provider-row"
+          aria-labelledby={`provider-${provider.id}`}
+        >
+          <div class="provider-row-header">
+            <div class="provider-identity">
+              <h2
+                id={`provider-${provider.id}`}
+                tabindex="-1"
+                class="section-title"
+                onfocus={() => (expanded[provider.id] = true)}
+              >
+                <Icon name={provider.id} size={20} />{provider.name}
+              </h2>
+              <StatusBadge
+                label={state}
+                tone={provider.reconnectRequired
+                  ? "warning"
+                  : provider.method
+                    ? "good"
+                    : "neutral"}
+              />
+            </div>
+            <ActionButton
+              class="provider-toggle"
+              variant={needsSetup && !open ? "primary" : "default"}
+              aria-expanded={open}
+              aria-controls={`provider-panel-${provider.id}`}
+              onclick={() => (expanded[provider.id] = !open)}
             >
-              <Icon name={provider.id} size={20} />{provider.name}
-            </h2>
-            <StatusBadge
-              label={state}
-              tone={provider.reconnectRequired
-                ? "warning"
+              {provider.reconnectRequired
+                ? $messages("Reconnect")
                 : provider.method
-                  ? "good"
-                  : "neutral"}
-            />
+                  ? $messages("Manage")
+                  : $messages("Connect")}<span class="sr-only">
+                {provider.name}</span
+              >
+              <Icon name={open ? "chevronUp" : "chevronDown"} size={16} />
+            </ActionButton>
+          </div>
+          <div
+            class="provider-panel"
+            id={`provider-panel-${provider.id}`}
+            hidden={!open}
+          >
             {#if provider.reconnectRequired}
-              <p>
+              <p class="provider-hint">
                 {$messages(
                   "Connect this provider again to use it with your agents.",
                 )}
               </p>
             {/if}
-          </div>
-          <div class="card">
-            {#if !consoleProvider}
-              <form
-                class="provider-key"
-                onsubmit={(event) => save(event, provider.id)}
-                aria-busy={busy}
-                aria-describedby="provider-help form-error"
-              >
-                <label for={`key-${provider.id}`}
-                  >{provider.name} {$messages("API key")}</label
+            <div class="provider-options">
+              {#if !consoleProvider}
+                <form
+                  class="provider-option provider-key"
+                  onsubmit={(event) => save(event, provider.id)}
+                  aria-busy={busy}
+                  aria-describedby="provider-help form-error"
                 >
-                <div class="key-actions">
-                  <PasswordField
-                    id={`key-${provider.id}`}
-                    name="key"
-                    autocomplete="new-password"
-                    spellcheck="false"
-                    required
-                    maxlength={4096}
-                    bind:value={keys[provider.id]}
-                    disabled={blocked}
-                  />
-                  <ActionButton
-                    variant="primary"
-                    type="submit"
-                    disabled={blocked}
+                  <label for={`key-${provider.id}`}
+                    >{provider.name} {$messages("API key")}</label
                   >
-                    <Icon name="key" size={16} />
-                    {provider.method
-                      ? $messages("Replace with API key")
-                      : $messages("Save API key")}
-                  </ActionButton>
-                </div>
-              </form>
-            {/if}
+                  <div class="key-actions">
+                    <PasswordField
+                      id={`key-${provider.id}`}
+                      name="key"
+                      autocomplete="new-password"
+                      spellcheck="false"
+                      required
+                      maxlength={4096}
+                      bind:value={keys[provider.id]}
+                      disabled={blocked}
+                    />
+                    <ActionButton
+                      variant="primary"
+                      type="submit"
+                      disabled={blocked}
+                    >
+                      <Icon name="key" size={16} />
+                      {provider.method
+                        ? $messages("Replace with API key")
+                        : $messages("Save API key")}
+                    </ActionButton>
+                  </div>
+                </form>
+              {/if}
 
-            {#if deviceLogin}
-              <div class="device-settings" class:alternate={!consoleProvider}>
-                {#if !consoleProvider}<h3>
-                    {$messages("ChatGPT device sign-in")}
-                  </h3>{/if}
-                {#if !login || !waiting}
-                  <p>
-                    {consoleProvider
-                      ? $messages(
-                          "Connect a workspace to use its models, Console budgets and Go allowance.",
-                        )
-                      : $messages(
-                          "A successful ChatGPT sign-in replaces the shared OpenAI credential. Failed or cancelled attempts keep it.",
-                        )}
-                  </p>
-                  <ActionButton
-                    variant={consoleProvider ? "primary" : "default"}
-                    disabled={blocked}
-                    onclick={() => {
-                      interrupted = false;
-                      copiedMessage = undefined;
-                      void action(provider.id, "login");
-                    }}
-                    >{consoleProvider
-                      ? $messages("Sign in to OpenCode Console")
-                      : $messages("Sign in with ChatGPT")}</ActionButton
-                  >
-                {/if}
-                {#if login}
-                  <div class="device-status">
-                    <div aria-live="polite">
-                      {#if login.state === "starting"}
-                        <p>{$messages("Starting device login…")}</p>
-                      {:else if login.state === "awaiting_authorization"}
-                        <p>{$messages("Waiting for authorization.")}</p>
-                      {:else if login.state === "completed"}
-                        <p>
-                          {consoleProvider
-                            ? $messages(
-                                "OpenCode Console login completed for all agents.",
-                              )
-                            : $messages(
-                                "ChatGPT login completed for all agents.",
-                              )}
-                        </p>
-                      {:else if login.state === "cancelled"}
-                        <p>
-                          {$messages(
-                            "Device login cancelled. The previous credential was kept.",
+              {#if deviceLogin}
+                <div class="provider-option device-settings">
+                  {#if !consoleProvider}<h3>
+                      {$messages("ChatGPT device sign-in")}
+                    </h3>{/if}
+                  {#if !login || !waiting}
+                    <p>
+                      {consoleProvider
+                        ? $messages(
+                            "Connect a workspace to use its models, Console budgets and Go allowance.",
+                          )
+                        : $messages(
+                            "A successful ChatGPT sign-in replaces the shared OpenAI credential. Failed or cancelled attempts keep it.",
                           )}
-                        </p>
-                      {:else if login.state === "expired"}
+                    </p>
+                    <ActionButton
+                      variant={consoleProvider ? "primary" : "default"}
+                      disabled={blocked}
+                      onclick={() => {
+                        interrupted = false;
+                        copiedMessage = undefined;
+                        void action(provider.id, "login");
+                      }}
+                      >{consoleProvider
+                        ? $messages("Sign in to OpenCode Console")
+                        : $messages("Sign in with ChatGPT")}</ActionButton
+                    >
+                  {/if}
+                  {#if login}
+                    <div class="device-status">
+                      <div aria-live="polite">
+                        {#if login.state === "starting"}
+                          <p>{$messages("Starting device login…")}</p>
+                        {:else if login.state === "awaiting_authorization"}
+                          <p>{$messages("Waiting for authorization.")}</p>
+                        {:else if login.state === "completed"}
+                          <p>
+                            {consoleProvider
+                              ? $messages(
+                                  "OpenCode Console login completed for all agents.",
+                                )
+                              : $messages(
+                                  "ChatGPT login completed for all agents.",
+                                )}
+                          </p>
+                        {:else if login.state === "cancelled"}
+                          <p>
+                            {$messages(
+                              "Device login cancelled. The previous credential was kept.",
+                            )}
+                          </p>
+                        {:else if login.state === "expired"}
+                          <p>
+                            {$messages(
+                              "Device login exceeded its ten-minute time limit. Start a new login.",
+                            )}
+                          </p>
+                        {:else}
+                          <p>
+                            {consoleProvider
+                              ? $messages(
+                                  "Device login failed. Check your OpenCode Console workspace and try again.",
+                                )
+                              : $messages(
+                                  "Device login failed. Check that device code login is enabled in your ChatGPT account or workspace, then try again.",
+                                )}
+                          </p>
+                        {/if}
+                      </div>
+                      {#if login.state === "awaiting_authorization"}
                         <p>
-                          {$messages(
-                            "Device login exceeded its ten-minute time limit. Start a new login.",
-                          )}
+                          {$messages("Enter this code on the")}
+                          <a
+                            href={login.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {consoleProvider
+                              ? $messages(
+                                  "OpenCode Console device authorization",
+                                )
+                              : $messages("OpenAI device authorization")}</a
+                          >
+                          {$messages("page (opens in a new tab).")}
                         </p>
-                      {:else}
-                        <p>
-                          {consoleProvider
-                            ? $messages(
-                                "Device login failed. Check your OpenCode Console workspace and try again.",
-                              )
-                            : $messages(
-                                "Device login failed. Check that device code login is enabled in your ChatGPT account or workspace, then try again.",
-                              )}
+                        <div class="device-code">
+                          <code>{login.code}</code>
+                          <ActionButton onclick={copy}
+                            >{$messages("Copy code")}</ActionButton
+                          >
+                        </div>
+                        <p aria-live="polite" class:sr-only={!copied}>
+                          {copied}
                         </p>
                       {/if}
+                      {#if waiting}
+                        <ActionButton
+                          disabled={busy}
+                          onclick={() =>
+                            action(provider.id, "cancel", login.id)}
+                          >{$messages("Cancel device login")}</ActionButton
+                        >
+                      {/if}
                     </div>
-                    {#if login.state === "awaiting_authorization"}
-                      <p>
-                        {$messages("Enter this code on the")}
-                        <a
-                          href={login.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {consoleProvider
-                            ? $messages("OpenCode Console device authorization")
-                            : $messages("OpenAI device authorization")}</a
-                        >
-                        {$messages("page (opens in a new tab).")}
-                      </p>
-                      <div class="device-code">
-                        <code>{login.code}</code>
-                        <ActionButton onclick={copy}
-                          >{$messages("Copy code")}</ActionButton
-                        >
-                      </div>
-                      <p aria-live="polite" class:sr-only={!copied}>{copied}</p>
-                    {/if}
-                    {#if waiting}
-                      <ActionButton
-                        disabled={busy}
-                        onclick={() => action(provider.id, "cancel", login.id)}
-                        >{$messages("Cancel device login")}</ActionButton
-                      >
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            {/if}
-
+                  {/if}
+                </div>
+              {/if}
+            </div>
             {#if provider.method}
               <div class="provider-disconnect">
                 <ActionButton
@@ -363,12 +443,76 @@
   .provider-dialog p {
     color: var(--color-muted);
   }
+  .provider-ledger {
+    container-type: inline-size;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .provider-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 16px 24px;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+  }
+  .provider-summary strong {
+    color: var(--color-base-content);
+  }
+  .provider-row {
+    border-block-start: 1px solid var(--color-base-300);
+  }
+  .provider-row-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 24px;
+  }
   .provider-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    min-width: 0;
+  }
+  .provider-row-header > :global(.provider-toggle) {
+    flex: none;
+    min-height: 44px;
+  }
+  .provider-panel {
+    display: grid;
+    gap: 16px;
+    padding: 0 24px 24px;
+  }
+  .provider-panel[hidden] {
+    display: none;
+  }
+  .provider-hint {
+    color: var(--color-warning);
+  }
+  .provider-options {
+    display: grid;
+    gap: 16px;
+  }
+  .provider-option {
+    display: grid;
+    align-content: start;
     justify-items: start;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--color-base-300);
+    border-radius: 1rem;
   }
   .provider-key {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    justify-items: stretch;
+  }
+  .provider-key label,
+  .device-settings h3 {
+    font-size: 0.875rem;
+    font-weight: 700;
   }
   .key-actions {
     display: flex;
@@ -379,19 +523,26 @@
   .key-actions > :global([data-ui="field-group"]) {
     flex: 1 1 13rem;
   }
-  .device-settings {
-    display: grid;
-    justify-items: start;
-    gap: 8px;
-  }
-  .device-settings h3 {
-    font-size: 0.875rem;
-    font-weight: 700;
-  }
-  .alternate,
   .provider-disconnect {
-    border-block-start: 1px solid var(--color-base-300);
-    padding-block-start: 16px;
+    display: flex;
+    justify-content: end;
+  }
+  @container (width >= 720px) {
+    .provider-options:has(> :nth-child(2)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container (width < 420px) {
+    .provider-summary,
+    .provider-row-header {
+      padding-inline: 16px;
+    }
+    .provider-panel {
+      padding: 0 16px 16px;
+    }
+    .provider-option {
+      padding: 12px;
+    }
   }
   .device-status,
   .provider-message {

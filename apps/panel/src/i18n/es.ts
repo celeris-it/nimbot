@@ -1252,6 +1252,14 @@ export const spanish = {
   "Copy code": "Copiar código",
   "Cancel device login": "Cancelar acceso por dispositivo",
   "Disconnect provider": "Desconectar proveedor",
+  "{0} of {1} providers connected": "{0} de {1} proveedores conectados",
+  "{0} provider needs reconnecting.":
+    "{0} proveedor necesita volver a conectarse.",
+  "{0} providers need reconnecting.":
+    "{0} proveedores necesitan volver a conectarse.",
+  Connect: "Conectar",
+  Manage: "Administrar",
+  Reconnect: "Volver a conectar",
   "Disconnect {0}?": "¿Desconectar {0}?",
   "This removes the shared credential for all agents. Agents using this provider may be unable to run model tasks until it is reconnected.":
     "Esto elimina la credencial compartida de todos los agentes. Los agentes que usan este proveedor podrían dejar de ejecutar tareas con el modelo hasta que vuelvas a conectarlo.",

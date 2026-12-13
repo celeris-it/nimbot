@@ -1331,6 +1331,17 @@ async function openProviders(page: Page) {
   await expect(page).toHaveURL(/\/providers$/);
 }
 
+async function expandProvider(page: Page, name: string) {
+  const toggle = page
+    .getByRole("region", { name, exact: true })
+    .getByRole("button", {
+      name: new RegExp(`^(Connect|Manage|Reconnect) ${name}$`),
+    });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 async function openSchedules(page: Page) {
   await login(page);
   await page
@@ -1729,10 +1740,12 @@ test("groups the provider settings inside the page card below the top bar", asyn
   expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(
     (await dock(page).boundingBox())!.width,
   );
-  const forms = card.locator(".card");
-  await expect(forms).toHaveCount(5);
-  for (const form of await forms.all())
-    await expect(form).toHaveCSS("background-image", "none");
+  const ledger = card.locator(".card");
+  await expect(ledger).toHaveCount(1);
+  await expect(ledger).toHaveCSS("background-image", "none");
+  await expect(ledger).toContainText("0 of 5 providers connected");
+  for (const name of ["OpenAI", "Anthropic", "Google", "OpenRouter"])
+    await expandProvider(page, name);
   const keyButtons = card.getByRole("button", { name: "Save API key" });
   expect(await keyButtons.count()).toBeGreaterThan(0);
   for (const button of await keyButtons.all()) {
@@ -1743,6 +1756,7 @@ test("groups the provider settings inside the page card below the top bar", asyn
 
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 1000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
     const titleBox = (await title.boundingBox())!;
     expect((await banner.boundingBox())!.y).toBeLessThan(titleBox.y);
     expect((await search.boundingBox())!.y).toBeLessThan(titleBox.y);
@@ -1779,6 +1793,11 @@ test("manages global API keys with keyboard navigation and blank secret fields",
   await expect(
     openai.getByText("Not configured", { exact: true }),
   ).toBeVisible();
+  await expect(key).toBeHidden();
+  const toggle = openai.getByRole("button", { name: "Connect OpenAI" });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await key.fill("private-first");
   await page.keyboard.press("Tab");
   await expect(
@@ -1792,6 +1811,9 @@ test("manages global API keys with keyboard navigation and blank secret fields",
   await expect(
     openai.getByText("Configured — API key", { exact: true }),
   ).toBeVisible();
+  await expect(page.locator('[data-ui="page-layout"] .card')).toContainText(
+    "1 of 5 providers connected",
+  );
   await expect(key).toHaveValue("");
   await key.fill("private-replacement");
   await openai.getByRole("button", { name: "Replace with API key" }).click();
@@ -1799,6 +1821,7 @@ test("manages global API keys with keyboard navigation and blank secret fields",
     "API key saved for all agents.",
   );
   await page.reload();
+  await expandProvider(page, "OpenAI");
   await expect(key).toHaveValue("");
   await key.fill("invalid key");
   await openai.getByRole("button", { name: "Replace with API key" }).click();
@@ -1809,6 +1832,7 @@ test("manages global API keys with keyboard navigation and blank secret fields",
   await page.goto("/agents/research/providers");
   await expect(page).toHaveURL(/\/providers$/);
   await expect(openai.getByText("Configured — API key")).toBeVisible();
+  await expandProvider(page, "OpenAI");
   const disconnect = openai.getByRole("button", {
     name: "Disconnect provider",
   });
@@ -1847,6 +1871,7 @@ test("completes device login and recovers its pending state after reload", async
   request,
 }) => {
   await openProviders(page);
+  await expandProvider(page, "OpenAI");
   await page.getByRole("button", { name: "Sign in with ChatGPT" }).click();
   await expect(
     page.getByRole("link", { name: "OpenAI device authorization" }),
@@ -1857,30 +1882,40 @@ test("completes device login and recovers its pending state after reload", async
   await expect(openai).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    const [identity, controls] = await Promise.all([
-      openai.locator(".settings-section-description").boundingBox(),
-      openai.locator(":scope > .card").boundingBox(),
+    const [header, toggle, panel] = await Promise.all([
+      openai.locator(".provider-row-header").boundingBox(),
+      openai.getByRole("button", { name: "Connect OpenAI" }).boundingBox(),
+      openai.locator(".provider-panel").boundingBox(),
     ]);
-    if (!identity || !controls) throw new Error("Expected provider settings");
-    const [field, save] = await Promise.all([
+    if (!header || !toggle || !panel)
+      throw new Error("Expected provider settings");
+    const [field, save, keyOption, signIn] = await Promise.all([
       openai.locator('[data-ui="field-group"]').boundingBox(),
       openai
         .getByRole("button", { name: "Save API key", exact: true })
         .boundingBox(),
+      openai.locator(".provider-key").boundingBox(),
+      openai.locator(".device-settings").boundingBox(),
     ]);
-    if (!field || !save) throw new Error("Expected API key controls");
+    if (!field || !save || !keyOption || !signIn)
+      throw new Error("Expected API key controls");
     expect(field.height).toBe(44);
     expect(save.height).toBe(field.height);
+    expect(toggle.height).toBeGreaterThanOrEqual(44);
+    expect(toggle.x + toggle.width).toBeLessThanOrEqual(
+      header.x + header.width - 16,
+    );
     expect(field.x + field.width).toBeLessThanOrEqual(
-      controls.x + controls.width - 16,
+      keyOption.x + keyOption.width - 12,
+    );
+    expect(keyOption.x + keyOption.width).toBeLessThanOrEqual(
+      panel.x + panel.width - 16,
     );
     if (width === 1280) {
-      expect(field.y).toBeCloseTo(save.y);
-      expect(controls.x - identity.x - identity.width).toBeCloseTo(24);
-      expect(controls.y).toBeCloseTo(identity.y);
+      expect(signIn.y).toBeCloseTo(keyOption.y);
+      expect(signIn.x).toBeGreaterThan(keyOption.x + keyOption.width);
     } else {
-      expect(controls.x).toBeCloseTo(identity.x);
-      expect(controls.y - identity.y - identity.height).toBeCloseTo(16);
+      expect(signIn.y).toBeGreaterThan(keyOption.y + keyOption.height);
     }
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
@@ -1891,6 +1926,9 @@ test("completes device login and recovers its pending state after reload", async
       });
   }
   await page.reload();
+  await expect(
+    openai.getByRole("button", { name: "Connect OpenAI" }),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("ABCD-EFGH", { exact: true })).toBeVisible();
   await request.post("/__test/providers/completed");
   await expect(
@@ -1911,6 +1949,7 @@ test("cancels device login and preserves an existing API key", async ({
 }) => {
   await openProviders(page);
   const openai = page.getByRole("region", { name: "OpenAI", exact: true });
+  await expandProvider(page, "OpenAI");
   await page.getByLabel("OpenAI API key").fill("private-existing");
   await openai.getByRole("button", { name: "Save API key" }).click();
   await expect(openai.getByText("Configured — API key")).toBeVisible();
@@ -1925,6 +1964,7 @@ test("cancels device login and preserves an existing API key", async ({
 for (const state of ["failed", "expired", "restart"])
   test(`handles ${state} device login`, async ({ page, request }) => {
     await openProviders(page);
+    await expandProvider(page, "OpenAI");
     await page.getByRole("button", { name: "Sign in with ChatGPT" }).click();
     await expect(page.getByText("ABCD-EFGH", { exact: true })).toBeVisible();
     await request.post(`/__test/providers/${state}`);
@@ -1948,6 +1988,7 @@ test("shows provider busy and startup failures and recovers on refresh", async (
   request,
 }) => {
   await openProviders(page);
+  await expandProvider(page, "OpenAI");
   await request.post("/__test/providers/busy");
   await expect(
     page.getByText("An authentication change is in progress."),
@@ -2844,6 +2885,7 @@ test("searches configuration options and opens the exact section", async ({
   await results.getByRole("link", { name: /Anthropic/ }).click();
   await expect(page).toHaveURL("/providers#provider-anthropic");
   await expect(page.getByRole("heading", { name: "Anthropic" })).toBeFocused();
+  await expect(page.getByLabel("Anthropic API key")).toBeVisible();
 
   await page.goto("/agents/dev/setup");
   await search.fill("channels");
