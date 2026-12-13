@@ -61,7 +61,7 @@
   } from "./navigation/AgentNavigation.svelte";
   import AgentDock from "./navigation/AgentDock.svelte";
   import Rules from "./Rules.svelte";
-  import Skills from "./Skills.svelte";
+  import Skills from "./skills/Skills.svelte";
   import ProviderSettings from "./ProviderSettings.svelte";
   import AgentUsageView from "./AgentUsage.svelte";
   import type {
