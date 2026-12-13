@@ -771,7 +771,7 @@ test("lays out model and usage as tiles above the history table", async ({
   });
 });
 
-test("enables discovered MCP tools with one save", async ({ page }) => {
+test("enables discovered MCP tools with one save", async ({ page }, info) => {
   await login(page);
   const saves: unknown[] = [];
   page.on("request", (request) => {
@@ -805,9 +805,36 @@ test("enables discovered MCP tools with one save", async ({ page }) => {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath(`mcp-catalog-${width}.png`),
+      fullPage: true,
+    });
   }
   const search = examples.getByRole("searchbox", { name: "Search examples" });
   const results = examples.getByRole("status");
+  await expect(results).toHaveText("24 examples");
+  const github = examples.getByRole("link", {
+    name: "Set up GitHub",
+    exact: true,
+  });
+  await expect(github).toHaveAccessibleDescription(
+    "Work with GitHub repositories, issues, and pull requests. Requires a personal access token. Token required",
+  );
+  await expect(github).toContainText("api.githubcopilot.com");
+  const token = github.locator('[data-ui="mcp-token"]');
+  await expect(token).toHaveAttribute("data-tip", "Token required");
+  await github.hover();
+  await token.hover();
+  await expect
+    .poll(() =>
+      token.evaluate((icon) => getComputedStyle(icon, "::after").opacity),
+    )
+    .toBe("1");
+  await expect(
+    examples
+      .getByRole("link", { name: "Set up DeepWiki" })
+      .locator('[data-ui="mcp-token"]'),
+  ).toHaveCount(0);
   await search.fill("  GITHUB  ");
   await expect(
     examples.getByRole("link", { name: "Set up DeepWiki" }),
