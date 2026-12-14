@@ -115,7 +115,7 @@
   status={contacts ? undefined : $messages("Contacts are unavailable.")}
 >
   {#if contacts?.length === 0}
-    <p data-ui="ledger-empty" role="status">
+    <p data-ui="ledger-empty">
       {$messages("Nobody has written to this agent yet.")}
     </p>
   {:else if contacts}

@@ -70,7 +70,7 @@
     <p data-ui="ledger-empty" role="status">{status}</p>
   {:else if rows && row}
     {#if rows.length === 0}
-      {#if empty}<p data-ui="ledger-empty" role="status">{empty}</p>{/if}
+      {#if empty}<p data-ui="ledger-empty">{empty}</p>{/if}
     {:else}
       <ul data-ui="ledger-rows" aria-labelledby={title ? headingId : undefined}>
         {#each rows as item, index (rowKey ? rowKey(item) : index)}

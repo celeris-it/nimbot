@@ -1795,7 +1795,7 @@ test("groups the provider settings inside the page card below the top bar", asyn
   expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(
     (await dock(page).boundingBox())!.width,
   );
-  const ledger = card.locator(".card");
+  const ledger = card.locator('[data-ui="ledger"]');
   await expect(ledger).toHaveCount(1);
   await expect(ledger).toHaveCSS("background-image", "none");
   await expect(ledger).toContainText("0 of 5 providers connected");
@@ -1866,9 +1866,9 @@ test("manages global API keys with keyboard navigation and blank secret fields",
   await expect(
     openai.getByText("Configured — API key", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator('[data-ui="page-layout"] .card')).toContainText(
-    "1 of 5 providers connected",
-  );
+  await expect(
+    page.locator('[data-ui="page-layout"] [data-ui="ledger"]'),
+  ).toContainText("1 of 5 providers connected");
   await expect(key).toHaveValue("");
   await key.fill("private-replacement");
   await openai.getByRole("button", { name: "Replace with API key" }).click();
