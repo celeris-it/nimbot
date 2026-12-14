@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsTile from "./settings/SettingsTile.svelte";
   import {
     formattingLocale,
     messages,
@@ -9,7 +10,12 @@
     ExecutionEntry,
     ExecutionPage,
   } from "../../server/src/panel/panel-contracts.js";
-  import { ActionButton, DataTable, StatusBadge } from "./components/index.js";
+  import {
+    ActionButton,
+    DataTable,
+    PageHeader,
+    StatusBadge,
+  } from "./components/index.js";
 
   let {
     agentId,
@@ -171,96 +177,103 @@
 {/snippet}
 
 {#if selected}
-  <h1 tabindex="-1">{$messages("Execution details")}</h1>
-  <ActionButton href={href(before)}
-    >{$messages("Back to executions")}</ActionButton
-  >
+  <PageHeader title={$messages("Execution details")}>
+    {#snippet actions()}
+      <ActionButton href={href(before)}
+        >{$messages("Back to executions")}</ActionButton
+      >
+    {/snippet}
+  </PageHeader>
   {#if detail}
-    <dl class="card grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <div>
-        <dt>{$messages("Source")}</dt>
-        <dd>
-          {origins[detail.origin]}{detail.scheduleName
-            ? ` · ${detail.scheduleName}`
-            : ""}
-        </dd>
-      </div>
-      <div>
-        <dt>{$messages("Execution")}</dt>
-        <dd>{statuses[detail.status]}</dd>
-      </div>
-      <div>
-        <dt>{$messages("Chat delivery")}</dt>
-        <dd>
-          {detail.channel
-            ? `${origins[detail.channel]} · `
-            : ""}{detail.finishedAt === null
-            ? $messages("Awaiting execution")
-            : deliveries[detail.delivery]}
-        </dd>
-      </div>
-      <div>
-        <dt>{$messages("Created")}</dt>
-        <dd>{@render timestamp(detail.createdAt)}</dd>
-      </div>
-      <div>
-        <dt>{$messages("Started")}</dt>
-        <dd>{@render timestamp(detail.startedAt)}</dd>
-      </div>
-      <div>
-        <dt>{$messages("Finished")}</dt>
-        <dd>{@render timestamp(detail.finishedAt)}</dd>
-      </div>
-      <div>
-        <dt>{$messages("Duration")}</dt>
-        <dd>{duration(detail)}</dd>
-      </div>
-      <div>
-        <dt>{$messages("Cost (USD)")}</dt>
-        <dd>{money(detail.costUsd)}</dd>
-      </div>
-      {#if detail.failureReason}
-        <div class="col-span-full">
-          <dt>{$messages("Reason")}</dt>
-          <dd>
-            {failureReasons.get(detail.failureReason) ?? detail.failureReason}
-          </dd>
-        </div>
-      {/if}
-    </dl>
-    <section class="card">
-      <h2>{$messages("Request")}</h2>
-      {#if detail.prompt}
-        <pre>{detail.prompt}</pre>
-      {:else}
-        <p>{$messages("This execution has no request text.")}</p>
-      {/if}
-    </section>
-    <section class="card">
-      <h2>
-        {detail.response?.partial
-          ? $messages("Partial response")
-          : $messages("Response")}
-      </h2>
-      {#if detail.response?.text}
-        <pre>{detail.modeChange
-            ? translateDescription($messages, detail.response.text)
-            : detail.response.text}</pre>
-      {:else if detail.response}
-        <p>{$messages("The execution finished with an empty response.")}</p>
-      {:else}
-        <p>
-          {detail.finishedAt === null
-            ? $messages("A response is not available yet.")
-            : $messages("No saved response is available.")}
-        </p>
-      {/if}
-    </section>
+    <div class="settings-bento">
+      <SettingsTile icon="activity" headingId="execution-summary" span="full">
+        {#snippet title()}{$messages("Summary")}{/snippet}
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div>
+            <dt>{$messages("Source")}</dt>
+            <dd>
+              {origins[detail.origin]}{detail.scheduleName
+                ? ` · ${detail.scheduleName}`
+                : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>{$messages("Execution")}</dt>
+            <dd>{statuses[detail.status]}</dd>
+          </div>
+          <div>
+            <dt>{$messages("Chat delivery")}</dt>
+            <dd>
+              {detail.channel
+                ? `${origins[detail.channel]} · `
+                : ""}{detail.finishedAt === null
+                ? $messages("Awaiting execution")
+                : deliveries[detail.delivery]}
+            </dd>
+          </div>
+          <div>
+            <dt>{$messages("Created")}</dt>
+            <dd>{@render timestamp(detail.createdAt)}</dd>
+          </div>
+          <div>
+            <dt>{$messages("Started")}</dt>
+            <dd>{@render timestamp(detail.startedAt)}</dd>
+          </div>
+          <div>
+            <dt>{$messages("Finished")}</dt>
+            <dd>{@render timestamp(detail.finishedAt)}</dd>
+          </div>
+          <div>
+            <dt>{$messages("Duration")}</dt>
+            <dd>{duration(detail)}</dd>
+          </div>
+          <div>
+            <dt>{$messages("Cost (USD)")}</dt>
+            <dd>{money(detail.costUsd)}</dd>
+          </div>
+          {#if detail.failureReason}
+            <div class="col-span-full">
+              <dt>{$messages("Reason")}</dt>
+              <dd>
+                {failureReasons.get(detail.failureReason) ??
+                  detail.failureReason}
+              </dd>
+            </div>
+          {/if}
+        </dl>
+      </SettingsTile>
+      <SettingsTile icon="send" headingId="execution-request" span="half">
+        {#snippet title()}{$messages("Request")}{/snippet}
+        {#if detail.prompt}
+          <pre>{detail.prompt}</pre>
+        {:else}
+          <p>{$messages("This execution has no request text.")}</p>
+        {/if}
+      </SettingsTile>
+      <SettingsTile icon="chat" headingId="execution-response" span="half">
+        {#snippet title()}{detail.response?.partial
+            ? $messages("Partial response")
+            : $messages("Response")}{/snippet}
+        {#if detail.response?.text}
+          <pre>{detail.modeChange
+              ? translateDescription($messages, detail.response.text)
+              : detail.response.text}</pre>
+        {:else if detail.response}
+          <p>{$messages("The execution finished with an empty response.")}</p>
+        {:else}
+          <p>
+            {detail.finishedAt === null
+              ? $messages("A response is not available yet.")
+              : $messages("No saved response is available.")}
+          </p>
+        {/if}
+      </SettingsTile>
+    </div>
   {:else if detail === null}
     <p role="status">{$messages("Execution not found.")}</p>
   {/if}
 {:else}
-  <h1 tabindex="-1">{$messages("Executions")}</h1>
+  <PageHeader title={$messages("Executions")} />
   {#if data}
     <DataTable
       caption="Running and queued"

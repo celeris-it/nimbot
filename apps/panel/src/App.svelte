@@ -45,6 +45,7 @@
   import {
     ActionButton,
     Checkbox,
+    PageHeader,
     Icon,
     PasswordField,
     TextField,
@@ -1776,7 +1777,7 @@
       {:else if path === "/rules"}
         <Rules expireSession={expired} />
       {:else if path === "/settings"}
-        <h1 tabindex="-1">{$messages("Settings")}</h1>
+        <PageHeader title={$messages("Settings")} />
         <div class="settings-bento">
           <SettingsTile
             icon="sunMoon"
@@ -1911,17 +1912,19 @@
           remove={deleteMcp}
         />
       {:else if mcpRoute}
-        <h1 tabindex="-1">
-          {mcpDefinition
+        <PageHeader
+          title={mcpDefinition
             ? $messages("Edit {0}", mcpDefinition.label)
             : mcpExample
               ? $messages("Set up {0}", mcpExample.label)
               : $messages("Add MCP integration")}
-        </h1>
-        <div class="button-row">
-          <ActionButton href="/mcp">{$messages("Back to catalog")}</ActionButton
-          >
-        </div>
+        >
+          {#snippet actions()}
+            <ActionButton href="/mcp"
+              >{$messages("Back to catalog")}</ActionButton
+            >
+          {/snippet}
+        </PageHeader>
         {#key path + (mcpDefinition?.revision ?? mcpExample?.id ?? "")}
           <McpDefinitionForm
             definition={mcpDefinition}
@@ -1949,9 +1952,9 @@
               refresh={() => load()}
             />{/key}
         {:else if route[2] === "access"}
-          <h1 tabindex="-1">{$messages("Access for")} {agent.name}</h1>
+          <PageHeader title={`${$messages("Access for")} ${agent.name}`} />
           {#key agent.id}
-            <div class="settings-section-list">
+            <div class="settings-bento">
               <Peers
                 {agent}
                 data={peers}

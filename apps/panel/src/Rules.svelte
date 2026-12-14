@@ -2,7 +2,7 @@
   import { onMount, tick } from "svelte";
   import type { AgentRule } from "../../server/src/agents/agent-rules.js";
   import { ApiError, post, request } from "./api.js";
-  import { ActionButton, Icon } from "./components/index.js";
+  import { ActionButton, Icon, PageHeader } from "./components/index.js";
   import { messages } from "./i18n/language.js";
 
   let {
@@ -23,7 +23,7 @@
     action: "load" | "save" | "remove";
   }>();
   let notice = $state<"saved" | "removed">();
-  let heading: HTMLHeadingElement;
+  let heading = $state<HTMLElement>();
 
   function failed(cause: unknown, action: "load" | "save" | "remove") {
     if (cause instanceof ApiError && cause.status === 401) expireSession();
@@ -172,22 +172,18 @@
 {/snippet}
 
 <div data-ui="catalog">
-  <header data-ui="catalog-head">
-    <div>
-      <h1 id="rules" tabindex="-1" bind:this={heading}>
-        {$messages("Rules")}
-      </h1>
-      <p data-ui="catalog-lead">
-        {agentId
-          ? $messages(
-              "These rules apply to this agent and take precedence over shared rules.",
-            )
-          : $messages(
-              "Shared rules apply to every agent on every task. Agent rules take precedence when they conflict.",
-            )}
-      </p>
-    </div>
-  </header>
+  <PageHeader
+    id="rules"
+    bind:heading
+    title={$messages("Rules")}
+    lead={agentId
+      ? $messages(
+          "These rules apply to this agent and take precedence over shared rules.",
+        )
+      : $messages(
+          "Shared rules apply to every agent on every task. Agent rules take precedence when they conflict.",
+        )}
+  />
 
   {#if data}
     <div data-ui="hero">

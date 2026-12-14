@@ -2,7 +2,7 @@
   import { formattingLocale, messages } from "./i18n/language.js";
   import {
     ActionButton,
-    Icon,
+    PageHeader,
     DataTable,
     Metric,
     StatusBadge,
@@ -160,20 +160,19 @@
   });
 </script>
 
-<div data-ui="page-heading" class="flex-wrap">
-  <h1 tabindex="-1" class="section-title">
-    <Icon name="cpu" size={34} />{$messages("Model and usage for")}
-    {agent.name}
-  </h1>
-  <nav class="button-row" aria-label={$messages("Agent actions")}>
-    <ActionButton href="/providers">
-      <Icon name="shield" size={16} />{$messages("AI providers")}
-    </ActionButton>
-    <ActionButton onclick={refresh} disabled={busy}>
-      <Icon name="refresh" size={16} />{$messages("Refresh")}
-    </ActionButton>
-  </nav>
-</div>
+<PageHeader
+  icon="cpu"
+  title={`${$messages("Model and usage for")} ${agent.name}`}
+>
+  {#snippet actions()}
+    <ActionButton href="/providers" icon="shield"
+      >{$messages("AI providers")}</ActionButton
+    >
+    <ActionButton onclick={refresh} disabled={busy} icon="refresh"
+      >{$messages("Refresh")}</ActionButton
+    >
+  {/snippet}
+</PageHeader>
 
 <div class="settings-bento" data-ui="agent-usage">
   <SettingsTile icon="cpu" headingId="model-heading" span="wide">

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formattingLocale, messages } from "./i18n/language.js";
-  import ActionButton from "./components/ActionButton.svelte";
+  import { ActionButton, Ledger, PageHeader } from "./components/index.js";
   import type {
     DelegationHistory,
     DelegationHistoryEntry,
@@ -42,77 +42,63 @@
   ]);
 </script>
 
-<h1 tabindex="-1">{$messages("Delegations from")} {agent.name}</h1>
-<ActionButton disabled={busy} onclick={refresh}
-  >{$messages("Refresh delegations")}</ActionButton
+<PageHeader title={`${$messages("Delegations from")} ${agent.name}`}>
+  {#snippet actions()}
+    <ActionButton disabled={busy} onclick={refresh} icon="refresh"
+      >{$messages("Refresh delegations")}</ActionButton
+    >
+  {/snippet}
+</PageHeader>
+<Ledger
+  title={$messages("Delegation history")}
+  headingId="delegation-history"
+  {busy}
+  status={data
+    ? undefined
+    : $messages("Delegation history is unavailable. Refresh to try again.")}
+  empty={`${$messages(page > 1 ? "No delegations on this page" : "No delegations")}.`}
+  rows={data?.delegations}
+  rowKey={(entry) => entry.id}
 >
-<ActionButton href={`${base}/setup`}>{$messages("Back to agent")}</ActionButton>
-{#if !data}
-  <p role="status">
-    {$messages("Delegation history is unavailable. Refresh to try again.")}
-  </p>
-{:else if data.delegations.length === 0}
-  <p role="status">
-    {$messages(page > 1 ? "No delegations on this page" : "No delegations")}.
-  </p>
-{:else}
-  <ul
-    class="history"
-    aria-label={$messages("Delegation history")}
-    aria-busy={busy}
-  >
-    {#each data.delegations as entry (entry.id)}
-      {@const reason = entry.reason ? reasons.get(entry.reason) : undefined}
-      <li class="card">
-        <h2>{$messages("To")} {entry.targetAgentId}</h2>
-        <p>
-          <strong>{statuses[entry.status]}</strong>
-          {#if entry.status === "running" && entry.cancellationRequested}
-            {$messages("· Cancellation requested")}
-          {/if}
-          · {new Date(entry.createdAt).toLocaleString($formattingLocale)}
-        </p>
-        <p class="brief">{entry.briefPreview}</p>
-        {#if reason}<p>{reason}</p>{/if}
-        {#if entry.canCancel}
-          <ActionButton disabled={busy} onclick={() => cancel(entry.id)}
-            >{$messages("Cancel child")}</ActionButton
-          >
+  {#snippet row(entry)}
+    {@const reason = entry.reason ? reasons.get(entry.reason) : undefined}
+    <div data-ui="ledger-row">
+      <h3>{$messages("To")} {entry.targetAgentId}</h3>
+      <p>
+        <strong>{statuses[entry.status]}</strong>
+        {#if entry.status === "running" && entry.cancellationRequested}
+          {$messages("· Cancellation requested")}
         {/if}
-      </li>
-    {/each}
-  </ul>
-{/if}
-{#if page > 1 || data?.hasMore}
-  <nav aria-label={$messages("Delegation pages")}>
-    {#if page > 1}
-      <ActionButton href={`${base}/delegations?page=${page - 1}`}
-        >{$messages("Previous")}</ActionButton
-      >
-    {/if}
-    <span>{$messages("Page")} {page}</span>
-    {#if data?.hasMore && page < 1000}
-      <ActionButton href={`${base}/delegations?page=${page + 1}`}
-        >{$messages("Next")}</ActionButton
-      >
-    {/if}
-  </nav>
-{/if}
+        · {new Date(entry.createdAt).toLocaleString($formattingLocale)}
+      </p>
+      <p class="brief">{entry.briefPreview}</p>
+      {#if reason}<p>{reason}</p>{/if}
+      {#if entry.canCancel}
+        <ActionButton disabled={busy} onclick={() => cancel(entry.id)}
+          >{$messages("Cancel child")}</ActionButton
+        >
+      {/if}
+    </div>
+  {/snippet}
+  {#if page > 1 || data?.hasMore}
+    <nav data-ui="ledger-foot" aria-label={$messages("Delegation pages")}>
+      {#if page > 1}
+        <ActionButton href={`${base}/delegations?page=${page - 1}`}
+          >{$messages("Previous")}</ActionButton
+        >
+      {/if}
+      <span data-ui="muted">{$messages("Page")} {page}</span>
+      {#if data?.hasMore && page < 1000}
+        <ActionButton href={`${base}/delegations?page=${page + 1}`}
+          >{$messages("Next")}</ActionButton
+        >
+      {/if}
+    </nav>
+  {/if}
+</Ledger>
 
 <style>
-  .history {
-    display: grid;
-    gap: 16px;
-    padding: 0;
-    list-style: none;
-    overflow-wrap: anywhere;
-  }
   .brief {
     white-space: pre-wrap;
-  }
-  nav {
-    display: flex;
-    align-items: center;
-    gap: 16px;
   }
 </style>

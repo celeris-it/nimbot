@@ -340,15 +340,6 @@
     overflow-wrap: anywhere;
     font-size: 0.78rem;
   }
-  [data-channel="telegram"] :global([data-ui="icon"]) {
-    color: var(--telegram-icon);
-  }
-  [data-channel="discord"] :global([data-ui="icon"]) {
-    color: var(--discord-icon);
-  }
-  [data-channel="whatsapp"] :global([data-ui="icon"]) {
-    color: var(--whatsapp-icon);
-  }
   [data-channel="web"] :global([data-ui="icon"]) {
     color: var(--color-primary);
   }

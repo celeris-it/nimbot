@@ -37,7 +37,9 @@
   <header class="settings-tile-head">
     <span class="settings-tile-icon"><Icon name={icon} size={20} /></span>
     <div>
-      <h2 id={headingId} class="section-title">{@render title()}</h2>
+      <h2 id={headingId} tabindex="-1" class="section-title">
+        {@render title()}
+      </h2>
       {#if description}<p id={descriptionId}>{@render description()}</p>{/if}
     </div>
   </header>

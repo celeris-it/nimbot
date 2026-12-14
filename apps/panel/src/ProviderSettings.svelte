@@ -3,6 +3,8 @@
   import { onMount, tick } from "svelte";
   import {
     ActionButton,
+    Ledger,
+    PageHeader,
     Icon,
     PasswordField,
     StatusBadge,
@@ -121,14 +123,14 @@
 </script>
 
 <div class="provider-page">
-  <div class="provider-heading">
-    <h1 id="ai-providers" tabindex="-1">{$messages("AI providers")}</h1>
-    <p id="provider-help">
-      {$messages(
-        "All agents share these connections. Choose each agent’s model on its Model and usage page.",
-      )}
-    </p>
-  </div>
+  <PageHeader
+    id="ai-providers"
+    title={$messages("AI providers")}
+    leadId="provider-help"
+    lead={$messages(
+      "All agents share these connections. Choose each agent’s model on its Model and usage page.",
+    )}
+  />
 
   {#if !settings}
     <div class="card provider-notice">
@@ -152,27 +154,29 @@
         {$messages("The previous login was interrupted. Start a new login.")}
       </p>
     {/if}
-    <div class="card provider-ledger">
-      <p class="provider-summary">
-        <strong
-          >{$messages(
-            "{0} of {1} providers connected",
-            $numberFormat.format(connectedCount),
-            $numberFormat.format(settings.providers.length),
-          )}</strong
-        >
-        {#if reconnectCount}
-          <span
+    <Ledger rows={settings.providers} rowKey={(provider) => provider.id}>
+      {#snippet meta()}
+        <p class="provider-summary">
+          <strong
             >{$messages(
-              $pluralRules.select(reconnectCount) === "one"
-                ? "{0} provider needs reconnecting."
-                : "{0} providers need reconnecting.",
-              $numberFormat.format(reconnectCount),
-            )}</span
+              "{0} of {1} providers connected",
+              $numberFormat.format(connectedCount),
+              $numberFormat.format(settings.providers.length),
+            )}</strong
           >
-        {/if}
-      </p>
-      {#each settings.providers as provider (provider.id)}
+          {#if reconnectCount}
+            <span
+              >{$messages(
+                $pluralRules.select(reconnectCount) === "one"
+                  ? "{0} provider needs reconnecting."
+                  : "{0} providers need reconnecting.",
+                $numberFormat.format(reconnectCount),
+              )}</span
+            >
+          {/if}
+        </p>
+      {/snippet}
+      {#snippet row(provider)}
         {@const consoleProvider = provider.id === "opencode"}
         {@const deviceLogin = provider.id === "openai" || consoleProvider}
         {@const login = loginFor(provider.id) ?? null}
@@ -397,8 +401,8 @@
             {/if}
           </div>
         </section>
-      {/each}
-    </div>
+      {/snippet}
+    </Ledger>
   {/if}
 </div>
 
@@ -434,26 +438,14 @@
     display: grid;
     gap: 24px;
   }
-  .provider-heading {
-    display: grid;
-    gap: 8px;
-  }
-  .provider-heading p,
   .device-settings > p,
   .provider-dialog p {
     color: var(--color-muted);
-  }
-  .provider-ledger {
-    container-type: inline-size;
-    gap: 0;
-    padding: 0;
-    overflow: hidden;
   }
   .provider-summary {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
-    padding: 16px 24px;
     color: var(--color-muted);
     font-size: 0.875rem;
   }
@@ -461,14 +453,14 @@
     color: var(--color-base-content);
   }
   .provider-row {
-    border-block-start: 1px solid var(--color-base-300);
+    container-type: inline-size;
   }
   .provider-row-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 16px 24px;
+    padding: 16px 20px;
   }
   .provider-identity {
     display: flex;
@@ -484,7 +476,7 @@
   .provider-panel {
     display: grid;
     gap: 16px;
-    padding: 0 24px 24px;
+    padding: 0 20px 20px;
   }
   .provider-panel[hidden] {
     display: none;
@@ -533,7 +525,6 @@
     }
   }
   @container (width < 420px) {
-    .provider-summary,
     .provider-row-header {
       padding-inline: 16px;
     }

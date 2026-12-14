@@ -1262,7 +1262,7 @@ test("manages peer grants, reads approval history and deletes private memory", a
   await expect(decision).toContainText("approved");
   await expect(decision).toContainText("decided by telegram:42");
   await expect(decision).toContainText("execution: completed");
-  await page.getByRole("link", { name: "Back to agent" }).click();
+  await page.goto(`/agents/${researcher}/setup`);
   await openAgentSection(page, "Memory");
   await expect(
     page.getByRole("heading", { name: "Research notes" }),
@@ -3279,7 +3279,7 @@ test("keeps the available Access section usable and retries only the failed sect
   expect(peerRequests).toBe(1);
 });
 
-test("shares the split layout across agent configuration sections", async ({
+test("lays out agent configuration sections as tiles", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -3296,23 +3296,17 @@ test("shares the split layout across agent configuration sections", async ({
       for (const name of regions) {
         const region = page.getByRole("region", { name, exact: true });
         await expect(region).toBeVisible();
-        const card = region.locator(":scope > .card");
-        await expect(card).toHaveCSS("background-image", "none");
-        const [description, content] = await Promise.all([
-          region.locator(".settings-section-description").boundingBox(),
-          card.boundingBox(),
+        await expect(region).toHaveClass(/settings-tile/);
+        await expect(region).toHaveCSS("background-image", "none");
+        const [heading, box] = await Promise.all([
+          region.getByRole("heading", { name, exact: true }).boundingBox(),
+          region.boundingBox(),
         ]);
-        if (!description || !content)
-          throw new Error(`Expected ${name} content`);
-        if (width === 1280) {
-          expect(content.y).toBeCloseTo(description.y);
-          expect(content.x - description.x - description.width).toBeCloseTo(24);
-        } else {
-          expect(content.x).toBeCloseTo(description.x);
-          expect(content.y - description.y - description.height).toBeCloseTo(
-            16,
-          );
-        }
+        if (!heading || !box) throw new Error(`Expected ${name} content`);
+        expect(heading.x).toBeGreaterThan(box.x);
+        expect(heading.x + heading.width).toBeLessThanOrEqual(
+          box.x + box.width,
+        );
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

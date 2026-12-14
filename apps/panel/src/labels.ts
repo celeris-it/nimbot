@@ -19,7 +19,6 @@ export const scheduleText = (t: Translate) => ({
   title: (name: string) => t("Schedules for {0}", name),
   pageTitle: t("Schedules"),
   link: t("Schedules"),
-  back: t("Back to agent"),
   new: t("New schedule"),
   create: t("Create schedule"),
   edit: t("Edit"),

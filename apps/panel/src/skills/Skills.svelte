@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { ActionButton, Icon } from "../components/index.js";
+  import { ActionButton, Icon, PageHeader } from "../components/index.js";
   import { formattingLocale, messages } from "../i18n/language.js";
   import { SkillsController } from "./skills-controller.svelte.js";
 
@@ -52,28 +52,28 @@
 </script>
 
 <div data-ui="catalog">
-  <header data-ui="catalog-head">
-    <div>
-      <h1 tabindex="-1" bind:this={ctl.heading}>{$messages("Skills")}</h1>
-      <p data-ui="catalog-lead">
-        {ctl.agentId
-          ? $messages(
-              "This agent uses shared skills and its own skills. Its own definition takes precedence when identifiers match.",
-            )
-          : $messages(
-              "Shared skills are available to every agent. Skills are loaded when needed, starting with the next task.",
-            )}
-      </p>
-    </div>
-    <ActionButton
-      disabled={ctl.busy}
-      onclick={() => ctl.refresh()}
-      icon="refresh"
-      iconOnly
-      aria-label={$messages("Refresh")}
-      title={$messages("Refresh")}
-    />
-  </header>
+  <PageHeader
+    bind:heading={ctl.heading}
+    title={$messages("Skills")}
+    lead={ctl.agentId
+      ? $messages(
+          "This agent uses shared skills and its own skills. Its own definition takes precedence when identifiers match.",
+        )
+      : $messages(
+          "Shared skills are available to every agent. Skills are loaded when needed, starting with the next task.",
+        )}
+  >
+    {#snippet actions()}
+      <ActionButton
+        disabled={ctl.busy}
+        onclick={() => ctl.refresh()}
+        icon="refresh"
+        iconOnly
+        aria-label={$messages("Refresh")}
+        title={$messages("Refresh")}
+      />
+    {/snippet}
+  </PageHeader>
 
   <section data-ui="hero" aria-labelledby="skills-add">
     <h2 id="skills-add" class="sr-only">{$messages("Create skill")}</h2>
@@ -314,6 +314,7 @@
             <legend>{$messages("Select skills")}</legend>
             {#each job.skills as skill (skill.id)}
               <label
+                class="choice-card"
                 data-ui="pick"
                 data-conflict={job.conflicts.includes(skill.id)}
               >
@@ -718,18 +719,7 @@
     align-items: flex-start;
     gap: 12px;
     padding: 12px 14px;
-    border: 1px solid var(--color-base-300);
-    border-radius: var(--radius-control);
-    background: var(--color-base-200);
-    cursor: pointer;
-  }
-  [data-ui="pick"]:has(input:checked) {
-    border-color: var(--color-primary);
-    background: color-mix(
-      in srgb,
-      var(--color-primary) 8%,
-      var(--color-base-200)
-    );
+    font-weight: 400;
   }
   [data-ui="pick"] input {
     margin-block-start: 4px;

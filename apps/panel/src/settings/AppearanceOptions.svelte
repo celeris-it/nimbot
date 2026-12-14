@@ -28,7 +28,7 @@
   aria-describedby={describedBy}
 >
   {#each options as option (option.value)}
-    <label class="appearance-option">
+    <label class="choice-card appearance-option">
       <input
         type="radio"
         name="panel-appearance"
@@ -52,34 +52,9 @@
     gap: 12px;
   }
   .appearance-option {
-    position: relative;
     display: grid;
     gap: 8px;
     padding: 8px;
-    border: 1.5px solid var(--color-base-300);
-    border-radius: var(--radius-control);
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .appearance-option:hover {
-    border-color: var(--color-field-border);
-  }
-  .appearance-option:has(input:checked) {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--color-primary) 25%, transparent);
-  }
-  .appearance-option:has(input:focus-visible) {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
-  input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
   }
   .appearance-preview {
     display: grid;

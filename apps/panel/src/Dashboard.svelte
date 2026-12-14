@@ -12,6 +12,7 @@
   import { processLabels } from "./labels.js";
   import {
     ActionButton,
+    PageHeader,
     AgentAvatar,
     EmptyState,
     FilterGroup,
@@ -209,9 +210,8 @@
       : $messages("Unavailable");
 </script>
 
-<div data-ui="page-heading">
-  <h1 tabindex="-1">{$messages("Your agents.")}</h1>
-  <div data-ui="heading-actions">
+<PageHeader title={$messages("Your agents.")}>
+  {#snippet actions()}
     <ActionButton
       variant="ghost"
       iconOnly
@@ -222,8 +222,8 @@
         href="/agents/new"
         icon="plus">{$messages("Create agent")}</ActionButton
       >{/if}
-  </div>
-</div>
+  {/snippet}
+</PageHeader>
 
 <Surface tone="muted">
   <div data-ui="workspace-heading">

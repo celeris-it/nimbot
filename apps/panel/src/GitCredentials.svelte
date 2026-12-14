@@ -5,6 +5,8 @@
   import type { GitCredential } from "../../server/src/panel/panel-contracts.js";
   import {
     ActionButton,
+    Ledger,
+    PageHeader,
     PasswordField,
     TextField,
     Switch,
@@ -161,16 +163,12 @@
 </script>
 
 <div class="grid gap-8">
-  <header data-ui="page-heading" class="flex-wrap">
-    <div class="grid min-w-0 gap-3">
-      <h1 tabindex="-1">{$messages("Git credentials")}</h1>
-      <p class="text-muted max-w-[68ch]">
-        {$messages(
-          "Shared by all current and future agents. Git uses these credentials for HTTPS repositories on the configured server.",
-        )}
-      </p>
-    </div>
-  </header>
+  <PageHeader
+    title={$messages("Git credentials")}
+    lead={$messages(
+      "Shared by all current and future agents. Git uses these credentials for HTTPS repositories on the configured server.",
+    )}
+  />
   {#if error}<p class="alert alert-error alert-soft" role="alert">
       {error()}
     </p>{/if}
@@ -181,106 +179,88 @@
         "Git credentials deleted.",
       )}{/if}
   </p>
-  <div class="git-layout">
-    <section class="git-panel" aria-labelledby="git-saved-heading">
-      <div class="git-panel-head">
-        <h2 id="git-saved-heading" tabindex="-1">
-          {$messages("Saved credentials")}
-        </h2>
-        {#if credentials.length}
-          <dl class="git-tally">
-            {#if enabledCount}
-              <div>
-                <dt>{$messages("Enabled")}</dt>
-                <dd>{enabledCount}</dd>
-              </div>
-            {/if}
-            {#if credentials.length - enabledCount}
-              <div>
-                <dt>{$messages("Disabled")}</dt>
-                <dd>{credentials.length - enabledCount}</dd>
-              </div>
-            {/if}
-          </dl>
-        {/if}
-      </div>
-      {#if loading}
-        <p class="git-empty" role="status">{$messages("Loading…")}</p>
-      {:else if credentials.length === 0}
-        <p class="git-empty">{$messages("No Git credentials configured.")}</p>
-      {:else}
-        <ul>
-          {#each credentials as credential (credential.id)}
-            <li>
-              <section
-                class="git-row"
-                aria-label={credential.host}
-                data-editing={editing?.id === credential.id || undefined}
-                data-enabled={credential.enabled || undefined}
-              >
-                <span
-                  data-ui="monogram"
-                  style:--git-hue={hostHue(credential.host)}
-                  aria-hidden="true"
-                  >{hostLabel(credential.host)
-                    .charAt(0)
-                    .toLocaleUpperCase()}</span
-                >
-                <div class="git-row-identity">
-                  <h3>{credential.host}</h3>
-                  <code>{credential.username}</code>
-                </div>
-                <div class="git-row-end">
-                  {#if editing?.id === credential.id}
-                    <StatusBadge label={$messages("Editing")} tone="warning" />
-                  {:else if credential.enabled}
-                    <StatusBadge label={$messages("Enabled")} tone="good" />
-                  {:else}
-                    <span
-                      class="badge badge-ghost h-auto p-2 text-xs text-base-content"
-                      >{$messages("Disabled")}</span
-                    >
-                  {/if}
-                  <div class="flex flex-wrap gap-2">
-                    <ActionButton
-                      id={`git-edit-${credential.id}`}
-                      class="btn-sm"
-                      icon="edit"
-                      disabled={busy}
-                      onclick={() => void edit(credential)}
-                      >{$messages("Edit")}</ActionButton
-                    >
-                    <ActionButton
-                      variant="danger"
-                      class="btn-sm"
-                      icon="trash"
-                      disabled={busy}
-                      onclick={() => void remove(credential)}
-                      >{$messages("Delete")}</ActionButton
-                    >
-                  </div>
-                </div>
-              </section>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-    <section
-      class="git-panel"
-      data-editing={editing ? true : undefined}
-      aria-labelledby="git-form-heading"
+  <div data-ui="split">
+    <Ledger
+      title={$messages("Saved credentials")}
+      headingId="git-saved-heading"
+      tally={[
+        {
+          key: "enabled",
+          label: $messages("Enabled"),
+          count: enabledCount,
+        },
+        {
+          key: "disabled",
+          label: $messages("Disabled"),
+          count: credentials.length - enabledCount,
+        },
+      ]}
+      status={loading ? $messages("Loading…") : undefined}
+      empty={$messages("No Git credentials configured.")}
+      rows={credentials}
+      rowKey={(credential) => credential.id}
     >
-      <div class="git-panel-head">
-        <h2 id="git-form-heading">
-          {editing
-            ? $messages("Edit Git credentials")
-            : $messages("Add Git credentials")}
-        </h2>
+      {#snippet row(credential)}
+        <section
+          class="git-row"
+          aria-label={credential.host}
+          data-editing={editing?.id === credential.id || undefined}
+          data-enabled={credential.enabled || undefined}
+        >
+          <span
+            data-ui="monogram"
+            style:--monogram-angle={hostHue(credential.host)}
+            aria-hidden="true"
+            >{hostLabel(credential.host).charAt(0).toLocaleUpperCase()}</span
+          >
+          <div class="git-row-identity">
+            <h3>{credential.host}</h3>
+            <code>{credential.username}</code>
+          </div>
+          <div class="git-row-end">
+            {#if editing?.id === credential.id}
+              <StatusBadge label={$messages("Editing")} tone="warning" />
+            {:else if credential.enabled}
+              <StatusBadge label={$messages("Enabled")} tone="good" />
+            {:else}
+              <span
+                class="badge badge-ghost h-auto p-2 text-xs text-base-content"
+                >{$messages("Disabled")}</span
+              >
+            {/if}
+            <div class="flex flex-wrap gap-2">
+              <ActionButton
+                id={`git-edit-${credential.id}`}
+                class="btn-sm"
+                icon="edit"
+                disabled={busy}
+                onclick={() => void edit(credential)}
+                >{$messages("Edit")}</ActionButton
+              >
+              <ActionButton
+                variant="danger"
+                class="btn-sm"
+                icon="trash"
+                disabled={busy}
+                onclick={() => void remove(credential)}
+                >{$messages("Delete")}</ActionButton
+              >
+            </div>
+          </div>
+        </section>
+      {/snippet}
+    </Ledger>
+    <Ledger
+      title={editing
+        ? $messages("Edit Git credentials")
+        : $messages("Add Git credentials")}
+      headingId="git-form-heading"
+      editing={!!editing}
+    >
+      {#snippet meta()}
         {#if editing}<code class="git-head-host">{editing.host}</code>{/if}
-      </div>
+      {/snippet}
       <form
-        class="git-form"
         onsubmit={save}
         oninvalid={(event) => localizeInvalidField(event, $messages)}
         oninput={clearFieldValidation}
@@ -348,7 +328,7 @@
               </p>{/if}
           </div>
         </div>
-        <div class="git-form-foot">
+        <div data-ui="ledger-foot">
           <Switch bind:checked={enabled} disabled={busy}
             >{$messages("Enabled")}</Switch
           >
@@ -365,55 +345,11 @@
           </div>
         </div>
       </form>
-    </section>
+    </Ledger>
   </div>
 </div>
 
 <style>
-  .git-layout {
-    display: grid;
-    align-items: start;
-    gap: 24px;
-    min-width: 0;
-  }
-  @container (width >= 52rem) {
-    .git-layout {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-  }
-  .git-panel {
-    overflow: hidden;
-    min-inline-size: 0;
-    border: 1px solid var(--color-base-300);
-    border-radius: var(--radius-box);
-    background: var(--color-base-100);
-    transition: border-color 0.15s;
-  }
-  .git-panel[data-editing] {
-    border-color: color-mix(
-      in srgb,
-      var(--color-primary) 55%,
-      var(--color-base-300)
-    );
-  }
-  .git-panel-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding: 14px 20px;
-    border-block-end: 1px solid var(--color-base-300);
-    background: color-mix(
-      in srgb,
-      var(--color-base-200) 50%,
-      var(--color-base-100)
-    );
-  }
-  .git-panel-head h2 {
-    font-size: 1.1rem;
-    font-weight: 600;
-  }
   .git-head-host,
   .git-row-identity code {
     min-inline-size: 0;
@@ -421,30 +357,6 @@
     font-family: var(--font-mono);
     font-size: 0.8rem;
     overflow-wrap: anywhere;
-  }
-  .git-tally {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    color: var(--color-muted);
-    font-size: 0.8rem;
-  }
-  .git-tally div {
-    display: flex;
-    flex-direction: row-reverse;
-    gap: 5px;
-  }
-  .git-tally dd {
-    color: var(--color-base-content);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .git-empty {
-    padding: 16px 20px;
-    color: var(--color-muted);
-  }
-  li + li .git-row {
-    border-block-start: 1px solid var(--color-base-300);
   }
   .git-row {
     display: flex;
@@ -459,13 +371,9 @@
     background: color-mix(in srgb, var(--color-primary) 6%, transparent);
   }
   .git-row [data-ui="monogram"] {
-    --hue: oklch(0.8 0.12 var(--git-hue));
     inline-size: 40px;
     block-size: 40px;
     font-size: 0.9rem;
-  }
-  :global(:root[data-theme="light"]) .git-row [data-ui="monogram"] {
-    --hue: oklch(0.43 0.13 var(--git-hue));
   }
   .git-row:not([data-enabled]) [data-ui="monogram"] {
     filter: grayscale(1);
@@ -490,10 +398,6 @@
     gap: 8px 12px;
     margin-inline-start: auto;
   }
-  .git-form {
-    display: grid;
-    gap: 0;
-  }
   .git-fields {
     display: grid;
     gap: 20px;
@@ -503,24 +407,5 @@
     color: var(--color-muted);
     font-size: 0.85rem;
     line-height: 1.45;
-  }
-  .git-form-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 16px;
-    padding: 14px 20px;
-    border-block-start: 1px solid var(--color-base-300);
-    background: color-mix(
-      in srgb,
-      var(--color-base-200) 50%,
-      var(--color-base-100)
-    );
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .git-panel {
-      transition: none;
-    }
   }
 </style>

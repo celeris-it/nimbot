@@ -514,7 +514,6 @@ export const spanish = {
   "Save changes": "Guardar cambios",
   Cancel: "Cancelar",
   "Back to Telegram": "Volver a Telegram",
-  "Back to agent": "Volver al agente",
   "Loading agents…": "Cargando agentes…",
   "Retry loading agents": "Reintentar la carga de agentes",
   "Configuration options": "Opciones de configuración",
@@ -1111,6 +1110,7 @@ export const spanish = {
   Duration: "Duración",
   Reason: "Motivo",
   Request: "Solicitud",
+  Summary: "Resumen",
   "This execution has no request text.":
     "Esta ejecución no tiene texto de solicitud.",
   "Partial response": "Respuesta parcial",

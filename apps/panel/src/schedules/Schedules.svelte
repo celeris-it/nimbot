@@ -2,6 +2,7 @@
   import { formattingLocale, messages } from "../i18n/language.js";
   import {
     ActionButton,
+    PageHeader,
     Icon,
     NumberStepper,
     TextField,
@@ -366,9 +367,13 @@
 {/snippet}
 
 <div data-ui="schedules">
-  <div data-ui="page-heading" class="flex-wrap">
-    <h1 id="agent-schedules" tabindex="-1">{text.title(agent.name)}</h1>
-    <div data-ui="schedule-actions">
+  <PageHeader
+    id="agent-schedules"
+    title={text.title(agent.name)}
+    leadId="schedule-costs"
+    lead={text.costs}
+  >
+    {#snippet actions()}
       <ActionButton
         variant="primary"
         id="new-schedule"
@@ -385,10 +390,9 @@
         aria-label={text.refresh}
         title={text.refresh}
       />
-    </div>
-  </div>
+    {/snippet}
+  </PageHeader>
   {#if webhookError}<p role="alert">{webhookError}</p>{/if}
-  <p id="schedule-costs" data-ui="muted">{text.costs}</p>
   <p data-ui="muted">
     {text.count(data.schedules.length, data.limits.maxPerAgent)}
   </p>
@@ -447,7 +451,7 @@
                 <legend>{text.kind}</legend>
                 <div data-ui="choices" data-set="kind">
                   {#each kinds as value (value)}
-                    <label data-ui="choice">
+                    <label class="choice-card" data-ui="choice">
                       <input
                         type="radio"
                         name="kind"
@@ -468,7 +472,11 @@
                       <legend>{text.weekdays}</legend>
                       <div data-ui="weekday-chips">
                         {#each scheduleWeekdays as day, index (day)}
-                          <label data-ui="chip">
+                          <label
+                            class="choice-card"
+                            data-shape="pill"
+                            data-ui="chip"
+                          >
                             <input
                               type="checkbox"
                               value={index}
@@ -597,6 +605,7 @@
                 <div data-ui="choices" data-set="channel">
                   {#each channels as channel (channel)}
                     <label
+                      class="choice-card"
                       data-ui="choice"
                       data-channel={channel}
                       data-unlinked={!linked(channel)}
@@ -719,11 +728,6 @@
     >
     <p data-ui="muted" class="mt-2">{text.rules}</p>
   </details>
-  <div>
-    <ActionButton href={`/agents/${encodeURIComponent(agent.id)}/setup`}
-      >{text.back}</ActionButton
-    >
-  </div>
 </div>
 
 <style>
@@ -852,57 +856,20 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
   }
   [data-ui="choice"] {
-    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
     min-block-size: 48px;
     padding: 10px 14px;
-    border: 1px solid var(--color-field-border);
-    border-radius: var(--radius-control);
-    background: var(--color-field);
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      border-color 0.15s,
-      background-color 0.15s,
-      color 0.15s;
   }
-  [data-ui="choice"] input,
-  [data-ui="chip"] input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: inherit;
-  }
-  [data-ui="choice"] :global([data-ui="icon"]) {
+  [data-ui="choice"]:not([data-channel]) :global([data-ui="icon"]) {
     color: var(--color-muted);
   }
-  [data-ui="choice"]:hover {
-    border-color: var(--color-base-content);
-  }
   [data-ui="choice"]:has(input:checked) {
-    border-color: var(--color-primary);
-    background: color-mix(
-      in srgb,
-      var(--color-primary) 14%,
-      var(--color-field)
-    );
     color: var(--color-primary);
   }
   [data-ui="choice"]:has(input:checked) :global([data-ui="icon"]) {
     color: var(--color-primary);
-  }
-  [data-ui="choice"][data-channel="telegram"] :global([data-ui="icon"]) {
-    color: var(--telegram-icon);
-  }
-  [data-ui="choice"][data-channel="discord"] :global([data-ui="icon"]) {
-    color: var(--discord-icon);
-  }
-  [data-ui="choice"][data-channel="whatsapp"] :global([data-ui="icon"]) {
-    color: var(--whatsapp-icon);
   }
   [data-ui="choice"][data-unlinked="true"]::after {
     content: "";
@@ -913,11 +880,6 @@
     block-size: 7px;
     border-radius: 50%;
     background: var(--color-warning);
-  }
-  [data-ui="choice"]:has(input:focus-visible),
-  [data-ui="chip"]:has(input:focus-visible) {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
   }
 
   /* Cadence details, inset under the activation choices. */
@@ -971,22 +933,11 @@
     max-inline-size: 28rem;
   }
   [data-ui="chip"] {
-    position: relative;
     display: grid;
     place-items: center;
     min-block-size: 44px;
-    border: 1px solid var(--color-field-border);
-    border-radius: 999px;
-    background: var(--color-field);
     font-size: 0.8rem;
-    font-weight: 600;
     text-transform: capitalize;
-    cursor: pointer;
-  }
-  [data-ui="chip"]:has(input:checked) {
-    border-color: var(--color-primary);
-    background: var(--color-primary);
-    color: var(--color-primary-content);
   }
   [data-ui="chip"]:has(input[aria-invalid="true"]) {
     border-color: var(--color-error);
@@ -1080,11 +1031,6 @@
     [data-ui="editor-preview"] {
       position: sticky;
       inset-block-start: calc(var(--top-bar-height) + 16px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-ui="choice"] {
-      transition: none;
     }
   }
   summary {

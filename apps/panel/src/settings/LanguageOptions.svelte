@@ -27,7 +27,11 @@
   aria-describedby={describedBy}
 >
   {#each options as option (option.value)}
-    <label class="language-option" lang={option.lang}>
+    <label
+      class="choice-card language-option"
+      data-shape="pill"
+      lang={option.lang}
+    >
       <input
         type="radio"
         name="panel-language"
@@ -48,35 +52,9 @@
     gap: 8px;
   }
   .language-option {
-    position: relative;
     display: inline-flex;
     align-items: center;
     min-block-size: 40px;
     padding-inline: 16px;
-    border: 1px solid var(--color-base-300);
-    border-radius: 999px;
-    background: var(--color-field);
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .language-option:hover {
-    border-color: var(--color-field-border);
-  }
-  .language-option:has(input:checked) {
-    border-color: var(--color-primary);
-    background: var(--color-primary);
-    color: var(--color-primary-content);
-  }
-  .language-option:has(input:focus-visible) {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
-  input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
   }
 </style>

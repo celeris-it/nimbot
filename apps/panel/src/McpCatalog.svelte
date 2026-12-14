@@ -6,6 +6,8 @@
   } from "../../server/src/panel/panel-contracts.js";
   import {
     ActionButton,
+    Ledger,
+    PageHeader,
     Icon,
     SearchField,
     StatusBadge,
@@ -57,16 +59,13 @@
   }
 
   const tally = $derived(
-    definitions.reduce(
-      (counts, definition) => {
-        counts[health(definition)] += 1;
-        return counts;
-      },
-      { ready: 0, attention: 0, pending: 0, off: 0 } satisfies Record<
-        Health,
-        number
-      >,
-    ),
+    tallyLabels.map(([key, label]) => ({
+      key,
+      label: $messages(label),
+      count: definitions.filter((definition) => health(definition) === key)
+        .length,
+      attention: key === "attention",
+    })),
   );
 
   let query = $state("");
@@ -88,91 +87,69 @@
 </script>
 
 <div class="grid gap-8">
-  <header data-ui="page-heading" class="flex-wrap">
-    <div class="min-w-0">
-      <h1 id="mcp-catalog" tabindex="-1">{$messages("MCP catalog")}</h1>
-      <p class="mt-2 text-muted">
-        {$messages(
-          "Configure integrations here and manage individual access from each agent’s Access page.",
-        )}
-      </p>
-    </div>
-    <ActionButton variant="primary" icon="plus" href="/mcp/new"
-      >{$messages("Add integration")}</ActionButton
-    >
-  </header>
+  <PageHeader
+    id="mcp-catalog"
+    title={$messages("MCP catalog")}
+    lead={$messages(
+      "Configure integrations here and manage individual access from each agent’s Access page.",
+    )}
+  >
+    {#snippet actions()}
+      <ActionButton variant="primary" icon="plus" href="/mcp/new"
+        >{$messages("Add integration")}</ActionButton
+      >
+    {/snippet}
+  </PageHeader>
 
-  <section data-ui="mcp-bay" aria-labelledby="mcp-integrations-heading">
-    <div data-ui="mcp-bay-head">
-      <h2 id="mcp-integrations-heading">{$messages("Integrations")}</h2>
-      {#if definitions.length}
-        <dl data-ui="mcp-tally">
-          {#each tallyLabels as [key, label] (key)}
-            {#if tally[key]}
-              <div data-health={key}>
-                <dt>{$messages(label)}</dt>
-                <dd>{tally[key]}</dd>
-              </div>
+  <Ledger
+    title={$messages("Integrations")}
+    headingId="mcp-integrations-heading"
+    {tally}
+    empty={$messages(
+      "No integrations yet. Set up an example below or add your own.",
+    )}
+    rows={definitions}
+    rowKey={(definition) => definition.id}
+  >
+    {#snippet row(definition)}
+      <div data-ui="mcp-socket">
+        <span
+          data-ui="mcp-light"
+          data-health={health(definition)}
+          aria-hidden="true"
+        ></span>
+        <a
+          data-ui="mcp-socket-name"
+          href={`/mcp/${encodeURIComponent(definition.id)}`}
+          >{definition.label}</a
+        >
+        <div data-ui="mcp-socket-end">
+          <div data-ui="mcp-socket-status">
+            <StatusBadge
+              label={definition.enabled
+                ? $messages("Enabled")
+                : $messages("Disabled")}
+              tone={definition.enabled ? "good" : "neutral"}
+            />
+            {#if definition.runtime && definition.enabled}
+              <McpRuntime status={definition.runtime} />
             {/if}
-          {/each}
-        </dl>
-      {/if}
-    </div>
-    {#if definitions.length === 0}
-      <p data-ui="mcp-bay-empty">
-        {$messages(
-          "No integrations yet. Set up an example below or add your own.",
-        )}
-      </p>
-    {:else}
-      <ul>
-        {#each definitions as definition (definition.id)}
-          <li data-ui="mcp-socket">
-            <span
-              data-ui="mcp-light"
-              data-health={health(definition)}
-              aria-hidden="true"
-            ></span>
-            <a
-              data-ui="mcp-socket-name"
-              href={`/mcp/${encodeURIComponent(definition.id)}`}
-              >{definition.label}</a
-            >
-            <div data-ui="mcp-socket-end">
-              <div data-ui="mcp-socket-status">
-                <StatusBadge
-                  label={definition.enabled
-                    ? $messages("Enabled")
-                    : $messages("Disabled")}
-                  tone={definition.enabled ? "good" : "neutral"}
-                />
-                {#if definition.runtime && definition.enabled}
-                  <McpRuntime status={definition.runtime} />
-                {/if}
-                {#if definition.blockedTools?.length}
-                  <StatusBadge
-                    label={$messages("Review needed")}
-                    tone="warning"
-                  />
-                {/if}
-              </div>
-              <ActionButton
-                variant="danger"
-                class="btn-sm"
-                disabled={busy}
-                aria-label={$messages(
-                  "Delete integration {0}",
-                  definition.label,
-                )}
-                onclick={() => remove(definition)}
-                >{$messages("Delete")}</ActionButton
-              >
-            </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
+            {#if definition.blockedTools?.length}
+              <StatusBadge label={$messages("Review needed")} tone="warning" />
+            {/if}
+          </div>
+          <ActionButton
+            variant="danger"
+            class="btn-sm"
+            disabled={busy}
+            aria-label={$messages("Delete integration {0}", definition.label)}
+            onclick={() => remove(definition)}
+            >{$messages("Delete")}</ActionButton
+          >
+        </div>
+      </div>
+    {/snippet}
+  </Ledger>
 
   <section class="grid gap-4" aria-labelledby="mcp-examples-heading">
     <div data-ui="mcp-examples-head">
@@ -215,7 +192,7 @@
               <span data-ui="mcp-tile-side">
                 <span
                   data-ui="monogram"
-                  style:--mcp-hue={example.hue}
+                  style:--monogram-angle={example.hue}
                   aria-hidden="true">{initials(example.label)}</span
                 >
                 {#if example.requiresBearerCredential}
