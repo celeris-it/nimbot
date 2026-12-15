@@ -60,3 +60,18 @@ export interface ProviderCheck {
   state: ProviderCheckState;
   checkedAt: number;
 }
+
+export const localProviders = [
+  { id: "ollama", name: "Ollama", port: 11434 },
+  { id: "lmstudio", name: "LM Studio", port: 1234 },
+  { id: "vllm", name: "vLLM", port: 8000 },
+  { id: "local", name: "OpenAI Compatible", port: null },
+] as const;
+export type LocalProviderId = (typeof localProviders)[number]["id"];
+export interface LocalConnection {
+  id: LocalProviderId;
+  url: string;
+  hasKey: boolean;
+  manual: string;
+  models: string[];
+}

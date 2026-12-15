@@ -184,6 +184,29 @@
         disabled={busy}
         onchange={save}
       />
+      {#if selectedModel?.localCapabilities}
+        {@const caps = selectedModel.localCapabilities}
+        <p>
+          {$messages(
+            "Tools: {0} · Vision: {1}",
+            caps.tools === null
+              ? $messages("Unknown")
+              : caps.tools
+                ? $messages("Supported")
+                : $messages("Unavailable"),
+            caps.vision === null
+              ? $messages("Unknown")
+              : caps.vision
+                ? $messages("Supported")
+                : $messages("Unavailable"),
+          )}
+        </p>
+        {#if !caps.tools}<p>
+            {$messages(
+              "Tool support is unavailable or unverified. Tasks that use tools may fail.",
+            )}
+          </p>{/if}
+      {/if}
       {#if efforts.length || selectedEffort}
         <div class="effort-field">
           <label for="model-effort">{$messages("Reasoning effort")}</label>

@@ -1,3 +1,4 @@
+import { localConfiguration, isLocalProvider } from "./opencode-local.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -19,6 +20,12 @@ const catalog = z.object({
   data: z.array(
     apiModelRef.extend({
       enabled: z.boolean(),
+      capabilities: z
+        .object({
+          tools: z.boolean().optional(),
+          input: z.array(z.string()).optional(),
+        })
+        .optional(),
       name: z.string().min(1),
       variants: z.array(z.object({ id: z.string() })).default([]),
       cost: z.array(z.object({ input: z.number().nonnegative() })).optional(),
@@ -131,7 +138,13 @@ function sameModel(left: ModelReference | null, right: ModelReference | null) {
 }
 
 function listModels(value: unknown) {
-  return catalog.parse(value).data.filter((model) => model.enabled);
+  const connections: Record<string, unknown> =
+    localConfiguration()?.connections ?? {};
+  return catalog
+    .parse(value)
+    .data.filter(
+      (model) => model.enabled && connections[model.providerID] !== null,
+    );
 }
 
 function efforts(model: { variants: { id: string }[] }) {
@@ -229,6 +242,20 @@ export function createOpenCodeModels(
         ...reference(model),
         name: model.name.slice(0, 256),
         efforts: efforts(model),
+        ...(isLocalProvider(model.providerID)
+          ? {
+              localCapabilities: {
+                tools:
+                  model.providerID === "local"
+                    ? null
+                    : (model.capabilities?.tools ?? null),
+                vision:
+                  model.providerID === "local"
+                    ? null
+                    : (model.capabilities?.input?.includes("image") ?? null),
+              },
+            }
+          : {}),
       }));
     },
     async check(
@@ -376,6 +403,7 @@ export function createOpenCodeModels(
       return true;
     },
     async hasCost(model: ModelReference) {
+      if (isLocalProvider(model.providerId)) return false;
       const [raw, credentials] = await Promise.all([
         request("/api/model"),
         readOpenCodeCredentials(request),

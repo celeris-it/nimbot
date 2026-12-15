@@ -102,6 +102,12 @@ async function adapter() {
   return bridge;
 }
 const server = createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/v1/models") {
+    res
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ data: [{ id: "memory-local" }] }));
+    return;
+  }
   if (req.method !== "POST") {
     res.writeHead(405).end();
     return;
@@ -137,6 +143,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   const memoryMode = mode.startsWith("memory_");
+  if (memoryMode) assert.equal(message.model, "memory-local");
   const plainMode =
     mode === "plain" || mode === "counted" || mode.startsWith("isolation_");
   const tool = message.tools?.find((t) =>
@@ -557,6 +564,19 @@ try {
   console.log(
     "Verified fresh delegated sessions preserve the owner conversation.",
   );
+  // Use the same saved local connection as a panel-configured agent.
+  const { createLocalProviders, localForm } =
+    await import("/app/apps/server/dist/providers/local-providers.js");
+  process.env.NIMBOT_SHARED_ENGINE_DIR = root;
+  await createLocalProviders(root, () => {}).connect(
+    "local",
+    localForm.parse({ url: base + "/v1" }),
+    true,
+  );
+  await writeFile(
+    join(root, "opencode.json"),
+    JSON.stringify({ model: "local/memory-local" }),
+  );
   const memoryPath = join(root, "memory.sqlite");
   const memorySessions = [];
   for (const operation of ["memory.create", "memory.search"]) {
@@ -584,6 +604,7 @@ try {
           {
             hostTaskId: randomUUID(),
             identity: { agentId: "fixture", serverTaskId: randomUUID() },
+            model: { providerId: "local", modelId: "memory-local" },
             tools: {
               token: "f".repeat(64),
               operations: [operation],

@@ -1,3 +1,8 @@
+import {
+  localId,
+  localForm,
+  type createLocalProviders,
+} from "../providers/local-providers.js";
 import type { ContactStore } from "../contacts/contact-store.js";
 import { createChatPanel } from "../chat/chat-panel.js";
 import type { createWebChat } from "../chat/web-chat.js";
@@ -142,8 +147,8 @@ export interface PanelDeps {
     ReturnType<
       typeof import("../providers/shared-providers.js").createSharedProviders
     >,
-    "checks" | "close"
-  >;
+    "checks" | "close" | "local"
+  > & { local?: ReturnType<typeof createLocalProviders> };
   usage?: ReturnType<typeof createAgentUsage> & {
     wake(id: string): Promise<void>;
   };
@@ -916,6 +921,33 @@ export function createPanel(
   app.get("/api/providers", async (c) =>
     c.json(await deps.providers!.status()),
   );
+  app.get("/api/providers/local/connections", (c) =>
+    deps.providers?.local ? c.json(deps.providers.local.list()) : c.notFound(),
+  );
+  app.post("/api/providers/local/:id/:operation", async (c) => {
+    const local = deps.providers?.local;
+    const id = localId.safeParse(c.req.param("id"));
+    const operation = c.req.param("operation");
+    if (
+      !local ||
+      !id.success ||
+      !["test", "save", "remove"].includes(operation)
+    )
+      return c.notFound();
+    if (operation === "remove") {
+      local.remove(id.data);
+      return c.json({ removed: true });
+    }
+    const form = await parseForm(c, localForm, "local_provider_invalid");
+    if (form.response) return form.response;
+    try {
+      return c.json({
+        models: await local.connect(id.data, form.data, operation === "save"),
+      });
+    } catch {
+      return c.json(panelError("local_provider_failed"), 502);
+    }
+  });
   app.post("/api/providers/:provider/device-login", async (c) => {
     const { provider } = c.req.param();
     if (provider !== "openai" && provider !== "opencode") return c.notFound();

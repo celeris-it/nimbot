@@ -1,3 +1,4 @@
+import { createLocalProviders } from "./local-providers.js";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +32,7 @@ export function createSharedProviders(options: {
   );
   let lastStatusFailure: string | undefined;
   return {
+    local: createLocalProviders(options.directory, options.changed),
     checks: () => client.checks(id),
     async status() {
       const status = await client.status(id).catch((error: unknown) => {

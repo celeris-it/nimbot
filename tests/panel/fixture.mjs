@@ -1,3 +1,4 @@
+import { createLocalProviders } from "../../apps/server/dist/providers/local-providers.js";
 import { createWebChat } from "../../apps/server/dist/chat/web-chat.js";
 import { createAgentTaskServices } from "../../apps/server/dist/tasks/agent-task-services.js";
 import { openSkills } from "../../apps/server/dist/skills/skills.js";
@@ -325,6 +326,7 @@ const panel = createPanel(
     },
     usage: { ...usage, wake: async () => {} },
     providers: {
+      local: createLocalProviders(stateDir, () => {}),
       status: async () => {
         requireProviders();
         return {
@@ -463,7 +465,9 @@ app.post("/__test/setup", async (c) => {
   );
   return c.json({ token });
 });
+app.get("/__test/api/tags", (c) => c.json({ models: [{ name: "qwen:8b" }] }));
 app.post("/__test/reset", async (c) => {
+  rmSync(join(stateDir, "local-providers.json"), { force: true });
   fixtureAuthentication = createPanelAuthentication(stateDir, fixtureHash);
   await fixtureAuthentication.reload();
   reset();

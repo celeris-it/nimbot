@@ -1,4 +1,25 @@
 export const spanish = {
+  "Check the base URL, key and model ID.":
+    "Revisa la URL base, la clave y el ID del modelo.",
+  "Could not verify the local provider. Check the address, credentials and available models.":
+    "No se pudo verificar el proveedor local. Revisa la dirección, las credenciales y los modelos disponibles.",
+  "Local providers": "Proveedores locales",
+  "Use a running model server. In Docker, try host.docker.internal instead of localhost for a server on the host.":
+    "Usa un servidor de modelos en ejecución. En Docker, prueba host.docker.internal en lugar de localhost para acceder al equipo anfitrión.",
+  "API base URL (ends in /v1)": "URL base de la API (termina en /v1)",
+  "Optional API key": "Clave de API opcional",
+  "Leave blank to keep the saved key.":
+    "Deja el campo vacío para conservar la clave guardada.",
+  "Model ID (leave blank to discover all models)":
+    "ID del modelo (deja el campo vacío para detectar todos los modelos)",
+  "Detected models": "Modelos detectados",
+  "Models at last save": "Modelos al guardar por última vez",
+  "Disconnect for all agents?": "¿Desconectar para todos los agentes?",
+  "Tools: {0} \u00b7 Vision: {1}": "Herramientas: {0} · Visión: {1}",
+  Supported: "Compatible",
+  "Tool support is unavailable or unverified. Tasks that use tools may fail.":
+    "El soporte de herramientas no está disponible o no se ha verificado. Las tareas que usan herramientas podrían fallar.",
+
   "Unread messages": "Mensajes sin leer",
   "Plan mode enabled. New chat tasks will use Plan.":
     "Modo Plan activado. Las nuevas tareas del chat usarán Plan.",

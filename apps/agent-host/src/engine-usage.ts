@@ -74,7 +74,13 @@ export interface ModelCheck {
 }
 
 export interface EngineModels {
-  list(): Promise<(ModelReference & { name: string; efforts: string[] })[]>;
+  list(): Promise<
+    (ModelReference & {
+      name: string;
+      efforts: string[];
+      localCapabilities?: { tools: boolean | null; vision: boolean | null };
+    })[]
+  >;
   check(selected: ModelSelection | null, issue: boolean): Promise<ModelCheck>;
   accept(admission: ModelAdmission): boolean;
 }

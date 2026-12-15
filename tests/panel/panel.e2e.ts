@@ -5584,3 +5584,29 @@ test("runs a web schedule without linked channels and shows its result in chat",
   await card.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(delivery).toBeChecked();
 });
+
+test("tests, saves and disconnects a local provider", async ({ page }) => {
+  await openProviders(page);
+  await page.getByRole("button", { name: "Connect Ollama" }).click();
+  const url = page.getByLabel("API base URL");
+  await expect(url).toHaveValue("http://localhost:11434/v1");
+  await url.fill("http://127.0.0.1:3199/__test/v1");
+  await page.getByLabel("Optional API key").fill("fixture-secret");
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByText("Detected models · qwen:8b")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Manage Ollama" }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Manage Ollama" }).click();
+  await expect(page.getByLabel("Optional API key")).toHaveValue("");
+  await expect(page.getByText("Models at last save · qwen:8b")).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect provider" }).click();
+  await page
+    .getByRole("button", { name: "Disconnect for all agents?" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Connect Ollama" }),
+  ).toBeVisible();
+});

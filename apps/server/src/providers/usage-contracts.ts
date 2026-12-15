@@ -20,6 +20,12 @@ export const modelCatalog = z.object({
     .array(
       modelReference.extend({
         name: z.string().min(1).max(256),
+        localCapabilities: z
+          .object({
+            tools: z.boolean().nullable(),
+            vision: z.boolean().nullable(),
+          })
+          .optional(),
         efforts: z.array(effortId).default([]),
       }),
     )

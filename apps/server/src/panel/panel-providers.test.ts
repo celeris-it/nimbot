@@ -46,6 +46,9 @@ it("protects global provider operations with zero agents", async () => {
   for (const suffix of [
     "openai",
     "openai/remove",
+    "local/ollama/test",
+    "local/ollama/save",
+    "local/ollama/remove",
     "openai/device-login",
     `openai/device-login/${"a".repeat(36)}/cancel`,
   ])
@@ -57,6 +60,9 @@ it("protects global provider operations with zero agents", async () => {
   for (const suffix of [
     "openai",
     "openai/remove",
+    "local/ollama/test",
+    "local/ollama/save",
+    "local/ollama/remove",
     "openai/device-login",
     `openai/device-login/${"a".repeat(36)}/cancel`,
   ])

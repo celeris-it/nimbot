@@ -1,3 +1,7 @@
+import {
+  localConfiguration,
+  localOpenCodeProviders,
+} from "./opencode-local.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -22,6 +26,15 @@ export function openCodeEnvironment(): NodeJS.ProcessEnv {
   }
   const shared = env.NIMBOT_SHARED_ENGINE_DIR;
   if (shared) {
+    const local = localConfiguration();
+    if (local) {
+      const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
+      config.providers = {
+        ...config.providers,
+        ...localOpenCodeProviders(local.connections),
+      };
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify(config);
+    }
     env.OPENCODE_DB = resolve(shared, "opencode.db");
     // The pinned engine coordinates refreshes via locks below XDG_STATE_HOME.
     env.XDG_STATE_HOME = resolve(shared, "state");
@@ -68,20 +81,24 @@ export type OpenCodeRequest = (
 export function openCodeCredentialRevision(): string {
   const directory = process.env.NIMBOT_SHARED_ENGINE_DIR;
   if (!directory) return "";
+  const local = localConfiguration()?.revision ?? "";
   const path = resolve(directory, "opencode.db");
-  if (!existsSync(path)) return "";
+  if (!existsSync(path)) return local;
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout = 1000");
     if (
       !db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'credential'").get()
     )
-      return "";
-    return db
-      .prepare("SELECT id FROM credential WHERE active = 1 ORDER BY id")
-      .all()
-      .map(({ id }) => id)
-      .join(",");
+      return local;
+    return (
+      local +
+      db
+        .prepare("SELECT id FROM credential WHERE active = 1 ORDER BY id")
+        .all()
+        .map(({ id }) => id)
+        .join(",")
+    );
   } finally {
     db.close();
   }

@@ -1,4 +1,7 @@
 export const panelErrorMessages = {
+  local_provider_invalid: "Check the base URL, key and model ID.",
+  local_provider_failed:
+    "Could not verify the local provider. Check the address, credentials and available models.",
   chat_files_invalid:
     "Could not use these attachments. Select the files again and retry.",
   chat_file_too_large: "Files must be 10 MiB or smaller.",

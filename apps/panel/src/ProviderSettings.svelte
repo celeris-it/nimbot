@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LocalProviders from "./LocalProviders.svelte";
   import { messages, numberFormat, pluralRules } from "./i18n/language.js";
   import { onMount, tick } from "svelte";
   import {
@@ -403,6 +404,7 @@
         </section>
       {/snippet}
     </Ledger>
+    <LocalProviders />
   {/if}
 </div>
 
