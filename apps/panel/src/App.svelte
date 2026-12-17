@@ -79,6 +79,10 @@
   import SettingsTile from "./settings/SettingsTile.svelte";
   import Approvals from "./Approvals.svelte";
   import Peers from "./Peers.svelte";
+  import AgentOwnership from "./AgentOwnership.svelte";
+  import Users from "./Users.svelte";
+  import InviteAccept from "./InviteAccept.svelte";
+  import AccountSettings from "./settings/AccountSettings.svelte";
   import Executions from "./Executions.svelte";
   import Delegations from "./Delegations.svelte";
   import McpAgentAccess from "./McpAgentAccess.svelte";
@@ -125,7 +129,7 @@
   }
   let path = $state(location.pathname);
   let setupToken = $state("");
-  if (location.pathname === "/setup") {
+  if (location.pathname === "/setup" || location.pathname === "/invite") {
     setupToken = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -192,6 +196,7 @@
   let noticeMessage = $state<() => string>();
   const notice = $derived(noticeMessage?.() ?? "");
   let password = $state("");
+  let username = $state("");
   let deleteData = $state(false);
   let compact = $state(false);
   let menuOpen = $state(false);
@@ -230,19 +235,28 @@
           href: "/mcp",
           label: $messages("MCP catalog"),
           icon: "plug",
-          available: session?.capabilities.mcp,
+          available: session?.capabilities.mcpCatalog,
         },
         {
           href: "/skills",
           label: $messages("Skills"),
           icon: "notebook",
-          available: session?.capabilities.skills,
+          available:
+            session?.capabilities.skills &&
+            session.capabilities.sharedLibraries,
         },
         {
           href: "/rules",
           label: $messages("Rules"),
           icon: "check",
-          available: session?.capabilities.rules,
+          available:
+            session?.capabilities.rules && session.capabilities.sharedLibraries,
+        },
+        {
+          href: "/users",
+          label: $messages("Users"),
+          icon: "shield",
+          available: session?.capabilities.users,
         },
         {
           href: "/agents/new",
@@ -259,7 +273,9 @@
       ] as const
     ).filter((link) => link.available),
   );
-  const authenticationPage = $derived(path === "/login" || path === "/setup");
+  const authenticationPage = $derived(
+    path === "/login" || path === "/setup" || path === "/invite",
+  );
   let pageCard = $derived(!!session && !authenticationPage);
   let agentListLoading = $derived(path === "/" ? !loaded : directoryLoading);
   let agentListUnavailable = $derived(
@@ -398,54 +414,60 @@
   }
   let title = $derived(
     path === "/setup"
-      ? $messages("Create administrator password")
-      : path === "/login"
-        ? $messages("Sign in")
-        : path === "/"
-          ? $messages("Agents")
-          : path === "/providers"
-            ? $messages("AI providers")
-            : path === "/git-credentials"
-              ? $messages("Git credentials")
-              : mcpRoute
-                ? $messages("MCP catalog")
-                : route?.[2] === "executions"
-                  ? $messages("Executions")
-                  : route?.[2] === "telegram"
-                    ? "Telegram"
-                    : route?.[2] === "discord"
-                      ? "Discord"
-                      : route?.[2] === "whatsapp"
-                        ? "WhatsApp"
-                        : route?.[2] === "access"
-                          ? $messages("Access")
-                          : route?.[2] === "usage"
-                            ? $messages("Model and usage")
-                            : route?.[2] === "schedules"
-                              ? scheduleText.pageTitle
-                              : route?.[2] === "delegations"
-                                ? $messages("Delegations")
-                                : route?.[2] === "approvals"
-                                  ? $messages("Approvals")
-                                  : route?.[2] === "memory"
-                                    ? $messages("Memory")
-                                    : path === "/agents/new"
-                                      ? $messages("Create agent")
-                                      : route?.[2] === "token"
-                                        ? $messages("Bot token")
-                                        : route?.[2] === "delete"
-                                          ? $messages("Delete agent")
-                                          : route?.[2] === "process/restart"
-                                            ? $messages("Restart agent")
-                                            : route?.[2] === "process/stop"
-                                              ? $messages("Stop agent")
-                                              : path === "/skills" ||
-                                                  route?.[2] === "skills"
-                                                ? $messages("Skills")
-                                                : path === "/rules" ||
-                                                    route?.[2] === "rules"
-                                                  ? $messages("Rules")
-                                                  : $messages("Agent setup"),
+      ? $messages("Create administrator account")
+      : path === "/invite"
+        ? $messages("Create your account")
+        : path === "/login"
+          ? $messages("Sign in")
+          : path === "/users"
+            ? $messages("Users")
+            : path === "/"
+              ? $messages("Agents")
+              : path === "/providers"
+                ? $messages("AI providers")
+                : path === "/git-credentials"
+                  ? $messages("Git credentials")
+                  : mcpRoute
+                    ? $messages("MCP catalog")
+                    : route?.[2] === "executions"
+                      ? $messages("Executions")
+                      : route?.[2] === "telegram"
+                        ? "Telegram"
+                        : route?.[2] === "discord"
+                          ? "Discord"
+                          : route?.[2] === "whatsapp"
+                            ? "WhatsApp"
+                            : route?.[2] === "access"
+                              ? $messages("Access")
+                              : route?.[2] === "usage"
+                                ? $messages("Model and usage")
+                                : route?.[2] === "schedules"
+                                  ? scheduleText.pageTitle
+                                  : route?.[2] === "delegations"
+                                    ? $messages("Delegations")
+                                    : route?.[2] === "approvals"
+                                      ? $messages("Approvals")
+                                      : route?.[2] === "memory"
+                                        ? $messages("Memory")
+                                        : path === "/agents/new"
+                                          ? $messages("Create agent")
+                                          : route?.[2] === "token"
+                                            ? $messages("Bot token")
+                                            : route?.[2] === "delete"
+                                              ? $messages("Delete agent")
+                                              : route?.[2] === "process/restart"
+                                                ? $messages("Restart agent")
+                                                : route?.[2] === "process/stop"
+                                                  ? $messages("Stop agent")
+                                                  : path === "/skills" ||
+                                                      route?.[2] === "skills"
+                                                    ? $messages("Skills")
+                                                    : path === "/rules" ||
+                                                        route?.[2] === "rules"
+                                                      ? $messages("Rules")
+                                                      : $messages(
+                                                          "Agent setup",
+                                                        ),
   );
   let viewLabel = $derived(
     path === "/settings"
@@ -588,8 +610,13 @@
         status = await request<PanelStatus>("/api/status", {
           signal: current.signal,
         });
-      else if (path === "/skills") missing = !session.capabilities.skills;
-      else if (path === "/rules") missing = !session.capabilities.rules;
+      else if (path === "/skills")
+        missing =
+          !session.capabilities.skills || !session.capabilities.sharedLibraries;
+      else if (path === "/rules")
+        missing =
+          !session.capabilities.rules || !session.capabilities.sharedLibraries;
+      else if (path === "/users") missing = !session.capabilities.users;
       else if (path === "/settings") {
         if (session.capabilities.scheduleSettings) {
           try {
@@ -630,7 +657,7 @@
         }
       } else if (mcpRoute) {
         const id = mcpRoute[1];
-        if (!session.capabilities.mcp) missing = true;
+        if (!session.capabilities.mcpCatalog) missing = true;
         else if (!id || (id === "new" && mcpExampleId !== null)) {
           const data = await request<McpCatalogList>("/api/mcp", {
             signal: current.signal,
@@ -887,10 +914,14 @@
     if (busy) return;
     const submitted = password;
     password = "";
-    await mutate("/api/login", { password: submitted }, () => {
-      session = undefined;
-      navigate("/");
-    });
+    await mutate(
+      "/api/login",
+      { username: username.trim(), password: submitted },
+      () => {
+        session = undefined;
+        navigate("/");
+      },
+    );
     if (error) document.getElementById("password")?.focus();
   }
   async function submit(fields: Record<string, string>) {
@@ -1709,7 +1740,16 @@
         <ActionButton onclick={() => load()}
           >{$messages("Retry loading")} {viewLabel}</ActionButton
         >{/if}
-      {#if path === "/setup"}
+      {#if path === "/invite"}
+        <InviteAccept
+          token={setupToken}
+          done={() => {
+            setupToken = "";
+            session = undefined;
+            navigate("/");
+          }}
+        />
+      {:else if path === "/setup"}
         <PasswordSetup
           token={setupToken}
           done={() => {
@@ -1735,8 +1775,18 @@
               aria-describedby="form-error"
               aria-busy={busy}
             >
-              <label for="password">{$messages("Administrator password")}</label
-              >
+              <label for="username">{$messages("Username")}</label>
+              <TextField
+                id="username"
+                name="username"
+                autocomplete="username"
+                required
+                maxlength={64}
+                spellcheck="false"
+                aria-describedby="form-error"
+                bind:value={username}
+              />
+              <label for="password">{$messages("Password")}</label>
               <PasswordField
                 aria-invalid={error ? "true" : undefined}
                 id="password"
@@ -1748,7 +1798,9 @@
                 bind:value={password}
               />
               <p id="password-help">
-                {$messages("Use your administrator password.")}
+                {$messages(
+                  "Use the account an administrator invited you to. Installations upgraded from a single password sign in as admin.",
+                )}
               </p>
               <p id="form-error" role="alert" tabindex="-1">{error}</p>
               <ActionButton variant="primary" type="submit" disabled={busy}
@@ -1776,6 +1828,8 @@
         <Skills expireSession={expired} />
       {:else if path === "/rules"}
         <Rules expireSession={expired} />
+      {:else if path === "/users" && session}
+        <Users currentUserId={session.user.id} expireSession={expired} />
       {:else if path === "/settings"}
         <PageHeader title={$messages("Settings")} />
         <div class="settings-bento">
@@ -1888,6 +1942,9 @@
               </form>
             </SettingsTile>
           {/if}
+          {#if session?.user}
+            <AccountSettings user={session.user} expireSession={expired} />
+          {/if}
           {#if session?.capabilities.backups}
             <BackupSettings expireSession={expired} />
           {/if}
@@ -1955,6 +2012,11 @@
           <PageHeader title={`${$messages("Access for")} ${agent.name}`} />
           {#key agent.id}
             <div class="settings-bento">
+              <AgentOwnership
+                {agent}
+                refresh={() => load()}
+                expireSession={expired}
+              />
               <Peers
                 {agent}
                 data={peers}

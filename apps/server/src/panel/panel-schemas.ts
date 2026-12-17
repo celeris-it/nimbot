@@ -3,6 +3,7 @@ import { RULE_MARKDOWN_LIMIT } from "../agents/agent-rules.js";
 import { AGENT_REFERENCE_LIMIT } from "../agents/agent-registry.js";
 import { isDiscordId } from "../discord/discord-identity.js";
 import { isApiKey } from "../providers/provider-contracts.js";
+import { usernamePattern } from "./panel-authentication.js";
 
 /** Form field schemas for the panel API. Each route supplies its own error message. */
 export const AGENT_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -104,6 +105,7 @@ export const registerAgentForm = z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
+    ownerUserId: z.string().uuid().optional(),
   })
   .refine(
     ({ ownerId, token }) => (ownerId === undefined) === (token === undefined),
@@ -157,10 +159,50 @@ export const scheduleForm = z.strictObject({
   timeZone: z.string(),
 });
 
+const username = z.string().regex(usernamePattern);
+const accountPassword = z.string().min(8).max(256);
 export const setupPasswordForm = z
   .strictObject({
     token: z.string().max(256),
-    password: z.string().min(8).max(256),
-    confirmation: z.string().min(8).max(256),
+    username,
+    password: accountPassword,
+    confirmation: accountPassword,
   })
   .refine((value) => value.password === value.confirmation);
+export const loginForm = z.strictObject({
+  username: z.string().max(64).optional(),
+  password: z.string().max(256),
+});
+export const acceptInvitationForm = z
+  .strictObject({
+    token: z.string().max(256),
+    username,
+    password: accountPassword,
+    confirmation: accountPassword,
+  })
+  .refine((value) => value.password === value.confirmation);
+export const invitationForm = z.strictObject({
+  role: z.enum(["admin", "member"]),
+});
+export const userChangeForm = z
+  .strictObject({
+    role: z.enum(["admin", "member"]).optional(),
+    disabled: z.enum(["true", "false"]).optional(),
+  })
+  .refine((value) => value.role !== undefined || value.disabled !== undefined);
+export const passwordResetForm = z
+  .strictObject({
+    password: accountPassword,
+    confirmation: accountPassword,
+  })
+  .refine((value) => value.password === value.confirmation);
+export const passwordChangeForm = z
+  .strictObject({
+    currentPassword: z.string().max(256),
+    password: accountPassword,
+    confirmation: accountPassword,
+  })
+  .refine((value) => value.password === value.confirmation);
+export const agentOwnerForm = z.strictObject({
+  ownerUserId: z.string().uuid(),
+});

@@ -2,7 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { createPanel } from "../panel/panel.js";
+import { createPanel, type PanelSessions } from "../panel/panel.js";
+import { STATIC_ADMIN } from "../panel/panel-authentication.js";
 import { openSkills, type Skills } from "./skills.js";
 
 let directory: string;
@@ -14,7 +15,12 @@ afterEach(async () => {
 async function fixture() {
   directory = await mkdtemp(join(tmpdir(), "nimbot-skills-panel-"));
   skills = await openSkills(directory, (id) => id === "one");
-  const sessions = new Map([["fixture", Date.now() + 60_000]]);
+  const sessions: PanelSessions = new Map([
+    [
+      "fixture",
+      { userId: STATIC_ADMIN.id, epoch: 0, expires: Date.now() + 60_000 },
+    ],
+  ]);
   const app = createPanel(
     {
       origin: "http://localhost:3000",

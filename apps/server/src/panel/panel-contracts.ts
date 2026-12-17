@@ -98,10 +98,42 @@ export interface PanelAuthStatus {
 
 export type { GitCredential } from "../git/git-credentials.js";
 
+export type {
+  PanelRole,
+  PanelUserSummary,
+  PanelInvitationSummary,
+  PanelInvitationStatus,
+} from "./panel-authentication.js";
+
+export interface PanelSessionUser {
+  id: string;
+  username: string;
+  role: import("./panel-authentication.js").PanelRole;
+}
+
+export interface PanelUsers {
+  users: import("./panel-authentication.js").PanelUserSummary[];
+  invitations: import("./panel-authentication.js").PanelInvitationSummary[];
+}
+
+export interface PanelInvitationCreated {
+  id: string;
+  /** Shown once; only a digest of its token is saved. */
+  link: string;
+  expiresAt: number;
+}
+
 export interface PanelSession {
   authenticated: true;
+  user: PanelSessionUser;
   deploymentMode: "native" | "docker";
   capabilities: {
+    /** Manage panel accounts and invitations. */
+    users?: boolean;
+    /** Edit the MCP catalog; `mcp` alone allows per-agent access. */
+    mcpCatalog?: boolean;
+    /** Edit rules and skills shared by every agent. */
+    sharedLibraries?: boolean;
     providers?: boolean;
     createAgent: boolean;
     mcp?: boolean;
@@ -182,8 +214,14 @@ export interface AgentDetail extends AgentSummary {
     global?: GlobalAgentSettings;
   };
   hostState?: "ready" | "busy" | "unavailable";
+  /** Panel account that manages the agent; null until an administrator assigns one. */
+  owner?: { userId: string; username: string | null } | null;
+  /** The agent whose tool call created this agent. */
+  createdBy?: { id: string; name: string | null } | null;
   capabilities: {
     edit: boolean;
+    /** Administrators can reassign the owner. */
+    manageOwner?: boolean;
     connectTelegram?: boolean;
     replaceToken: boolean;
     process?: { start: boolean; stop: boolean; restart: boolean };

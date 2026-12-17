@@ -240,17 +240,18 @@ const panel = createPanel(
     port: 3199,
   },
   {
-    authentication: {
-      get ready() {
-        return fixtureAuthentication.ready;
+    // Follows the current authentication, which test resets replace.
+    authentication: new Proxy(
+      {},
+      {
+        get(_target, key) {
+          const value = fixtureAuthentication[key];
+          return typeof value === "function"
+            ? value.bind(fixtureAuthentication)
+            : value;
+        },
       },
-      get pending() {
-        return fixtureAuthentication.pending;
-      },
-      verify: (password) => fixtureAuthentication.verify(password),
-      setup: (token, password) => fixtureAuthentication.setup(token, password),
-      setupRetryAfter: (now) => fixtureAuthentication.setupRetryAfter(now),
-    },
+    ),
     get deploymentMode() {
       return nativeMode ? "native" : "docker";
     },
@@ -468,6 +469,8 @@ app.post("/__test/setup", async (c) => {
 app.get("/__test/api/tags", (c) => c.json({ models: [{ name: "qwen:8b" }] }));
 app.post("/__test/reset", async (c) => {
   rmSync(join(stateDir, "local-providers.json"), { force: true });
+  // Accounts from earlier tests are discarded; the fixture password seeds admin again.
+  rmSync(join(stateDir, "panel-auth"), { recursive: true, force: true });
   fixtureAuthentication = createPanelAuthentication(stateDir, fixtureHash);
   await fixtureAuthentication.reload();
   reset();

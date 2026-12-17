@@ -80,7 +80,7 @@ describe("panel messages", () => {
     const t = translator("es");
     expect(
       translateApiError(t, "incorrect_password", undefined, "English"),
-    ).toBe("Contraseña incorrecta. Vuelve a intentarlo.");
+    ).toBe("Usuario o contraseña incorrectos. Vuelve a intentarlo.");
     expect(translateApiError(t, "future_code", undefined, "English")).toContain(
       "No se pudo completar la solicitud.",
     );

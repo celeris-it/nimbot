@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBackups } from "../backups/service.js";
-import { createPanel } from "./panel.js";
+import { createPanel, type PanelSessions } from "./panel.js";
 import { hashPassword } from "./panel-auth.js";
 import { readPanelConfig } from "./panel-config.js";
 
@@ -22,7 +22,7 @@ afterEach(async () => {
 async function fixture() {
   const stateDir = await mkdtemp(join(tmpdir(), "nimbot-panel-backups-"));
   directories.push(stateDir);
-  const sessions = new Map<string, number>();
+  const sessions: PanelSessions = new Map();
   const config = readPanelConfig({ PANEL_PASSWORD_HASH: passwordHash });
   const backups = createBackups({
     stateDir,

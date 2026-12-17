@@ -33,6 +33,9 @@ it("creates its schema once and restores metadata without storing tokens", async
           contactTokenBudget: null,
           contactsTokenBudget: null,
           contactRetentionDays: null,
+          ownerUserId: null,
+          canCreateAgents: false,
+          createdByAgentId: null,
         });
       } finally {
         restored.close();

@@ -108,7 +108,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getHostStatus } from "./host/agent-host.js";
 import { serve } from "@hono/node-server";
-import { createPanel } from "./panel/panel.js";
+import { createPanel, type PanelSessions } from "./panel/panel.js";
 import {
   createPanelAuthentication,
   environmentPasswordHash,
@@ -121,7 +121,7 @@ async function openRuntime(
   panelConfig: PanelConfig,
   serverMode: ReturnType<typeof readServerMode>,
   backups: ReturnType<typeof createBackups>,
-  sessions: Map<string, number>,
+  sessions: PanelSessions,
   authentication: ReturnType<typeof createPanelAuthentication>,
 ) {
   let processStore: ReturnType<typeof openAgentProcessStore> | undefined;
@@ -157,6 +157,11 @@ async function openRuntime(
     statePath = resolve(stateDir, "server.sqlite");
     prepareStateSchema(statePath, "server-process");
     registry = openAgentRegistry(statePath);
+    {
+      // Agents from before panel accounts, or from a restored backup, join the first administrator.
+      const admin = authentication.oldestAdmin();
+      if (admin) registry.adoptUnownedAgents(admin);
+    }
     skills = await openSkills(stateDir, (id) => !!registry.get(id));
     sharedEngine = await prepareSharedEngine(stateDir, registry.listIds());
     {
@@ -1119,6 +1124,7 @@ async function openRuntime(
             ),
         },
         registerAgent: processAgents.register,
+        agentOwnership: registry,
         connectTelegram: async (id, ownerId, token) => {
           await linkTelegram(id, ownerId, token);
           if (runtimeReady(id)) registeredBots?.start(id);
@@ -1404,7 +1410,7 @@ async function main() {
       throw error;
     }
   }
-  const sessions = new Map<string, number>();
+  const sessions: PanelSessions = new Map();
   let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
   const requests = new Set<Promise<void>>();
   let terminating = false;

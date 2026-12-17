@@ -11,7 +11,7 @@ The self-hosted app is free. You provide the server and AI provider connection.
 ## Get started
 
 1. [Install Nimbot with Docker](https://docs.nimbot.link/installation/). If you're coming from the older per-agent Docker layout, [start with a new data volume](https://docs.nimbot.link/installation/) and keep your old data.
-2. Open the installer’s activation link and create your administrator password, or sign in if a password is already configured. Create an agent. From the agent's **Telegram**, **Discord**, or **WhatsApp** page, connect a bot or a WhatsApp Business number. You can connect several.
+2. Open the installer’s activation link and create the first administrator account, or sign in if one is already configured. Installations upgraded from a single panel password sign in as `admin`. Create an agent. From the agent's **Telegram**, **Discord**, or **WhatsApp** page, connect a bot or a WhatsApp Business number. You can connect several.
 3. Connect a provider from **AI providers**. Under **Model and usage**, choose a model for your agent or use the default.
 4. Send the bot a private message from the owner account you configured. The first message links your chat and starts your first task.
 
@@ -36,6 +36,8 @@ See the [first-agent setup guide](https://docs.nimbot.link/first-agent/) for ste
 - Inspect persistent MCP history from each integration: connection tests, discovery and tool execution share an attempt reference with logs and model diagnostics. History retains seven days and at most 5,000 attempts globally, including when logging is disabled.
 - Connect HTTPS and local `npx`, `pnpm dlx`, or `uvx` MCP tools. Local integrations start in the background when enabled and at application startup, and share one persistent process across authorized agents. Monitor readiness and bounded restart attempts in the panel, configure shared credentials or public and private environment variables, and manage per-agent access. Successful setup and connection tests save and enable new compatible tools automatically; individual tools can be disabled afterward. Enabled tools run without chat approval by default, including writes. Agents can also hand off work to other agents with owner approval. [Application tools](ARCHITECTURE.md#application-tools)
 
+- Share one installation with several people. Administrators invite others from **Users** with single-use links that expire after seven days, choose each person's role, and can disable accounts or reset passwords. A member sees and manages only the agents they own; administrators manage every agent and the installation-wide settings (AI providers, MCP catalog, Git credentials, shared rules and skills, backups). Accounts are an organizational separation, not isolation: see [Security limitations](#security-limitations).
+
 - Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents and local MCP integrations that invoke Git over HTTPS. [Git credentials](https://docs.nimbot.link/git/)
 
 ## Panel language
@@ -48,7 +50,7 @@ Docker runs the panel, server, and one process per agent in a single non-root co
 
 ## Security limitations
 
-Agents and the server share one OS account. An agent with terminal access can read or change other agents’ files and access installation secrets. Use separate installations when you need isolation. A customer-facing agent has no terminal or files, but every user can see what its instructions, rules, reference information, and enabled MCP tools give it. [Security limitations](https://docs.nimbot.link/security/)
+Agents and the server share one OS account. An agent with terminal access can read or change other agents’ files and access installation secrets, including those of agents that belong to other panel users. Panel accounts only control what each person sees and manages in the panel. Use separate installations when you need isolation between people. A customer-facing agent has no terminal or files, but every user can see what its instructions, rules, reference information, and enabled MCP tools give it. [Security limitations](https://docs.nimbot.link/security/)
 
 ## Documentation
 

@@ -34,12 +34,14 @@ activation link after the Server starts:
 NIMBOT_MODE=native node --env-file-if-exists=.env apps/server/dist/setup-link.js
 ```
 
-Open that private link and choose a password. It is saved as a scrypt hash under
-`.nimbot-native/panel-auth/` and survives restarts. If you restart before completing
-setup, get a new link using the same command. Alternatively, set
-`PANEL_PASSWORD_HASH` using `pnpm panel:password`, or set `PANEL_PASSWORD` in your
-private environment. The hash takes priority, followed by the plaintext environment
-setting, then the saved hash. `pnpm dev` builds and
+Open that private link and create the first administrator account. Accounts are
+saved with scrypt hashes in `.nimbot-native/panel-auth/users.json` and survive
+restarts. If you restart before completing setup, get a new link using the same
+command. Alternatively, set `PANEL_PASSWORD_HASH` using `pnpm panel:password`, or
+set `PANEL_PASSWORD` in your private environment. Either one creates the first
+administrator, `admin`, only while no account exists; the hash takes priority,
+followed by the plaintext setting, then a legacy saved `password-hash`. Invite more
+people from **Users** in the panel. `pnpm dev` builds and
 serves the panel, selects native mode, and detects the shared Chromium cache.
 Re-run it after source changes. See [Panel development](#panel-development) for
 hot reload.

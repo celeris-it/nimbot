@@ -1,6 +1,6 @@
 import { ChatFileError } from "./web-chat-files.js";
 import { ATTACHMENT_LIMIT } from "../telegram/telegram-attachments.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { panelError } from "../panel/panel-errors.js";
 import type { createWebChat } from "./web-chat.js";
@@ -22,6 +22,8 @@ const cursor = z
 export function createChatPanel(
   chat: ReturnType<typeof createWebChat>,
   exists: (id: string) => boolean,
+  /** Whether the signed-in account may see the agent; route guards cover agent paths. */
+  visible: (c: Context, id: string) => boolean = () => true,
 ) {
   const app = new Hono();
   app.get("/chat/updates", (c) => {
@@ -30,7 +32,9 @@ export function createChatPanel(
     const updates = chat.updates(parsed.data);
     return c.json({
       ...updates,
-      replies: updates.replies.filter((reply) => exists(reply.agentId)),
+      replies: updates.replies.filter(
+        (reply) => exists(reply.agentId) && visible(c, reply.agentId),
+      ),
     });
   });
   app.post("/agents/:id/chat/files", async (c) => {

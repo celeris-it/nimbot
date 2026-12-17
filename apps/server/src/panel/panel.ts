@@ -23,7 +23,11 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { verifyPassword } from "./panel-auth.js";
-import type { PanelAuthentication } from "./panel-authentication.js";
+import {
+  STATIC_ADMIN,
+  type PanelAuthentication,
+  type PanelIdentity,
+} from "./panel-authentication.js";
 import type { HostStatus } from "../host/agent-host.js";
 import type { PanelConfig } from "./panel-config.js";
 import type {
@@ -35,6 +39,8 @@ import type {
   HandoffMessage,
   PanelSession,
   PanelStatus,
+  PanelUsers,
+  PanelInvitationCreated,
   ScheduleList,
 } from "./panel-contracts.js";
 import {
@@ -52,6 +58,13 @@ import { isProviderId } from "../providers/provider-contracts.js";
 import { parseForm, validated } from "./validate.js";
 import {
   setupPasswordForm,
+  loginForm,
+  acceptInvitationForm,
+  invitationForm,
+  userChangeForm,
+  passwordResetForm,
+  passwordChangeForm,
+  agentOwnerForm,
   approvalRuleForm,
   confirmForm,
   processForm,
@@ -104,8 +117,22 @@ export interface RegisteredAgentSettings {
   saveToken?(id: string, token: string): Promise<void>;
   hostStatus?(id: string): Promise<HostStatus>;
 }
+/** A signed-in browser session. The epoch must match the account's current epoch. */
+export interface PanelSessionRecord {
+  userId: string;
+  epoch: number;
+  expires: number;
+}
+export type PanelSessions = Map<string, PanelSessionRecord>;
+type PanelEnv = { Variables: { user: PanelIdentity } };
+
 export interface PanelDeps {
   chat?: ReturnType<typeof createWebChat>;
+  /** Panel ownership of agents. Members only reach agents they own. */
+  agentOwnership?: Pick<
+    ReturnType<typeof import("../agents/agent-registry.js").openAgentRegistry>,
+    "get" | "setOwnerUser"
+  >;
   authentication?: PanelAuthentication;
   backups?: ReturnType<typeof createBackups>;
   executions?: ReturnType<
@@ -277,13 +304,24 @@ export interface PanelDeps {
 
 const ttl = 8 * 60 * 60 * 1000;
 const cookieName = "nimbot_session";
+const SESSIONS_PER_USER = 10;
+const MAX_SESSIONS = 200;
+const LOGIN_ATTEMPTS_PER_NAME = 5;
+const LOGIN_ATTEMPTS_TOTAL = 50;
+/** Installation-wide settings that only administrators manage. */
+const ADMIN_API =
+  /^\/api\/(?:providers|mcp|git-credentials|backups|users|invitations)(?:\/|$)|^\/api\/settings\/schedules$/;
+/** Shared rules and skills reach every agent; members may read them but not change them. */
+const SHARED_LIBRARY_API = /^\/api\/(?:rules|skills)(?:\/|$)/;
+const ADMIN_PAGES =
+  /^\/(?:providers|mcp|git-credentials|rules|skills|users)(?:\/|$)/;
 const panelDist = new URL("../../../panel/dist/", import.meta.url);
 
 export function createPanel(
   config: PanelConfig,
   deps: PanelDeps = {},
   now = Date.now,
-  sessions = new Map<string, number>(),
+  sessions: PanelSessions = new Map(),
 ) {
   const {
     registerAgent,
@@ -292,9 +330,10 @@ export function createPanel(
     listAgentIds,
     deleteAgent,
   } = deps;
-  const app = new Hono();
+  const app = new Hono<PanelEnv>();
   let attempts = 0;
   let windowEnd = 0;
+  const nameAttempts = new Map<string, number>();
   const secure = config.origin.startsWith("https:");
   const authentication = deps.authentication;
   app.use(
@@ -472,6 +511,11 @@ export function createPanel(
       : entry(c),
   );
   app.get("/setup", entry);
+  app.get("/invite", (c) =>
+    authentication && !authentication.ready
+      ? c.json(panelError("authentication_unavailable"), 503)
+      : entry(c),
+  );
   app.get("/api/auth/status", (c) => {
     if (authentication && !authentication.ready)
       return c.json(panelError("authentication_unavailable"), 503);
@@ -479,12 +523,21 @@ export function createPanel(
       setupRequired: authentication?.pending ?? false,
     } satisfies PanelAuthStatus);
   });
-  const createSession = (c: Context) => {
-    for (const [id, expires] of sessions)
-      if (expires <= now()) sessions.delete(id);
-    if (sessions.size >= 10) sessions.delete(sessions.keys().next().value!);
+  const createSession = (c: Context, user: PanelIdentity) => {
+    for (const [id, session] of sessions)
+      if (session.expires <= now()) sessions.delete(id);
+    const own = [...sessions].filter(
+      ([, session]) => session.userId === user.id,
+    );
+    if (own.length >= SESSIONS_PER_USER) sessions.delete(own[0]![0]);
+    if (sessions.size >= MAX_SESSIONS)
+      sessions.delete(sessions.keys().next().value!);
     const id = randomBytes(32).toString("hex");
-    sessions.set(id, now() + ttl);
+    sessions.set(id, {
+      userId: user.id,
+      epoch: user.epoch,
+      expires: now() + ttl,
+    });
     setCookie(c, cookieName, id, {
       httpOnly: true,
       secure,
@@ -509,21 +562,17 @@ export function createPanel(
         c.header("Retry-After", String(retry));
         return c.json(panelError("login_rate_limited"), 429);
       }
-      const parsed = await parseForm(
-        c,
-        setupPasswordForm,
-        "invalid_setup_password",
-      );
+      const parsed = await parseForm(c, setupPasswordForm, "invalid_account");
       if (parsed.response) return parsed.response;
-      const { token, password } = parsed.data;
+      const { token, username, password } = parsed.data;
       try {
-        const result = await authentication.setup(token, password);
+        const result = await authentication.setup(token, username, password);
         if (result === "complete")
           return c.json(panelError("setup_complete"), 409);
         if (result === "invalid_token")
           return c.json(panelError("invalid_setup_token"), 403);
         sessions.clear();
-        createSession(c);
+        createSession(c, result);
         return c.json({ authenticated: true });
       } catch {
         return c.json(panelError("setup_save_failed"), 503);
@@ -538,26 +587,93 @@ export function createPanel(
       return c.json(panelError("setup_required"), 409);
     if (now() >= windowEnd) {
       attempts = 0;
+      nameAttempts.clear();
       windowEnd = now() + 15 * 60 * 1000;
     }
-    if (attempts >= 5) {
+    const body = loginForm.safeParse(await c.req.parseBody({ all: true }));
+    const username = body.success ? (body.data.username ?? "").trim() : "";
+    const key = username.toLowerCase();
+    const named = nameAttempts.get(key) ?? 0;
+    if (attempts >= LOGIN_ATTEMPTS_TOTAL || named >= LOGIN_ATTEMPTS_PER_NAME) {
       c.header("Retry-After", String(Math.ceil((windowEnd - now()) / 1000)));
       return c.json(panelError("login_rate_limited"), 429);
     }
     attempts++;
-    const body = await c.req.parseBody({ all: true });
-    if (
-      typeof body.password !== "string" ||
-      body.password.length > 256 ||
-      !(await (authentication
-        ? authentication.verify(body.password)
-        : verifyPassword(body.password, config.passwordHash)))
-    )
-      return c.json(panelError("incorrect_password"), 401);
-    attempts = 0;
-    createSession(c);
+    if (nameAttempts.size >= 1000) nameAttempts.clear();
+    nameAttempts.set(key, named + 1);
+    let user: PanelIdentity | undefined;
+    if (body.success)
+      user = authentication
+        ? await authentication.verify(username, body.data.password)
+        : (await verifyPassword(body.data.password, config.passwordHash))
+          ? STATIC_ADMIN
+          : undefined;
+    if (!user) return c.json(panelError("incorrect_password"), 401);
+    // Only failures count toward the limits.
+    attempts--;
+    nameAttempts.delete(key);
+    createSession(c, user);
     return api ? c.json({ authenticated: true }) : c.redirect("/", 303);
   };
+  const identity = (id: string) =>
+    authentication
+      ? authentication.identity(id)
+      : id === STATIC_ADMIN.id
+        ? STATIC_ADMIN
+        : undefined;
+  // Invitation links work without a session; the token is the credential.
+  app.get("/api/invitations/status", (c) => {
+    if (!authentication?.ready)
+      return c.json(panelError("authentication_unavailable"), 503);
+    const role = authentication.invitationRole(
+      c.req.query("token") ?? "",
+      now(),
+    );
+    return role
+      ? c.json({ role })
+      : c.json(panelError("invalid_invitation"), 404);
+  });
+  app.post(
+    "/api/invitations/accept",
+    bodyLimit({
+      maxSize: 4096,
+      onError: (c) => c.json(panelError("request_too_large"), 413),
+    }),
+    async (c) => {
+      if (!authentication?.ready || authentication.pending)
+        return c.json(panelError("authentication_unavailable"), 503);
+      const retry = authentication.setupRetryAfter(now());
+      if (retry) {
+        c.header("Retry-After", String(retry));
+        return c.json(panelError("login_rate_limited"), 429);
+      }
+      const parsed = await parseForm(
+        c,
+        acceptInvitationForm,
+        "invalid_account",
+      );
+      if (parsed.response) return parsed.response;
+      const { token, username, password } = parsed.data;
+      try {
+        const result = await authentication.acceptInvitation(
+          token,
+          username,
+          password,
+          now(),
+        );
+        if (result === "invalid_invitation")
+          return c.json(panelError("invalid_invitation"), 403);
+        if (result === "username_taken")
+          return c.json(panelError("username_taken"), 409);
+        if (result === "user_limit")
+          return c.json(panelError("user_limit"), 409);
+        createSession(c, result);
+        return c.json({ authenticated: true }, 201);
+      } catch {
+        return c.json(panelError("users_save_failed"), 503);
+      }
+    },
+  );
   for (const path of ["/login", "/api/login"])
     app.post(
       path,
@@ -573,33 +689,81 @@ export function createPanel(
         ? c.json(panelError("unauthorized"), 401)
         : c.redirect("/setup", 303);
     const id = getCookie(c, cookieName);
-    const expires = id ? sessions.get(id) : undefined;
-    if (!expires || expires <= now()) {
+    const session = id ? sessions.get(id) : undefined;
+    const user = session && identity(session.userId);
+    if (
+      !session ||
+      session.expires <= now() ||
+      !user ||
+      user.epoch !== session.epoch
+    ) {
       if (id) sessions.delete(id);
       return c.req.path.startsWith("/api/")
         ? c.json(panelError("unauthorized"), 401)
         : c.redirect("/login", 303);
     }
+    c.set("user", user);
+    if (user.role !== "admin") {
+      if (
+        ADMIN_API.test(c.req.path) ||
+        (!["GET", "HEAD"].includes(c.req.method) &&
+          SHARED_LIBRARY_API.test(c.req.path))
+      )
+        return c.json(panelError("admin_required"), 403);
+      if (c.req.method === "GET" && ADMIN_PAGES.test(c.req.path))
+        return c.redirect("/", 303);
+    }
     await next();
   });
-  app.get("/api/session", (c) =>
-    c.json({
+  const isAdmin = (c: Context<PanelEnv>) => c.get("user").role === "admin";
+  /** Administrators reach every agent; members only the agents they own. */
+  const canAccessAgent = (c: Context<PanelEnv>, id: string) => {
+    if (isAdmin(c)) return true;
+    const owner = deps.agentOwnership?.get(id)?.ownerUserId;
+    return !!owner && owner === c.get("user").id;
+  };
+  for (const path of ["/api/agents/:id", "/api/agents/:id/*"])
+    app.use(path, async (c, next) => {
+      if (!canAccessAgent(c, c.req.param("id")!))
+        return c.json(panelError("agent_not_found"), 404);
+      await next();
+    });
+  app.use("/agents/:id/*", async (c, next) => {
+    const id = c.req.param("id")!;
+    if (id !== "new" && !canAccessAgent(c, id)) return c.notFound();
+    await next();
+  });
+  const endUserSessions = (userId: string, keep?: string) => {
+    for (const [id, session] of sessions)
+      if (session.userId === userId && id !== keep) sessions.delete(id);
+  };
+  const activeUser = (userId: string) => !!identity(userId);
+  app.get("/api/session", (c) => {
+    const { id, username, role } = c.get("user");
+    const admin = role === "admin";
+    return c.json({
       authenticated: true,
+      user: { id, username, role },
       deploymentMode: deps.deploymentMode ?? "docker",
       capabilities: {
         createAgent: !!registerAgent,
-        ...(deps.providers ? { providers: true } : {}),
+        ...(admin && authentication ? { users: true } : {}),
+        ...(admin && deps.providers ? { providers: true } : {}),
         ...(deps.mcp ? { mcp: true } : {}),
-        ...(deps.gitCredentials ? { gitCredentials: true } : {}),
-        ...(deps.schedules ? { scheduleSettings: true } : {}),
+        ...(admin && deps.mcp ? { mcpCatalog: true } : {}),
+        ...(admin && (deps.rules || deps.skills)
+          ? { sharedLibraries: true }
+          : {}),
+        ...(admin && deps.gitCredentials ? { gitCredentials: true } : {}),
+        ...(admin && deps.schedules ? { scheduleSettings: true } : {}),
         ...(deps.rules ? { rules: true } : {}),
         ...(deps.skills ? { skills: true } : {}),
         ...(deps.executions ? { executions: true } : {}),
         ...(deps.chat ? { chat: true } : {}),
-        ...(deps.backups ? { backups: true } : {}),
+        ...(admin && deps.backups ? { backups: true } : {}),
       },
-    } satisfies PanelSession),
-  );
+    } satisfies PanelSession);
+  });
   const signOut = (c: Context) => {
     sessions.delete(getCookie(c, cookieName)!);
     deleteCookie(c, cookieName, { path: "/", secure, sameSite: "Strict" });
@@ -616,9 +780,146 @@ export function createPanel(
   if (deps.chat)
     app.route(
       "/api",
-      createChatPanel(deps.chat, (id) => !!getAgentSetup?.(id)),
+      createChatPanel(
+        deps.chat,
+        (id) => !!getAgentSetup?.(id),
+        (c, id) => canAccessAgent(c as Context<PanelEnv>, id),
+      ),
     );
   app.post("/api/logout", signOut);
+  app.post("/api/account/password", async (c) => {
+    if (!authentication) return c.json(panelError("users_save_failed"), 503);
+    const form = await parseForm(
+      c,
+      passwordChangeForm,
+      "invalid_password_change",
+    );
+    if (form.response) return form.response;
+    const user = c.get("user");
+    try {
+      const result = await authentication.changePassword(
+        user.id,
+        form.data.currentPassword,
+        form.data.password,
+      );
+      if (result === "incorrect_password")
+        return c.json(panelError("current_password_incorrect"), 403);
+      if (result === "not_found")
+        return c.json(panelError("unauthorized"), 401);
+    } catch {
+      return c.json(panelError("users_save_failed"), 503);
+    }
+    // Other browsers sign in again; this one continues with a fresh session.
+    endUserSessions(user.id);
+    const updated = identity(user.id);
+    if (updated) createSession(c, updated);
+    return c.json({ saved: true });
+  });
+  if (authentication) {
+    app.get("/api/users", (c) =>
+      c.json({
+        users: authentication.users(),
+        invitations: authentication.invitations(now()),
+      } satisfies PanelUsers),
+    );
+    app.post("/api/users/:userId", async (c) => {
+      const form = await parseForm(c, userChangeForm, "invalid_user_change");
+      if (form.response) return form.response;
+      const userId = c.req.param("userId");
+      try {
+        const result = await authentication.updateUser(
+          userId,
+          {
+            role: form.data.role,
+            disabled:
+              form.data.disabled === undefined
+                ? undefined
+                : form.data.disabled === "true",
+          },
+          now(),
+        );
+        if (result === "not_found")
+          return c.json(panelError("user_not_found"), 404);
+        if (result === "last_admin")
+          return c.json(panelError("last_admin"), 409);
+      } catch {
+        return c.json(panelError("users_save_failed"), 503);
+      }
+      if (form.data.disabled === "true") endUserSessions(userId);
+      return c.json({ saved: true });
+    });
+    app.post("/api/users/:userId/password", async (c) => {
+      const form = await parseForm(c, passwordResetForm, "invalid_account");
+      if (form.response) return form.response;
+      const userId = c.req.param("userId");
+      try {
+        if (
+          (await authentication.setPassword(userId, form.data.password)) ===
+          "not_found"
+        )
+          return c.json(panelError("user_not_found"), 404);
+      } catch {
+        return c.json(panelError("users_save_failed"), 503);
+      }
+      endUserSessions(userId);
+      // An administrator resetting their own password stays signed in here.
+      const self = c.get("user");
+      if (self.id === userId) {
+        const updated = identity(userId);
+        if (updated) createSession(c, updated);
+      }
+      return c.json({ saved: true });
+    });
+    app.post("/api/invitations", async (c) => {
+      const form = await parseForm(c, invitationForm, "invalid_user_change");
+      if (form.response) return form.response;
+      try {
+        const invitation = await authentication.createInvitation(
+          c.get("user").id,
+          form.data.role,
+          now(),
+        );
+        return c.json(
+          {
+            id: invitation.id,
+            link: `${config.origin}/invite#token=${invitation.token}`,
+            expiresAt: invitation.expiresAt,
+          } satisfies PanelInvitationCreated,
+          201,
+        );
+      } catch {
+        return c.json(panelError("users_save_failed"), 503);
+      }
+    });
+    app.post("/api/invitations/:invitationId/revoke", async (c) => {
+      try {
+        return (await authentication.revokeInvitation(
+          c.req.param("invitationId"),
+          now(),
+        ))
+          ? c.json({ revoked: true })
+          : c.json(panelError("invitation_not_found"), 404);
+      } catch {
+        return c.json(panelError("users_save_failed"), 503);
+      }
+    });
+  }
+  if (deps.agentOwnership) {
+    const ownership = deps.agentOwnership;
+    app.post("/api/agents/:id/owner", async (c) => {
+      if (!isAdmin(c)) return c.json(panelError("admin_required"), 403);
+      const form = await parseForm(c, agentOwnerForm, "invalid_agent_owner");
+      if (form.response) return form.response;
+      if (!activeUser(form.data.ownerUserId))
+        return c.json(panelError("invalid_agent_owner"), 400);
+      try {
+        ownership.setOwnerUser(c.req.param("id"), form.data.ownerUserId);
+      } catch {
+        return c.json(panelError("agent_not_found"), 404);
+      }
+      return c.json({ saved: true });
+    });
+  }
   if (deps.backups) {
     const backups = deps.backups;
     app.get("/api/backups", (c) => c.json(backups.status()));
@@ -1028,7 +1329,16 @@ export function createPanel(
     ),
     (c) =>
       deps.usage
-        ? c.json(deps.usage.overview(c.req.valid("query").days))
+        ? c.json(
+            deps.usage.overview(
+              c.req.valid("query").days,
+              isAdmin(c)
+                ? undefined
+                : (listAgentIds?.() ?? []).filter((id) =>
+                    canAccessAgent(c, id),
+                  ),
+            ),
+          )
         : c.json(panelError("usage_unavailable"), 503),
   );
   app.get(
@@ -1061,7 +1371,9 @@ export function createPanel(
   app.get("/api/agents/:id/peers", (c) =>
     c.json({
       grants: deps.peers!.grants.list(c.req.param("id")),
-      candidates: deps.peers!.candidates(c.req.param("id")),
+      candidates: deps
+        .peers!.candidates(c.req.param("id"))
+        .filter((candidate) => canAccessAgent(c, candidate.id)),
     }),
   );
   for (const action of ["grant", "revoke"] as const)
@@ -1070,6 +1382,8 @@ export function createPanel(
       if (form.response) return form.response;
       const { target, permission } = form.data;
       const id = c.req.param("id");
+      if (action === "grant" && !canAccessAgent(c, target))
+        return c.json(panelError("grant_owner_mismatch"), 400);
       if (action === "revoke")
         return deps.peers!.grants.revoke(id, target, permission)
           ? c.json({ revoked: true })
@@ -1346,10 +1660,41 @@ export function createPanel(
     const hostState = await agentSettings?.hostStatus?.(id);
     const settings = agentSettings?.get(id);
     const discordConnection = deps.discord?.get(id);
+    const registered = deps.agentOwnership?.get(id);
+    const admin = isAdmin(c);
+    const creator = registered?.createdByAgentId
+      ? deps.agentOwnership?.get(registered.createdByAgentId)
+      : undefined;
     return c.json({
       id,
       ...setup,
       settings,
+      ...(registered
+        ? {
+            owner: registered.ownerUserId
+              ? {
+                  userId: registered.ownerUserId,
+                  username:
+                    authentication?.ready && !authentication.pending
+                      ? (authentication
+                          .users()
+                          .find((user) => user.id === registered.ownerUserId)
+                          ?.username ?? null)
+                      : null,
+                }
+              : null,
+            createdBy: registered.createdByAgentId
+              ? {
+                  id: registered.createdByAgentId,
+                  // Names of agents the account can't open stay hidden.
+                  name:
+                    creator && canAccessAgent(c, creator.id)
+                      ? creator.name
+                      : null,
+                }
+              : null,
+          }
+        : {}),
       whatsapp: deps.whatsapp ? whatsappDetail(id) : undefined,
       discord: deps.discord
         ? {
@@ -1384,6 +1729,7 @@ export function createPanel(
               }
             : undefined,
         delete: !!deleteAgent,
+        ...(registered && admin ? { manageOwner: !!authentication } : {}),
       },
     } satisfies AgentDetail);
   });
@@ -1623,8 +1969,20 @@ export function createPanel(
       "invalid_agent_settings",
     );
     if (form.response) return form.response;
+    const user = c.get("user");
+    const { ownerUserId: requestedOwner, ...input } = form.data;
+    if (requestedOwner !== undefined && requestedOwner !== user.id) {
+      if (!isAdmin(c)) return c.json(panelError("admin_required"), 403);
+      if (!activeUser(requestedOwner))
+        return c.json(panelError("invalid_agent_owner"), 400);
+    }
     try {
-      const result = await registerAgent(form.data);
+      // Without accounts, the static administrator owns nothing in particular.
+      const result = await registerAgent(
+        authentication
+          ? { ...input, ownerUserId: requestedOwner ?? user.id }
+          : input,
+      );
       return c.json(result, 201);
     } catch {
       return c.json(panelError("agent_create_failed"), 400);
@@ -1669,7 +2027,7 @@ export function createPanel(
     c.json({
       agents: (listAgentIds?.() ?? []).flatMap((id) => {
         const setup = getAgentSetup?.(id);
-        if (!setup) return [];
+        if (!setup || !canAccessAgent(c, id)) return [];
         const discordConnection = deps.discord?.get(id);
         return [
           {
@@ -1748,6 +2106,7 @@ export function createPanel(
     app.get("/agents/:id/providers", (c) => c.redirect("/providers", 303));
   }
   app.get("/settings", entry);
+  if (authentication) app.get("/users", entry);
   if (deps.rules) app.get("/rules", entry);
   if (deps.skills) app.get("/skills", entry);
   if (deps.mcp) {

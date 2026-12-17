@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 for (const language of ["en", "es"] as const) {
-  test(`creates the administrator password from an activation link in ${language}`, async ({
+  test(`creates the administrator account from an activation link in ${language}`, async ({
     page,
     request,
   }) => {
@@ -15,16 +15,18 @@ for (const language of ["en", "es"] as const) {
     await page.goto(`/setup#token=${token}`);
     await expect(page).toHaveURL(/\/setup$/);
     const password = "my administrator password";
-    const label =
-      language === "en"
-        ? "Administrator password"
-        : "Contraseña de administración";
+    const label = language === "en" ? "Password" : "Contraseña";
+    const usernameLabel = language === "en" ? "Username" : "Nombre de usuario";
     const confirmation =
       language === "en" ? "Confirm password" : "Confirmar contraseña";
     const submit =
       language === "en"
-        ? "Save password and open panel"
-        : "Guardar contraseña y abrir el panel";
+        ? "Create account and open panel"
+        : "Crear cuenta y abrir el panel";
+    await expect(page.getByLabel(usernameLabel, { exact: true })).toHaveValue(
+      "admin",
+    );
+    await page.getByLabel(usernameLabel, { exact: true }).fill("owner");
     await page.getByLabel(label, { exact: true }).fill(password);
     await page
       .getByLabel(confirmation, { exact: true })
@@ -60,6 +62,7 @@ for (const language of ["en", "es"] as const) {
       })
       .click();
     await expect(page).toHaveURL(/\/login$/);
+    await page.getByLabel(usernameLabel, { exact: true }).fill("owner");
     await page.getByLabel(label, { exact: true }).fill(password);
     await page
       .getByRole("button", {

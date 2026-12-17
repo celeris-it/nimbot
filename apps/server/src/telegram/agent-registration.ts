@@ -11,6 +11,8 @@ export interface AgentRegistrationInput {
   ownerId?: number;
   token?: string;
   globalListening?: boolean;
+  /** Panel account that manages the new agent. */
+  ownerUserId?: string | null;
 }
 
 type VerifyTelegramBot = (
@@ -81,7 +83,8 @@ export function createAgentRegistration(
 ) {
   return async (input: AgentRegistrationInput) => {
     const name = input.name.trim();
-    const { instructions, ownerId, token, globalListening } = input;
+    const { instructions, ownerId, token, globalListening, ownerUserId } =
+      input;
     if (
       !name ||
       name.length > 128 ||
@@ -98,14 +101,20 @@ export function createAgentRegistration(
         token,
         (bot, ref) =>
           registry.registerLinkedAgent(
-            { id, name, ownerId, instructions, globalListening },
+            { id, name, ownerId, instructions, globalListening, ownerUserId },
             bot,
             ref,
           ),
         verify,
       );
     } else {
-      registry.createPending({ id, name, instructions, globalListening });
+      registry.createPending({
+        id,
+        name,
+        instructions,
+        globalListening,
+        ownerUserId,
+      });
     }
 
     // Keep saved setup recoverable when runtime startup fails.

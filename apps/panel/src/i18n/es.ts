@@ -238,26 +238,27 @@ export const spanish = {
 
   "Panel authentication is unavailable. Wait a moment and try again.":
     "La autenticación del panel no está disponible. Espera un momento y vuelve a intentarlo.",
-  "Create your administrator password using the activation link.":
-    "Crea tu contraseña de administrador usando el enlace de activación.",
-  "The administrator password is already configured. Sign in to continue.":
-    "La contraseña de administrador ya está configurada. Inicia sesión para continuar.",
+  "Create your administrator account using the activation link.":
+    "Crea tu cuenta de administrador usando el enlace de activación.",
+  "The administrator account is already configured. Sign in to continue.":
+    "La cuenta de administrador ya está configurada. Inicia sesión para continuar.",
   "This activation link is invalid. Get the current link from your server.":
     "Este enlace de activación no es válido. Obtén el enlace actual desde tu servidor.",
   "Passwords must match and be between 8 and 256 characters long.":
     "Las contraseñas deben coincidir y tener entre 8 y 256 caracteres.",
   "Could not save the password. Check the server's data directory and try again.":
     "No se pudo guardar la contraseña. Revisa el directorio de datos del servidor y vuelve a intentarlo.",
-  "Create administrator password": "Crear contraseña de administrador",
+  "Create administrator account": "Crear cuenta de administrador",
   "Open the activation link shown by the installer. To get it again, run the setup-link command on your server.":
     "Abre el enlace de activación que mostró el instalador. Para obtenerlo de nuevo, ejecuta el comando setup-link en tu servidor.",
-  "Choose a password to protect your administration panel.":
-    "Elige una contraseña para proteger tu panel de administración.",
+  "Choose the username and password of the first administrator. You can invite more people later.":
+    "Elige el nombre de usuario y la contraseña del primer administrador. Más adelante puedes invitar a otras personas.",
   "Use 8–256 characters. You can paste a password from your password manager.":
     "Usa entre 8 y 256 caracteres. Puedes pegar una contraseña desde tu gestor de contraseñas.",
   "Confirm password": "Confirmar contraseña",
-  "Save password and open panel": "Guardar contraseña y abrir el panel",
-  "Use your administrator password.": "Usa tu contraseña de administrador.",
+  "Create account and open panel": "Crear cuenta y abrir el panel",
+  "Use the account an administrator invited you to. Installations upgraded from a single password sign in as admin.":
+    "Usa la cuenta a la que te invitó un administrador. Las instalaciones actualizadas desde una contraseña única inician sesión como admin.",
 
   "Runtime temporary files and engine caches are excluded. Tools may download dependencies again after restoration.":
     "Se excluyen los archivos temporales de ejecución y las cachés del motor. Las herramientas pueden volver a descargar dependencias después de la restauración.",
@@ -678,7 +679,8 @@ export const spanish = {
   "Your agent workspace.": "Tu espacio de trabajo para agentes.",
   "Sign in to check the status of your installation.":
     "Inicia sesión para consultar el estado de tu instalación.",
-  "Administrator password": "Contraseña de administración",
+  Username: "Nombre de usuario",
+  Password: "Contraseña",
   "Use the password configured on your server.":
     "Usa la contraseña configurada en tu servidor.",
   "Signing in…": "Iniciando sesión…",
@@ -1503,8 +1505,8 @@ export const spanish = {
   "Request too large.": "La solicitud es demasiado grande.",
   "Too many attempts. Try again in 15 minutes.":
     "Demasiados intentos. Vuelve a intentarlo en 15 minutos.",
-  "Incorrect password. Try again.":
-    "Contraseña incorrecta. Vuelve a intentarlo.",
+  "Incorrect username or password. Try again.":
+    "Usuario o contraseña incorrectos. Vuelve a intentarlo.",
   Unauthorized: "Falta autorización.",
   "Agent not found.": "No se encontró el agente.",
   "Schedules unavailable.": "Las programaciones no están disponibles.",
@@ -1896,4 +1898,93 @@ export const spanish = {
   "Enter a valid URL.": "Ingresa una URL válida.",
   "Check the value entered in this field.":
     "Revisa el valor ingresado en este campo.",
+
+  // Panel accounts
+  Users: "Usuarios",
+  "Create your account": "Crea tu cuenta",
+  Administrator: "Administrador",
+  Member: "Miembro",
+  Used: "Usada",
+  Revoked: "Revocada",
+  Expired: "Vencida",
+  "Invitation link copied.": "Enlace de invitación copiado.",
+  "Copy the link manually.": "Copia el enlace manualmente.",
+  "Password reset. That user's sessions have ended.":
+    "Contraseña restablecida. Se cerraron las sesiones de ese usuario.",
+  "Members see and manage only the agents they own. Administrators manage every agent, the users and the installation settings.":
+    "Los miembros solo ven y administran sus propios agentes. Los administradores gestionan todos los agentes, los usuarios y la configuración de la instalación.",
+  "This is not isolation. Agents with terminal access can read other users' agents and installation secrets. Use separate installations for people who must not share data.":
+    "Esto no es aislamiento. Los agentes con acceso a la terminal pueden leer los agentes de otros usuarios y los secretos de la instalación. Usa instalaciones separadas para personas que no deben compartir datos.",
+  "Users unavailable.": "Usuarios no disponibles.",
+  "Retry loading users": "Reintentar la carga de usuarios",
+  Accounts: "Cuentas",
+  "(you)": "(tú)",
+  "Role for {0}": "Rol de {0}",
+  "Role saved.": "Rol guardado.",
+  "User disabled. Their sessions have ended.":
+    "Usuario desactivado. Se cerraron sus sesiones.",
+  "User enabled.": "Usuario activado.",
+  Disable: "Desactivar",
+  Enable: "Activar",
+  "Reset password": "Restablecer contraseña",
+  "New password for {0}": "Nueva contraseña para {0}",
+  "Save password": "Guardar contraseña",
+  Invitations: "Invitaciones",
+  "An invitation link works once and expires after 7 days. The invited person chooses their own username and password.":
+    "Un enlace de invitación funciona una sola vez y vence a los 7 días. La persona invitada elige su nombre de usuario y su contraseña.",
+  Role: "Rol",
+  "Create invitation link": "Crear enlace de invitación",
+  "Copy this link now. It won't be shown again. Anyone with the link can create an account.":
+    "Copia este enlace ahora. No se volverá a mostrar. Cualquiera que tenga el enlace puede crear una cuenta.",
+  "Copy link": "Copiar enlace",
+  "Created {0} by {1}": "Creada el {0} por {1}",
+  "Used by {0}": "Usada por {0}",
+  "Expires {0}": "Vence el {0}",
+  "Invitation revoked.": "Invitación revocada.",
+  "This invitation is invalid, expired or already used. Ask an administrator for a new link.":
+    "Esta invitación no es válida, venció o ya se usó. Pide un enlace nuevo a un administrador.",
+  "You were invited as an administrator. You'll manage every agent, the users and the installation settings.":
+    "Te invitaron como administrador. Gestionarás todos los agentes, los usuarios y la configuración de la instalación.",
+  "You were invited as a member. You'll manage the agents you create or that an administrator assigns to you.":
+    "Te invitaron como miembro. Administrarás los agentes que crees o que un administrador te asigne.",
+  "3–64 characters: letters, numbers, dots, dashes, underscores or @.":
+    "De 3 a 64 caracteres: letras, números, puntos, guiones, guiones bajos o @.",
+  "Your account": "Tu cuenta",
+  "Signed in as {0} ({1}). Changing your password signs out your other browsers.":
+    "Sesión iniciada como {0} ({1}). Al cambiar tu contraseña se cierran tus sesiones en otros navegadores.",
+  "Current password": "Contraseña actual",
+  "New password": "Nueva contraseña",
+  "Change password": "Cambiar contraseña",
+  "Password changed.": "Contraseña cambiada.",
+  Ownership: "Propiedad",
+  "The owner manages this agent in the panel. Administrators manage every agent.":
+    "El dueño administra este agente en el panel. Los administradores gestionan todos los agentes.",
+  Owner: "Dueño",
+  "No owner (administrators only)": "Sin dueño (solo administradores)",
+  "Created by agent": "Creado por el agente",
+  "Assign owner": "Asignar dueño",
+  "Choose a user": "Elige un usuario",
+  "Save owner": "Guardar dueño",
+  "accounts invitations members administrators":
+    "cuentas invitaciones miembros administradores",
+  "Use a 3 to 64 character username with letters, numbers, dots, dashes, underscores or @, and a password between 8 and 256 characters long. Passwords must match.":
+    "Usa un nombre de usuario de 3 a 64 caracteres con letras, números, puntos, guiones, guiones bajos o @, y una contraseña de 8 a 256 caracteres. Las contraseñas deben coincidir.",
+  "Only administrators can do this.":
+    "Solo los administradores pueden hacer esto.",
+  "User not found.": "No se encontró el usuario.",
+  "Keep at least one active administrator.":
+    "Debe quedar al menos un administrador activo.",
+  "That username is already in use. Choose another one.":
+    "Ese nombre de usuario ya está en uso. Elige otro.",
+  "This installation has reached its user limit.":
+    "Esta instalación alcanzó su límite de usuarios.",
+  "Choose a valid role or status.": "Elige un rol o un estado válido.",
+  "Invitation not found or no longer pending.":
+    "No se encontró la invitación o ya no está pendiente.",
+  "Could not save the account changes. Check the server's data directory and try again.":
+    "No se pudieron guardar los cambios de la cuenta. Revisa el directorio de datos del servidor y vuelve a intentarlo.",
+  "Enter your current password and a new password between 8 and 256 characters long. Passwords must match.":
+    "Ingresa tu contraseña actual y una nueva contraseña de 8 a 256 caracteres. Las contraseñas deben coincidir.",
+  "Your current password is incorrect.": "Tu contraseña actual es incorrecta.",
+  "Choose an active user as the owner.": "Elige un usuario activo como dueño.",
 } as const;

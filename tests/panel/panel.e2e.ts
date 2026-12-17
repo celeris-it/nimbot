@@ -8,7 +8,10 @@ async function openMcpTab(page: Page, name: string) {
 async function login(page: Page) {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Administrator password").fill("panel-test-password");
+  await page.getByLabel("Username").fill("admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("panel-test-password");
   await page.getByRole("button", { name: "Sign in to the panel" }).click();
   await expect(
     page.getByRole("heading", { name: "Your agents." }),
@@ -105,7 +108,8 @@ test("shows bot avatars in the dashboard and agent directory with initials as a 
 test("recovers an uncertain sign-in using the session", async ({ page }) => {
   await page.goto("/login");
   await page.route("**/api/login", (route) => route.abort(), { times: 1 });
-  const password = page.getByLabel("Administrator password");
+  await page.getByLabel("Username").fill("admin");
+  const password = page.getByLabel("Password", { exact: true });
   const submit = page.getByRole("button", { name: "Sign in to the panel" });
   await password.fill("panel-test-password");
   await submit.click();
@@ -137,7 +141,8 @@ test("disables sign-in submission while a keyboard request is pending", async ({
     await pending;
     await route.continue();
   });
-  const password = page.getByLabel("Administrator password");
+  await page.getByLabel("Username").fill("admin");
+  const password = page.getByLabel("Password", { exact: true });
   const submit = page.locator('button[type="submit"]');
   await password.fill("panel-test-password");
   await password.press("Enter");
@@ -156,11 +161,12 @@ test("shows a wrong password beside the field and returns focus to it", async ({
   page,
 }) => {
   await page.goto("/login");
-  const password = page.getByLabel("Administrator password");
+  await page.getByLabel("Username").fill("admin");
+  const password = page.getByLabel("Password", { exact: true });
   await password.fill("wrong-password");
   await page.keyboard.press("Enter");
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("Incorrect password");
+  await expect(alert).toContainText("Incorrect username or password");
   await expect(
     page.locator('section[aria-label="Sign in"] form').getByRole("alert"),
   ).toBeVisible();
@@ -171,7 +177,7 @@ test("shows a wrong password beside the field and returns focus to it", async ({
 
 test("reveals and hides a password field on request", async ({ page }) => {
   await page.goto("/login");
-  const password = page.getByLabel("Administrator password");
+  const password = page.getByLabel("Password", { exact: true });
   await password.fill("panel-test-password");
   await expect(password).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Show value" }).click();
@@ -2539,8 +2545,11 @@ test("supports keyboard navigation and narrow screens", async ({ page }) => {
     page.getByRole("link", { name: "Skip to main content" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByLabel("Administrator password").fill("panel-test-password");
-  await page.getByLabel("Administrator password").press("Enter");
+  await page.getByLabel("Username").fill("admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("panel-test-password");
+  await page.getByLabel("Password", { exact: true }).press("Enter");
   await expect(
     page.getByRole("heading", { name: "Your agents." }),
   ).toBeVisible();
@@ -3695,7 +3704,7 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/login");
-  await expect(page.getByLabel("Administrator password")).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   const card = page.locator('[data-ui="page-layout"]');
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(root).toHaveCSS("color-scheme", "light");
@@ -3737,7 +3746,7 @@ test("follows system appearance and remembers explicit theme choices", async ({
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(timeZone).not.toHaveValue("Europe/Paris");
   await page.goto("/login");
-  await expect(page.getByLabel("Administrator password")).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   await expect(root).toHaveAttribute("data-theme", "light");
 
   await page.goto("/settings");

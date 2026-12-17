@@ -10,6 +10,7 @@ async function login(page: Page, language = "en") {
     language,
   );
   await page.goto("/login");
+  await page.locator("#username").fill("admin");
   await page.locator('input[type="password"]').fill("panel-test-password");
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL("/");

@@ -26,6 +26,7 @@ test.describe("Spanish panel", () => {
         password.evaluate((field: HTMLInputElement) => field.validationMessage),
       )
       .toBe("Completa este campo.");
+    await page.locator("#username").fill("admin");
     await password.fill("panel-test-password");
     await selector.focus();
     await selector.selectOption("en");
@@ -36,16 +37,17 @@ test.describe("Spanish panel", () => {
     await expect(selector).toHaveValue("en");
     await selector.selectOption("browser");
     await expect(html).toHaveAttribute("lang", "es");
+    await page.locator("#username").fill("admin");
     await password.fill("wrong");
     await page
       .getByRole("button", { name: "Iniciar sesión en el panel" })
       .click();
     await expect(page.getByRole("alert")).toHaveText(
-      "Contraseña incorrecta. Vuelve a intentarlo.",
+      "Usuario o contraseña incorrectos. Vuelve a intentarlo.",
     );
     await selector.selectOption("en");
     await expect(page.getByRole("alert")).toHaveText(
-      "Incorrect password. Try again.",
+      "Incorrect username or password. Try again.",
     );
 
     for (const width of [320, 375, 1280]) {
@@ -65,8 +67,9 @@ test.describe("Spanish panel", () => {
     page,
   }) => {
     await page.goto("/login");
+    await page.getByLabel("Nombre de usuario").fill("admin");
     await page
-      .getByLabel("Contraseña de administración")
+      .getByLabel("Contraseña", { exact: true })
       .fill("panel-test-password");
     await page
       .getByRole("button", { name: "Iniciar sesión en el panel" })

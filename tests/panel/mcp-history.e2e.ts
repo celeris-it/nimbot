@@ -6,7 +6,10 @@ test("queries MCP history, opens and copies diagnostics, and recovers from empty
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/login");
-  await page.getByLabel("Administrator password").fill("panel-test-password");
+  await page.getByLabel("Username").fill("admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("panel-test-password");
   await page.getByRole("button", { name: "Sign in to the panel" }).click();
   await expect(
     page.getByRole("heading", { name: "Your agents." }),

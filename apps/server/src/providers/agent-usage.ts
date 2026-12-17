@@ -192,7 +192,12 @@ export function openAgentUsage(path: string, now = Date.now) {
         .all()
         .map((row) => String(row.id));
     },
-    overview(days: number): UsageOverview {
+    /** Limits task totals to the given agents when provided; quotas stay installation-wide. */
+    overview(days: number, agentIds?: readonly string[]): UsageOverview {
+      const scope = agentIds
+        ? " AND t.agent_id IN (SELECT value FROM json_each(?))"
+        : "";
+      const scoped = agentIds ? [JSON.stringify(agentIds)] : [];
       const dayMs = 86_400_000;
       const today = Math.floor(now() / dayMs) * dayMs;
       const from = today - (days - 1) * dayMs;
@@ -205,9 +210,9 @@ export function openAgentUsage(path: string, now = Date.now) {
           COALESCE(SUM(u.total_tokens), 0) AS tokens,
           COUNT(*) AS tasks, COALESCE(SUM(u.cost_usd IS NULL), 0) AS missing
         FROM task_usage u JOIN tasks t ON t.id = u.task_id
-        WHERE t.started_at >= ? GROUP BY day, providerId, modelId`,
+        WHERE t.started_at >= ?${scope} GROUP BY day, providerId, modelId`,
         )
-        .all(from);
+        .all(from, ...scoped);
       const perDay = new Map<number, UsageOverview["days"][number]>();
       for (let i = 0; i < days; i++)
         perDay.set(from + i * dayMs, {
@@ -257,9 +262,9 @@ export function openAgentUsage(path: string, now = Date.now) {
           `SELECT t.started_at / ${hourMs} AS hour,
           COALESCE(SUM(u.cost_usd), 0) AS cost, COALESCE(SUM(u.total_tokens), 0) AS tokens
         FROM task_usage u JOIN tasks t ON t.id = u.task_id
-        WHERE t.started_at >= ? GROUP BY hour`,
+        WHERE t.started_at >= ?${scope} GROUP BY hour`,
         )
-        .all(firstHour);
+        .all(firstHour, ...scoped);
       for (const row of hourRows) {
         const bucket = hourly[Number(row.hour) - firstHour / hourMs];
         if (!bucket) continue;

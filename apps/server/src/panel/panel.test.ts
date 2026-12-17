@@ -486,7 +486,7 @@ it("returns an actionable code alongside the existing sign-in error", async () =
   const response = await post("/api/login", { password: "incorrect" });
   expect(response.status).toBe(401);
   expect(await response.json()).toEqual({
-    error: "Incorrect password. Try again.",
+    error: "Incorrect username or password. Try again.",
     code: "incorrect_password",
   });
   expect((await get("/settings", "")).headers.get("location")).toBe("/login");
@@ -577,6 +577,11 @@ it("authenticates JSON session endpoints with the same cookie and invalidates lo
   const cookie = await login();
   expect(await (await get("/api/session", cookie)).json()).toEqual({
     authenticated: true,
+    user: {
+      id: "00000000-0000-4000-8000-000000000000",
+      username: "admin",
+      role: "admin",
+    },
     deploymentMode: "docker",
     capabilities: { createAgent: false },
   });

@@ -45,7 +45,7 @@ export function configurationOptions(
     "/settings#panel-language",
     t("language Spanish English"),
   );
-  if (capabilities.rules) {
+  if (capabilities.rules && capabilities.sharedLibraries) {
     add(
       t("Rules"),
       t("Shared rules"),
@@ -85,12 +85,20 @@ export function configurationOptions(
       "git github gitlab bitbucket tokens",
     );
   }
-  if (capabilities.mcp) {
+  if (capabilities.mcpCatalog) {
     add(
       t("MCP catalog"),
       "",
       "/mcp#mcp-catalog",
       t("external tools integrations"),
+    );
+  }
+  if (capabilities.users) {
+    add(
+      t("Users"),
+      "",
+      "/users",
+      t("accounts invitations members administrators"),
     );
   }
 

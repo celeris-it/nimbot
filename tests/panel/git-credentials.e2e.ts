@@ -4,7 +4,10 @@ test("manages shared Git credentials with masked tokens, translations and keyboa
   page,
 }) => {
   await page.goto("/login");
-  await page.getByLabel("Administrator password").fill("panel-test-password");
+  await page.getByLabel("Username").fill("admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("panel-test-password");
   await page.getByRole("button", { name: "Sign in to the panel" }).click();
   await expect(
     page.getByRole("heading", { name: "Your agents." }),

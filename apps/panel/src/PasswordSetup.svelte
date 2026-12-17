@@ -3,10 +3,15 @@
   import { onMount, tick } from "svelte";
   import { messages } from "./i18n/language.js";
   import { ApiError, post, request } from "./api.js";
-  import { ActionButton, PasswordField } from "./components/index.js";
+  import {
+    ActionButton,
+    PasswordField,
+    TextField,
+  } from "./components/index.js";
   import LanguageSelect from "./components/LanguageSelect.svelte";
   let { token, done }: { token: string; done: () => void } = $props();
   let pending = $state<boolean>();
+  let username = $state("admin");
   let password = $state("");
   let confirmation = $state("");
   let busy = $state(false);
@@ -38,7 +43,12 @@
     busy = true;
     failure = undefined;
     try {
-      await post("/api/auth/setup", { token, password, confirmation });
+      await post("/api/auth/setup", {
+        token,
+        username: username.trim(),
+        password,
+        confirmation,
+      });
       password = "";
       confirmation = "";
       done();
@@ -65,10 +75,10 @@
 
 <section
   data-ui="sign-in"
-  aria-label={$messages("Create administrator password")}
+  aria-label={$messages("Create administrator account")}
 >
   <small>{$messages("ADMINISTRATION")}</small>
-  <h1 tabindex="-1">{$messages("Create administrator password")}</h1>
+  <h1 tabindex="-1">{$messages("Create administrator account")}</h1>
   <div data-ui="sign-in-language">
     <label for="setup-language">{$messages("Language")}</label>
     <LanguageSelect id="setup-language" />
@@ -82,7 +92,7 @@
   {:else if !pending}
     <p>
       {$messages(
-        "The administrator password is already configured. Sign in to continue.",
+        "The administrator account is already configured. Sign in to continue.",
       )}
     </p>
     <ActionButton href="/login"
@@ -96,12 +106,31 @@
     </p>
   {:else}
     <p>
-      {$messages("Choose a password to protect your administration panel.")}
+      {$messages(
+        "Choose the username and password of the first administrator. You can invite more people later.",
+      )}
     </p>
     <div class="card">
       <form onsubmit={save} aria-describedby="form-error" aria-busy={busy}>
-        <label for="setup-password">{$messages("Administrator password")}</label
-        >
+        <label for="setup-username">{$messages("Username")}</label>
+        <TextField
+          id="setup-username"
+          name="username"
+          autocomplete="username"
+          required
+          minlength={3}
+          maxlength={64}
+          pattern={"[A-Za-z0-9][A-Za-z0-9._@\\-]{2,63}"}
+          spellcheck="false"
+          bind:value={username}
+          aria-describedby="setup-username-help form-error"
+        />
+        <p id="setup-username-help">
+          {$messages(
+            "3–64 characters: letters, numbers, dots, dashes, underscores or @.",
+          )}
+        </p>
+        <label for="setup-password">{$messages("Password")}</label>
         <PasswordField
           id="setup-password"
           name="password"
@@ -133,7 +162,7 @@
         <ActionButton variant="primary" type="submit" disabled={busy}>
           {busy
             ? $messages("Saving…")
-            : $messages("Save password and open panel")}
+            : $messages("Create account and open panel")}
         </ActionButton>
       </form>
     </div>

@@ -177,7 +177,7 @@ done
 "$ready" || fail 'Application did not become healthy within 120 seconds. Configuration and data were kept.'
 activation_url=$(docker exec "$container" node apps/server/dist/setup-link.js) || fail 'Could not read the activation link. Check application logs and retry.'
 printf '\nNimbot is ready at %s\nInstallation: %s\n'  "$panel_url" "$install_dir"
-printf 'Open this link to create your password or sign in:\n%s\n' "$activation_url"
+printf 'Open this link to create your administrator account or sign in:\n%s\n' "$activation_url"
 if [ "$panel_url" = "http://localhost:$panel_port" ]; then
   printf 'For a remote host: ssh -L %s:127.0.0.1:%s YOUR_USER@YOUR_SERVER\n' "$panel_port" "$panel_port"
 else

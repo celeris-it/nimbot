@@ -48,6 +48,19 @@ export interface RegisteredAgent {
   contactsTokenBudget: number | null;
   /** Days without messages after which a contact's conversation is deleted; null keeps it. */
   contactRetentionDays: number | null;
+  /** Panel account that manages the agent; null until an administrator adopts it. */
+  ownerUserId: string | null;
+  /** Administrator-granted permission to create agents through the `agent.create` tool. */
+  canCreateAgents: boolean;
+  /** The agent whose tool call created this agent, if any. */
+  createdByAgentId: string | null;
+}
+
+/** Identifies the tool invocation that created an agent, so a replay returns the same agent. */
+export interface AgentCreationSource {
+  agentId: string;
+  taskId: string;
+  invocationId: string;
 }
 
 /** Settings that only a global listening agent has. */
@@ -75,7 +88,12 @@ export function openAgentRegistry(path: string) {
     throw error;
   }
   const columns =
-    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText, contact_token_budget AS contactTokenBudget, contacts_token_budget AS contactsTokenBudget, contact_retention_days AS contactRetentionDays";
+    "id, name, owner_id AS ownerId, instructions, bot_id AS botId, bot_username AS botUsername, credential_ref AS credentialRef, global_listening AS globalListening, reference_text AS referenceText, contact_token_budget AS contactTokenBudget, contacts_token_budget AS contactsTokenBudget, contact_retention_days AS contactRetentionDays, owner_user_id AS ownerUserId, can_create_agents AS canCreateAgents, created_by_agent_id AS createdByAgentId";
+  const userId = (value: string | null | undefined) => {
+    if (value != null && !/^[a-f0-9-]{36}$/.test(value))
+      throw new Error("Invalid panel user");
+    return value ?? null;
+  };
   function assertBotAvailable(id: string, botId: number) {
     // Refuse accidental bot reuse, including a chat binding that outlived its agent row.
     if (
@@ -287,6 +305,7 @@ export function openAgentRegistry(path: string) {
         ownerId: number;
         instructions: string;
         globalListening?: boolean;
+        ownerUserId?: string | null;
       },
       bot: { id: number; username: string },
       credentialRef: string,
@@ -309,7 +328,7 @@ export function openAgentRegistry(path: string) {
       try {
         assertBotAvailable(agent.id, bot.id);
         db.prepare(
-          "INSERT INTO agents (id, name, owner_id, instructions, bot_id, bot_username, credential_ref, global_listening) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO agents (id, name, owner_id, instructions, bot_id, bot_username, credential_ref, global_listening, owner_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ).run(
           agent.id,
           name,
@@ -319,6 +338,7 @@ export function openAgentRegistry(path: string) {
           bot.username,
           credentialRef,
           agent.globalListening ? 1 : 0,
+          userId(agent.ownerUserId),
         );
         db.prepare(
           "INSERT INTO agent_processes (agent_id, desired_state) VALUES (?, 'stopped')",
@@ -358,6 +378,8 @@ export function openAgentRegistry(path: string) {
       ownerId?: number;
       instructions?: string;
       globalListening?: boolean;
+      ownerUserId?: string | null;
+      createdBy?: AgentCreationSource;
     }) {
       const name = agent.name.trim();
       const instructions = agent.instructions ?? "";
@@ -367,19 +389,25 @@ export function openAgentRegistry(path: string) {
         name.length > 128 ||
         instructions.length > 4000 ||
         (agent.ownerId !== undefined &&
-          (!Number.isSafeInteger(agent.ownerId) || agent.ownerId <= 0))
+          (!Number.isSafeInteger(agent.ownerId) || agent.ownerId <= 0)) ||
+        (agent.createdBy && agent.globalListening)
       )
         throw new Error("Invalid agent settings");
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare(
-          "INSERT INTO agents (id, name, owner_id, instructions, global_listening) VALUES (?, ?, ?, ?, ?)",
+          `INSERT INTO agents (id, name, owner_id, instructions, global_listening, owner_user_id,
+          created_by_agent_id, created_by_task_id, created_by_invocation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           agent.id,
           name,
           agent.ownerId ?? null,
           instructions,
           agent.globalListening ? 1 : 0,
+          userId(agent.ownerUserId),
+          agent.createdBy?.agentId ?? null,
+          agent.createdBy?.taskId ?? null,
+          agent.createdBy?.invocationId ?? null,
         );
         db.prepare(
           "INSERT INTO agent_processes (agent_id, desired_state) VALUES (?, 'stopped')",
@@ -456,11 +484,71 @@ export function openAgentRegistry(path: string) {
           `SELECT ${columns} FROM agents WHERE id = ? AND deleted_at IS NULL`,
         )
         .get(id) as unknown as
-        | (Omit<RegisteredAgent, "globalListening"> & {
+        | (Omit<RegisteredAgent, "globalListening" | "canCreateAgents"> & {
             globalListening: number;
+            canCreateAgents: number;
           })
         | undefined;
-      return row && { ...row, globalListening: row.globalListening === 1 };
+      return (
+        row && {
+          ...row,
+          globalListening: row.globalListening === 1,
+          canCreateAgents: row.canCreateAgents === 1,
+        }
+      );
+    },
+    /** Assigns the panel account that manages an agent. */
+    setOwnerUser(id: string, ownerUserId: string) {
+      const result = db
+        .prepare(
+          "UPDATE agents SET owner_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+        )
+        .run(userId(ownerUserId), id);
+      if (!result.changes) throw new Error("Agent is not registered");
+    },
+    /** Gives agents without a panel owner, such as those created before accounts, to an administrator. */
+    adoptUnownedAgents(ownerUserId: string): number {
+      return Number(
+        db
+          .prepare(
+            "UPDATE agents SET owner_user_id = ? WHERE owner_user_id IS NULL AND deleted_at IS NULL",
+          )
+          .run(userId(ownerUserId)).changes,
+      );
+    },
+    /** Global listening agents never receive the permission. */
+    setCanCreateAgents(id: string, allowed: boolean) {
+      const result = db
+        .prepare(
+          "UPDATE agents SET can_create_agents = ? WHERE id = ? AND deleted_at IS NULL AND (global_listening = 0 OR ? = 0)",
+        )
+        .run(allowed ? 1 : 0, id, allowed ? 1 : 0);
+      if (!result.changes) throw new Error("Agent is unavailable");
+    },
+    /** The agent a tool invocation already created, including one deleted since. */
+    findCreatedByInvocation(
+      taskId: string,
+      invocationId: string,
+    ): { id: string; name: string; deleted: boolean } | undefined {
+      const row = db
+        .prepare(
+          "SELECT id, name, deleted_at AS deletedAt FROM agents WHERE created_by_task_id = ? AND created_by_invocation_id = ?",
+        )
+        .get(taskId, invocationId) as
+        { id: string; name: string; deletedAt: number | null } | undefined;
+      return (
+        row && { id: row.id, name: row.name, deleted: row.deletedAt !== null }
+      );
+    },
+    /** Live agents created through another agent's tool calls. */
+    countCreatedBy(agentId: string): number {
+      return Number(
+        db
+          .prepare(
+            "SELECT count(*) AS total FROM agents WHERE created_by_agent_id = ? AND deleted_at IS NULL",
+          )
+          .get(agentId)?.total ?? 0,
+      );
     },
     /** Retires a stopped, removed Host while retaining the agent row as a data tombstone. */
     finishAgentDeletion(id: string): {

@@ -27,19 +27,36 @@ export const panelErrorMessages = {
   authentication_unavailable:
     "Panel authentication is unavailable. Wait a moment and try again.",
   setup_required:
-    "Create your administrator password using the activation link.",
+    "Create your administrator account using the activation link.",
   setup_complete:
-    "The administrator password is already configured. Sign in to continue.",
+    "The administrator account is already configured. Sign in to continue.",
   invalid_setup_token:
     "This activation link is invalid. Get the current link from your server.",
   invalid_setup_password:
     "Passwords must match and be between 8 and 256 characters long.",
+  invalid_account:
+    "Use a 3 to 64 character username with letters, numbers, dots, dashes, underscores or @, and a password between 8 and 256 characters long. Passwords must match.",
   setup_save_failed:
     "Could not save the password. Check the server's data directory and try again.",
+  admin_required: "Only administrators can do this.",
+  user_not_found: "User not found.",
+  last_admin: "Keep at least one active administrator.",
+  username_taken: "That username is already in use. Choose another one.",
+  user_limit: "This installation has reached its user limit.",
+  invalid_user_change: "Choose a valid role or status.",
+  invalid_invitation:
+    "This invitation is invalid, expired or already used. Ask an administrator for a new link.",
+  invitation_not_found: "Invitation not found or no longer pending.",
+  users_save_failed:
+    "Could not save the account changes. Check the server's data directory and try again.",
+  invalid_password_change:
+    "Enter your current password and a new password between 8 and 256 characters long. Passwords must match.",
+  current_password_incorrect: "Your current password is incorrect.",
+  invalid_agent_owner: "Choose an active user as the owner.",
   origin_not_allowed: "Origin not allowed.",
   request_too_large: "Request too large.",
   login_rate_limited: "Too many attempts. Try again in 15 minutes.",
-  incorrect_password: "Incorrect password. Try again.",
+  incorrect_password: "Incorrect username or password. Try again.",
   unauthorized: "Unauthorized",
   agent_not_found: "Agent not found.",
   schedules_unavailable: "Schedules unavailable.",
