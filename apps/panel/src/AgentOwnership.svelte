@@ -6,7 +6,7 @@
   import { onMount, tick } from "svelte";
   import { ApiError, post, request } from "./api.js";
   import { messages } from "./i18n/language.js";
-  import { ActionButton, Select } from "./components/index.js";
+  import { ActionButton, Select, Switch } from "./components/index.js";
   import SettingsTile from "./settings/SettingsTile.svelte";
 
   let {
@@ -109,5 +109,23 @@
         >{$messages("Save owner")}</ActionButton
       >
     </form>
+  {/if}
+  {#if agent.capabilities.managePermissions}
+    <Switch
+      checked={agent.canCreateAgents ?? false}
+      disabled={busy}
+      aria-describedby="create-agents-help"
+      onchange={(event) =>
+        run("permissions", {
+          canCreateAgents: String(event.currentTarget.checked),
+        })}>{$messages("Can create agents")}</Switch
+    >
+    <p id="create-agents-help" data-ui="muted">
+      {$messages(
+        "Adds an agent creation tool to this agent's chats. The owner approves each creation, and new agents start without Telegram, Discord or WhatsApp. Created agents belong to this agent's owner and can't create agents themselves.",
+      )}
+    </p>
+  {:else if agent.canCreateAgents}
+    <p>{$messages("This agent can create agents.")}</p>
   {/if}
 </SettingsTile>

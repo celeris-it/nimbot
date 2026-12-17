@@ -206,3 +206,6 @@ export const passwordChangeForm = z
 export const agentOwnerForm = z.strictObject({
   ownerUserId: z.string().uuid(),
 });
+export const agentPermissionsForm = z.strictObject({
+  canCreateAgents: z.enum(["true", "false"]),
+});

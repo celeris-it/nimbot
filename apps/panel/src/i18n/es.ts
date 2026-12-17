@@ -1965,6 +1965,10 @@ export const spanish = {
   "Assign owner": "Asignar dueño",
   "Choose a user": "Elige un usuario",
   "Save owner": "Guardar dueño",
+  "Can create agents": "Puede crear agentes",
+  "Adds an agent creation tool to this agent's chats. The owner approves each creation, and new agents start without Telegram, Discord or WhatsApp. Created agents belong to this agent's owner and can't create agents themselves.":
+    "Agrega a los chats de este agente una herramienta para crear agentes. El dueño aprueba cada creación, y los agentes nuevos empiezan sin Telegram, Discord ni WhatsApp. Los agentes creados pertenecen al dueño de este agente y no pueden crear agentes.",
+  "This agent can create agents.": "Este agente puede crear agentes.",
   "accounts invitations members administrators":
     "cuentas invitaciones miembros administradores",
   "Use a 3 to 64 character username with letters, numbers, dots, dashes, underscores or @, and a password between 8 and 256 characters long. Passwords must match.":
@@ -1987,4 +1991,7 @@ export const spanish = {
     "Ingresa tu contraseña actual y una nueva contraseña de 8 a 256 caracteres. Las contraseñas deben coincidir.",
   "Your current password is incorrect.": "Tu contraseña actual es incorrecta.",
   "Choose an active user as the owner.": "Elige un usuario activo como dueño.",
+  "Invalid agent permissions.": "Permisos de agente no válidos.",
+  "Customer-facing agents can't create agents.":
+    "Los agentes de atención al público no pueden crear agentes.",
 } as const;

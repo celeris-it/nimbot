@@ -22,6 +22,7 @@ import { openMemoryStore } from "./memory-store.js";
 import { createMcpCatalogToolDefinitions } from "./mcp-catalog-tools.js";
 import { createMemoryTools } from "./memory-tools.js";
 import { createPeerToolDefinitions } from "./peer-tools.js";
+import { createAgentCreationToolDefinitions } from "./agent-creation-tools.js";
 import { createScheduleToolDefinitions } from "./schedule-tools.js";
 import { createContactToolDefinitions } from "./contact-tools.js";
 import { readListenConfig } from "./listen-config.js";
@@ -69,6 +70,7 @@ try {
         ...createMemoryTools(memory),
         ...createMcpCatalogToolDefinitions(),
         ...createPeerToolDefinitions(),
+        ...createAgentCreationToolDefinitions(),
         ...createScheduleToolDefinitions(),
         ...createContactToolDefinitions(),
         attachments.tool,

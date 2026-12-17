@@ -65,6 +65,7 @@ import {
   passwordResetForm,
   passwordChangeForm,
   agentOwnerForm,
+  agentPermissionsForm,
   approvalRuleForm,
   confirmForm,
   processForm,
@@ -128,10 +129,10 @@ type PanelEnv = { Variables: { user: PanelIdentity } };
 
 export interface PanelDeps {
   chat?: ReturnType<typeof createWebChat>;
-  /** Panel ownership of agents. Members only reach agents they own. */
+  /** Panel ownership and permissions of agents. Members only reach agents they own. */
   agentOwnership?: Pick<
     ReturnType<typeof import("../agents/agent-registry.js").openAgentRegistry>,
-    "get" | "setOwnerUser"
+    "get" | "setOwnerUser" | "setCanCreateAgents"
   >;
   authentication?: PanelAuthentication;
   backups?: ReturnType<typeof createBackups>;
@@ -919,6 +920,23 @@ export function createPanel(
       }
       return c.json({ saved: true });
     });
+    app.post("/api/agents/:id/permissions", async (c) => {
+      if (!isAdmin(c)) return c.json(panelError("admin_required"), 403);
+      const form = await parseForm(
+        c,
+        agentPermissionsForm,
+        "invalid_agent_permissions",
+      );
+      if (form.response) return form.response;
+      const id = c.req.param("id");
+      const agent = ownership.get(id);
+      if (!agent) return c.json(panelError("agent_not_found"), 404);
+      const allowed = form.data.canCreateAgents === "true";
+      if (allowed && agent.globalListening)
+        return c.json(panelError("agent_permission_global"), 400);
+      ownership.setCanCreateAgents(id, allowed);
+      return c.json({ canCreateAgents: allowed });
+    });
   }
   if (deps.backups) {
     const backups = deps.backups;
@@ -1693,6 +1711,7 @@ export function createPanel(
                       : null,
                 }
               : null,
+            canCreateAgents: registered.canCreateAgents,
           }
         : {}),
       whatsapp: deps.whatsapp ? whatsappDetail(id) : undefined,
@@ -1729,7 +1748,12 @@ export function createPanel(
               }
             : undefined,
         delete: !!deleteAgent,
-        ...(registered && admin ? { manageOwner: !!authentication } : {}),
+        ...(registered && admin
+          ? {
+              manageOwner: !!authentication,
+              managePermissions: !registered.globalListening,
+            }
+          : {}),
       },
     } satisfies AgentDetail);
   });

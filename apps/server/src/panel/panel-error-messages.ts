@@ -53,6 +53,8 @@ export const panelErrorMessages = {
     "Enter your current password and a new password between 8 and 256 characters long. Passwords must match.",
   current_password_incorrect: "Your current password is incorrect.",
   invalid_agent_owner: "Choose an active user as the owner.",
+  invalid_agent_permissions: "Invalid agent permissions.",
+  agent_permission_global: "Customer-facing agents can't create agents.",
   origin_not_allowed: "Origin not allowed.",
   request_too_large: "Request too large.",
   login_rate_limited: "Too many attempts. Try again in 15 minutes.",

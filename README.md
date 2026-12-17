@@ -38,6 +38,8 @@ See the [first-agent setup guide](https://docs.nimbot.link/first-agent/) for ste
 
 - Share one installation with several people. Administrators invite others from **Users** with single-use links that expire after seven days, choose each person's role, and can disable accounts or reset passwords. A member sees and manages only the agents they own; administrators manage every agent and the installation-wide settings (AI providers, MCP catalog, Git credentials, shared rules and skills, backups). Accounts are an organizational separation, not isolation: see [Security limitations](#security-limitations).
 
+- Let an agent create other agents. An administrator enables **Can create agents** on the agent's **Access** page. The agent then gets an `agent_create` tool in its owner chats, and each creation asks the owner for approval, like delegations. New agents start without Telegram, Discord, or WhatsApp; a person connects them from the panel. New agents belong to the creating agent's owner, can't create agents themselves, and one agent can have at most ten created agents at a time. Add a Deny rule for `agent.create` with target `new-agent` on **Approvals** to block it.
+
 - Configure shared HTTPS Git credentials in the panel for agents to clone, fetch, pull and push private repositories. Credentials are selected by server and apply to all agents and local MCP integrations that invoke Git over HTTPS. [Git credentials](https://docs.nimbot.link/git/)
 
 ## Panel language

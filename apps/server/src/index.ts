@@ -104,6 +104,7 @@ import { createDiscordConfiguration } from "./discord/discord-configuration.js";
 import { createBotTokenUpdate } from "./telegram/bot-token-update.js";
 import { createTelegramLink } from "./telegram/agent-registration.js";
 import { openAgentRegistry } from "./agents/agent-registry.js";
+import { createAgentCreationTools } from "./agents/agent-creation-tools.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getHostStatus } from "./host/agent-host.js";
@@ -497,6 +498,18 @@ async function openRuntime(
           name: (agentId) => registry.get(agentId)?.name,
           canReach,
         });
+        const agentCreationTools = createAgentCreationTools({
+          agentId: id,
+          registry,
+          tasks: taskStore,
+          canReach,
+          create: (input) => processAgents!.registerDelegated(input),
+          checkModel: (model) =>
+            usage
+              .checkModel(id, model)
+              .catch(() => "model_unavailable" as const),
+          setModel: (agentId, model) => usage.saveCheckedModel(agentId, model),
+        });
         const mcpTools = createMcpTools({
           agentId: id,
           catalog: mcpCatalog,
@@ -558,6 +571,7 @@ async function openRuntime(
             allowedOperations: (task) => [
               ...memoryOperationsForTask(task),
               ...peerTools.operations(task),
+              ...agentCreationTools.operations(task),
               ...mcpTools.operations(task),
               ...(task.contactId === undefined
                 ? []
@@ -566,7 +580,11 @@ async function openRuntime(
             globalListening: () => registry.get(id)?.globalListening === true,
             onIssue: mcpTools.snapshot,
           },
-          toolHandlers: (guard) => [...peerTools.handlers(guard), handoffTool],
+          toolHandlers: (guard) => [
+            ...peerTools.handlers(guard),
+            ...agentCreationTools.handlers(guard),
+            handoffTool,
+          ],
           resolveToolHandler: mcpTools.resolveCatalog,
           delegation: {
             canHandoff,

@@ -11,6 +11,8 @@ import { createScheduleToolDefinitions } from "./schedule-tools.js";
 import { createAttachments } from "./attachments.js";
 import { createMcpCatalogToolDefinitions } from "./mcp-catalog-tools.js";
 import { ToolResultLimitError } from "./tool-requests.js";
+import { createPeerToolDefinitions } from "./peer-tools.js";
+import { createAgentCreationToolDefinitions } from "./agent-creation-tools.js";
 
 const bridges: ToolBridge[] = [];
 afterEach(async () => {
@@ -167,6 +169,29 @@ it("registers scheduling and attachment tools together for owner chat tasks", as
       ],
     },
   });
+});
+
+it("exposes agent creation only when the Server grants it", async () => {
+  const definitions = [
+    ...createPeerToolDefinitions(),
+    ...createAgentCreationToolDefinitions(),
+  ];
+  const list = async (operations: string[]) => {
+    const task = context();
+    task.tools!.operations = operations;
+    const bridge = await createToolBridge(task, definitions);
+    bridges.push(bridge);
+    const response = await send(bridge, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+    });
+    return (
+      (await response.json()) as { result: { tools: { name: string }[] } }
+    ).result.tools.map((tool) => tool.name);
+  };
+  expect(await list(["agent.list"])).toEqual(["agent_list"]);
+  expect(await list(["agent.create"])).toEqual(["agent_create"]);
 });
 
 it("discovers only granted registered tools and returns structured results without scope credentials", async () => {

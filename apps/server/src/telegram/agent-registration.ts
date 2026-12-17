@@ -15,6 +15,16 @@ export interface AgentRegistrationInput {
   ownerUserId?: string | null;
 }
 
+/** An agent created by another agent's tool call: no bot, never global listening. */
+export interface DelegatedAgentRegistrationInput {
+  name: string;
+  instructions: string;
+  /** Telegram owner inherited from the creating agent, so peer grants can apply. */
+  ownerId?: number;
+  ownerUserId: string | null;
+  createdBy: import("../agents/agent-registry.js").AgentCreationSource;
+}
+
 type VerifyTelegramBot = (
   token: string,
 ) => Promise<{ id: number; username?: string; is_bot: boolean }>;
@@ -124,5 +134,30 @@ export function createAgentRegistration(
       /* Return setup state, never a runtime error or token. */
     }
     return { agentId: id, provisioning: setupStatus(id) };
+  };
+}
+
+/** Saves an agent created by a tool call and starts it without waiting for its Host. */
+export function createDelegatedAgentRegistration(
+  registry: ReturnType<typeof openAgentRegistry>,
+  provision: (id: string) => Promise<unknown>,
+) {
+  return (input: DelegatedAgentRegistrationInput) => {
+    const name = input.name.trim();
+    if (!name || name.length > 128 || input.instructions.length > 4000)
+      throw new Error("Invalid agent settings");
+    const id = `agent-${randomBytes(16).toString("hex")}`;
+    registry.createPending({
+      id,
+      name,
+      instructions: input.instructions,
+      ownerId: input.ownerId,
+      ownerUserId: input.ownerUserId,
+      createdBy: input.createdBy,
+    });
+    void provision(id).catch(() => {
+      /* Startup failures stay visible in the panel's process state. */
+    });
+    return { agentId: id, name };
   };
 }

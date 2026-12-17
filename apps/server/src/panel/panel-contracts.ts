@@ -218,10 +218,12 @@ export interface AgentDetail extends AgentSummary {
   owner?: { userId: string; username: string | null } | null;
   /** The agent whose tool call created this agent. */
   createdBy?: { id: string; name: string | null } | null;
+  canCreateAgents?: boolean;
   capabilities: {
     edit: boolean;
-    /** Administrators can reassign the owner. */
+    /** Administrators can reassign the owner and change agent permissions. */
     manageOwner?: boolean;
+    managePermissions?: boolean;
     connectTelegram?: boolean;
     replaceToken: boolean;
     process?: { start: boolean; stop: boolean; restart: boolean };

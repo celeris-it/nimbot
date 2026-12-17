@@ -8,6 +8,7 @@ import { createAgentProcessManager } from "./agent-process-manager.js";
 import { agentProcessDirectories } from "./agent-process-config.js";
 import {
   createAgentRegistration,
+  createDelegatedAgentRegistration,
   type AgentSetupStatus,
 } from "../telegram/agent-registration.js";
 import { createAgentDeletion } from "../agents/agent-deletion.js";
@@ -132,7 +133,23 @@ export function createProcessAgents(options: {
     options.verifyBot,
     setupStatus,
   );
+  const registerDelegated = createDelegatedAgentRegistration(
+    options.registry,
+    (id) => {
+      const started = serialize(id, () => start(id));
+      registrations.add(started);
+      void started.finally(() => registrations.delete(started)).catch(() => {});
+      return started;
+    },
+  );
   return {
+    /** Saves an agent requested by another agent's tool and starts it in the background. */
+    registerDelegated: (
+      input: Parameters<typeof registerDelegated>[0],
+    ): ReturnType<typeof registerDelegated> => {
+      if (closed) throw new Error("Agent runtime is closing");
+      return registerDelegated(input);
+    },
     register: (input: Parameters<typeof register>[0]) => {
       if (closed) return Promise.reject(new Error("Agent runtime is closing"));
       const registration = register(input);

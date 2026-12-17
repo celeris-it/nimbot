@@ -462,6 +462,24 @@ export function createAgentUsage(
         catalogAvailable: models !== null,
       };
     },
+    /** Checks a selection against a running agent's catalog, which all agents share. */
+    async checkModel(catalogAgentId: string, model: ModelSelection) {
+      const models = await host.models(catalogAgentId);
+      const entry = models.find(
+        (entry) =>
+          entry.providerId === model.providerId &&
+          entry.modelId === model.modelId,
+      );
+      if (!entry) return "model_unavailable" as const;
+      if (model.effort && !entry.efforts.includes(model.effort))
+        return "effort_unavailable" as const;
+      return "ok" as const;
+    },
+    /** Saves a selection that was already checked, for an agent whose Host may not run yet. */
+    saveCheckedModel(id: string, model: ModelSelection) {
+      store.setModel(id, model);
+      attempts.delete(id);
+    },
     async setModel(id: string, model: ModelSelection | null) {
       if (model) {
         const models = await host.models(id);

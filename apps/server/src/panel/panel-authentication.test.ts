@@ -512,12 +512,14 @@ it("shows members only the agents they own", async () => {
                 name: id,
                 ownerUserId: owners.get(id) ?? null,
                 globalListening: false,
+                canCreateAgents: false,
                 createdByAgentId: null,
               } as never)
             : undefined,
         setOwnerUser: (id, userId) => {
           owners.set(id, userId);
         },
+        setCanCreateAgents: () => {},
       },
       registerAgent: async (input) => {
         const agentId = `agent-${owners.size}`;
@@ -612,4 +614,11 @@ it("shows members only the agents they own", async () => {
       })
     ).status,
   ).toBe(400);
+  expect(
+    (
+      await call("/api/agents/agent-2/permissions", member, {
+        canCreateAgents: "true",
+      })
+    ).status,
+  ).toBe(403);
 });
